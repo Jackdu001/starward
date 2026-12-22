@@ -4,7 +4,7 @@ import { ANCHORS } from '../src/core/space.js';
 import { AU, LY, KM, len, sub, quatApply, dot, norm, DEG } from '../src/core/math.js';
 const fail = []; const ok = (c, m) => { if (!c) fail.push(m); };
 const want = [[2, 0, 1e-9, 'Shibuya'], [9.5, 0.0001, 0.0006, 'Earth and Moon'], [11.25, 0.55, 0.7, 'Mars and Venus'], [15, 1.5, 1.7, 'Vesta'], [18, 2, 3, 'giants begin'], [19.8, 28, 31.5, 'Neptune'],
-  [22.5, 38, 40.5, 'Pluto'], [28, 60, 75, 'Kuiper belt from outside'], [34, 117, 123, 'heliopause'], [47.8, 95000, 105000, 'Oort cloud'], [49, 4.3 * LY / AU, 4.39 * LY / AU, 'Alpha Centauri'],
+  [22.5, 38, 40.5, 'Pluto'], [28, 60, 75, 'Kuiper belt from outside'], [34, 117, 123, 'heliopause'], [47.5, 95000, 105000, 'Oort cloud'], [49, 4.3 * LY / AU, 4.39 * LY / AU, 'Alpha Centauri'],
   [54, 700 * LY / AU, 1500 * LY / AU, 'Orion Arm'], [70, 5680 * LY / AU, 5720 * LY / AU, 'Pillars'], [89, 80000 * LY / AU, 90000 * LY / AU, 'Milky Way'], [96.5, 0, 1e-9, 'home']];
 for (const [t, a, b, n] of want) { const s = state(t); ok(s.au >= a && s.au <= b, `${n}: ${s.au} AU`); console.log(String(t).padStart(5), n.padEnd(26), s.au.toPrecision(6).padStart(12), 'AU', s.ly.toPrecision(4).padStart(11), 'ly'); }
 ok(Math.abs(LY / AU - 63241) < 1, 'AU to light year');

@@ -8,7 +8,7 @@ import { TRAIL } from './deep-common.js';
 
 const E2G = [[-0.0548755604, 0.4941094279, -0.8676661490], [-0.8734370902, -0.4448296300, -0.1980763734], [-0.4838350155, 0.7469822445, 0.4559837762]];
 const gain = curve([[5, 1], [9, 1], [11, 0.75], [21, 0.75], [26, 1.0], [38, 1.05], [44, 0.9], [49, 1.1], [56, 1.1], [90, 1.1], [92.2, 1.9], [97, 1.9]]);
-const band = curve([[5, 1.5], [11, 1.5], [21, 1.5], [26, 1.0], [35.5, 1.0], [37, 0.6], [39, 0.75], [43, 0.6], [46.3, 0.7], [47.3, 1.5], [48.1, 1.4], [49, 1.0], [90, 1.0], [92.2, 2.4], [97, 2.4]]);   // strength of the soft Milky Way light
+const band = curve([[5, 1.5], [11, 1.5], [21, 1.5], [26, 1.0], [35.5, 1.0], [37, 0.6], [39, 0.75], [43, 0.6], [46.3, 0.7], [47.2, 1.9], [47.9, 1.8], [49, 1.0], [90, 1.0], [92.2, 2.4], [97, 2.4]]);   // strength of the soft Milky Way light
 
 async function bin(url) { const r = await fetch(url); if (!r.ok) throw Error('missing ' + url + ' (run node tools/prepare-sky.mjs)'); return r.arrayBuffer(); }
 /** World-to-camera matrix for an orientation. */
@@ -44,7 +44,8 @@ void main(){
   c = mix(c, vec3(dot(c, vec3(0.25, 0.65, 0.1))), 0.22);
   c += mix(b, vec3(bl), 0.45) * soft * (0.055 / (bl + 0.022)) * mix(0.6, 1.2, smoothstep(0.01, 0.06, bl)) * smoothstep(0.0025, 0.012, bl);
   // Looking straight away from the galaxy's plane, as on the dive home, there is no band: lift the faint light that is there.
-  if (lift > 0.0) c += mix(b, vec3(bl), 0.3) * lift;
+  // Anything already bright there (the Large Magellanic Cloud) is held down, or it would outshine the Sun we are falling towards.
+  if (lift > 0.0) { c += mix(b, vec3(bl), 0.3) * lift; float L = dot(c, vec3(0.25, 0.65, 0.1)), over = L / 0.011; c = mix(c, vec3(L), 0.7 * smoothstep(0.8, 2.0, over)) / sqrt(1.0 + over * over); }
   gl_FragColor = vec4(c * k, 1.0);
 }`,
   });
@@ -54,8 +55,8 @@ void main(){
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
   geo.setAttribute('p', new THREE.InterleavedBufferAttribute(ib, 3, 0)); geo.setAttribute('mc', new THREE.InterleavedBufferAttribute(ib, 2, 3)); geo.instanceCount = n;
   const starMat = new THREE.ShaderMaterial({
-    ...add, uniforms: { part: { value: new THREE.Vector2(0, 1) }, sunMid: { value: new THREE.Vector3() }, viewMid: { value: new THREE.Matrix3() }, soften: { value: 0 }, sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: bg.uniforms.res, jit: bg.uniforms.jit, k: { value: 1 }, S: { value: engine.height / 1080 } },
-    vertexShader: `attribute vec3 p; attribute vec2 mc; uniform vec3 sun, sunPrev, sunMid; uniform mat3 view, viewPrev, viewMid; uniform float f, k, S, soften; uniform vec2 res, jit, part;
+    ...add, uniforms: { part: { value: new THREE.Vector2(0, 1) }, most: { value: 1e5 }, dim: { value: new THREE.Vector2(6, 8.6) }, sunMid: { value: new THREE.Vector3() }, viewMid: { value: new THREE.Matrix3() }, soften: { value: 0 }, sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: bg.uniforms.res, jit: bg.uniforms.jit, k: { value: 1 }, S: { value: engine.height / 1080 } },
+    vertexShader: `attribute vec3 p; attribute vec2 mc; uniform vec3 sun, sunPrev, sunMid; uniform mat3 view, viewPrev, viewMid; uniform float f, k, S, soften, most; uniform vec2 res, jit, part, dim;
 varying vec3 col; varying vec2 q; varying float len, sig;
 vec3 colour(float bv){
   float t = 4600.0 * (1.0 / (0.92 * clamp(bv, -0.35, 1.9) + 1.7) + 1.0 / (0.92 * clamp(bv, -0.35, 1.9) + 0.62)) / 100.0;
@@ -66,19 +67,20 @@ vec3 colour(float bv){
 void main(){
   vec3 a = view * (p + sun), b = viewPrev * (p + sunPrev);
   float d = length(a), m = mc.x + 5.0 * log(d / 3.2616) / log(10.0) - 5.0;
-  if (a.z > -1e-4 || m > 8.6) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
-  vec2 s1 = res * 0.5 + a.xy / -a.z * f - vec2(jit.x, -jit.y);
-  vec2 s0 = b.z < -1e-4 ? res * 0.5 + b.xy / -b.z * f - vec2(jit.x, -jit.y) : s1;
+  if (a.z > -1e-4 || m > dim.y) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec2 s1 = res * 0.5 + a.xy / -a.z * f, s0 = b.z < -1e-4 ? res * 0.5 + b.xy / -b.z * f : s1;
   // Only the nearer stars streak: farther ones are held closer to where they are in the middle of the frame.
   vec3 md = viewMid * (p + sunMid);
   float far = 0.82 * smoothstep(12.0, 90.0, d) * (1.0 - step(0.5, soften));
+  far = max(far, 1.0 - most * S / max(length(s1 - s0) * part.y, most * S));       // and in a turn none may draw more than this
   if (far > 0.0 && md.z < -1e-4) {
-    vec2 sm = res * 0.5 + md.xy / -md.z * f - vec2(jit.x, -jit.y);
+    vec2 sm = res * 0.5 + md.xy / -md.z * f;
     if (length(sm - s1) < 300.0 * S) { s0 = mix(s0, sm, far); s1 = mix(s1, sm, far); }
   }
   // In the dive home the picture is already streaked by the zoom blur: keep each star a clean point for it to draw out.
-  if (soften > 0.5 && md.z < -1e-4) s0 = s1 = res * 0.5 + md.xy / -md.z * f - vec2(jit.x, -jit.y);
+  if (soften > 0.5 && md.z < -1e-4) s0 = s1 = res * 0.5 + md.xy / -md.z * f;
   vec2 dir = s1 - s0; len = length(dir);
+  s1 -= vec2(jit.x, -jit.y) * (1.0 - smoothstep(1.0, 4.0, len / S));      // a long trail needs no smoothing of its edges, and stays straight without it
   float rush = 1.0 - smoothstep(50.0, 130.0, len * part.y / S);      // a star that crosses this much of the frame at once is gone too fast to see
   float cap = mix(70.0, 22.0, smoothstep(10.0, 100.0, d)) * S;
   if (len > cap) { dir *= cap / len; len = cap; }
@@ -86,7 +88,7 @@ void main(){
   float bright = pow(10.0, -0.31 * (m - 5.6));                 // magnitude 6 = a faint but readable point
   float big = smoothstep(4.0, -1.0, m);
   sig = max(0.55, (0.62 + 0.45 * big) * S) * (1.0 + 0.25 * soften);
-  float peak = min(0.15 * bright, 24.0) * k * (1.0 - smoothstep(6.0, 8.6, m)) / (1.0 + 0.5 * soften);
+  float peak = min(0.15 * bright, 24.0) * k * (1.0 - smoothstep(dim.x, dim.y, m)) / (1.0 + 0.5 * soften);
   peak *= rush * sig * 2.5 / (sig * 2.5 + len * 0.35);
   col = colour(mc.y) * peak;
   float r = sig * (3.0 + big * 1.5);
@@ -116,7 +118,7 @@ ${TRAIL}void main(){
       if (pts <= 0.001) return;
       const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), u = starMat.uniforms;
       u.sun.value.set(...ctx.rel('sun')).multiplyScalar(1 / LY); u.sunPrev.value.set(...rel(prev, 'sun')).multiplyScalar(1 / LY);
-      u.part.value.set(ctx.sub, ctx.count); u.sunMid.value.set(...rel(state(ctx.frame / 60), 'sun')).multiplyScalar(1 / LY); u.soften.value = t > 90 ? 1 : 0;
+      u.part.value.set(ctx.sub, ctx.count); u.sunMid.value.set(...rel(state(ctx.frame / 60), 'sun')).multiplyScalar(1 / LY); u.soften.value = t > 90 ? 1 : 0; u.dim.value.set(...(t > 90 ? [3.6, 5.8] : [6, 8.6])); u.most.value = t < 45 ? 1e5 : 10 * Math.pow(1e4, smooth(50, 50.6, t));
       u.view.value.copy(bg.uniforms.cam.value); viewMatrix(state(ctx.frame / 60).q, u.viewMid.value); viewMatrix(prev.q, u.viewPrev.value);
       u.f.value = ctx.height / 2 / tanH; u.k.value = pts * g * (1 + 1.6 * smooth(50.3, 51.3, t) * (1 - smooth(54.5, 56.5, t)));     // a touch more light while they race past
       ctx.draw(scene, 0.1, 10);

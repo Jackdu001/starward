@@ -19,12 +19,12 @@ export function kuiper(engine) {
     const inc = Math.abs(G()) * (R() < 0.05 ? 0.11 : 0.05), u = R() * 6.2831853;
     const w = kind >= 0.55 && kind < 0.75 ? 0.8 : R() * 6.2831853, x = rr * Math.cos(M + w), y = rr * Math.sin(M + w), z = rr * Math.sin(inc) * Math.sin(u);
     for (let c = 0; c < 3; c++) data[i * 5 + c] = E1[c] * x + E2[c] * y + N[c] * z;
-    const L = Math.min(Math.pow(R() + 1e-4, -0.8), 70);             // many faint ones, a few bright
+    const L = Math.min(Math.pow(R() + 1e-4, -1.0), 400);             // many faint ones, a few bright
     const az = Math.atan2(y, x);
     const gaps = 0.74 + 0.26 * Math.cos(2 * az - 1.6) + 0.22 * Math.sin(5 * az + 1) + 0.17 * Math.sin(11 * az + 4);
-    data[i * 5 + 3] = 0.0095 * L * gaps; data[i * 5 + 4] = R() < 0.4 ? 0.55 + 0.45 * R() : 0.3 * R();
+    data[i * 5 + 3] = 0.0034 * L * gaps; data[i * 5 + 4] = R() < 0.4 ? 0.55 + 0.45 * R() : 0.3 * R();
   }
-  const dots = specks(data, { sigma: 0.8, ref: 60, falloff: 1.25, cap: 0.32, minD: 52, defocus: 7, trail: 8, phase: 1.2, floor: 0.012 });
+  const dots = specks(data, { sigma: 0.8, ref: 60, falloff: 1.25, cap: 0.75, minD: 52, defocus: 7, trail: 5, phase: 1.2, floor: 0.012 });
 
   const u = { cam: { value: new THREE.Matrix3() }, sun: { value: new THREE.Vector3() }, tanH: { value: 1 }, res: { value: new THREE.Vector2() }, jit: { value: new THREE.Vector2() }, k: { value: 1 }, seed: { value: 0 }, e1: { value: new THREE.Vector3(...E1) }, e2: { value: new THREE.Vector3(...E2) }, en: { value: new THREE.Vector3(...N) } };
   const haze = new THREE.ShaderMaterial({
@@ -68,7 +68,7 @@ void main(){
     draw(ctx, cam, sun, sunPrev, k, orbitK) {
       if (k <= 0.001) return;
       const S = sun.map(v => v / AU);
-      u.cam.value.copy(cam.view); u.sun.value.set(...S); u.tanH.value = cam.tanH; u.res.value.set(ctx.width, ctx.height); u.jit.value.set(...ctx.jitter); u.seed.value = ctx.sub * 17.13; u.k.value = 0.00062 * k;
+      u.cam.value.copy(cam.view); u.sun.value.set(...S); u.tanH.value = cam.tanH; u.res.value.set(ctx.width, ctx.height); u.jit.value.set(...ctx.jitter); u.seed.value = ctx.sub * 17.13; u.k.value = 0.00095 * k;
       engine.pass(haze, ctx.target);
       if (orbitK > 0.001) { lines.position.set(...S); lineMat.color.setRGB(0.3, 0.45, 0.7).multiplyScalar(0.035 * orbitK * k); ctx.draw(lineScene, 0.05, 2000); }
       dots.draw(ctx, cam, sun, sunPrev, AU, k);

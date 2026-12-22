@@ -20,6 +20,11 @@ const sunCore = curve([[0, 2.6], [1.6, 2.3], [3, 1.7], [5, 1.3], [5.45, 1.1]]);
 // While the wall slides past close by, its swells flatten, or two of them would overlap and leave a notch in its edge.
 const calm = t => 1 - 0.75 * smooth(33.6, 34.6, t) * (1 - smooth(35.2, 36.4, t));
 
+// Its light swells as we cross it, and is held up afterwards, where we see it more and more face-on and it would fade.
+const swellK = curve([[33.5, 1], [34, 1.22], [34.5, 1.2], [34.8, 1.25], [35.05, 1.28], [35.3, 1.4], [35.7, 1.55], [36.1, 1.5], [36.5, 1.25], [37, 1]]);
+// Its outer edge is softer while we skim it, or with the dark sky below it would look like the horizon of a planet.
+const feather = t => 1 + 1.7 * smooth(34.7, 35.3, t) * (1 - smooth(36.4, 37.3, t));
+
 // The place the heliopause callout points at. Along a line that swings round the title (degrees) it takes the brightest
 // spot of the arc, then the title's side of it where the light is still 90% as strong. Averaged over a quarter of a second
 // so the ring glides. Tested in tools/check-pointer.mjs.
@@ -27,7 +32,7 @@ const swing = curve([[32.4, 146], [33.3, 142], [35.0, 107], [35.5, 105]], 0, 0),
 function arc(t) {
   const s = state(t), o = mul(rel(s, 'sun'), -1 / AU), F = 540 / Math.tan(s.fov * DEG / 2), wide = widen(len(o)), a = swing(t) * DEG, dir = [Math.cos(a), Math.sin(a)];
   const at = q => [1080 + dir[0] * q, 310 + dir[1] * q];
-  const light = q => { const [x, y] = at(q); return y > 1040 || x < 40 ? 0 : column(o, norm(quatApply(s.q, [(x - 960) / F, (540 - y) / F, -1])), wide, calm(t)); };
+  const light = q => { const [x, y] = at(q); return y > 1040 || x < 40 ? 0 : column(o, norm(quatApply(s.q, [(x - 960) / F, (540 - y) / F, -1])), wide, calm(t), feather(t)); };
   return { at, light };
 }
 function brightest(t) {
@@ -40,6 +45,9 @@ export function onArc(t) {
   let q = 0; const n = 6; for (let i = -n; i <= n; i++) q += brightest(t + i * 0.022).q / (2 * n + 1);
   const { at, light } = arc(t); return { p: at(q), share: light(q) / brightest(t).top };
 }
+
+// Keeps the light of the whole picture level while we back out through the Oort cloud, so that it does not pulse.
+const level = curve([[39.6, 0.8], [40.4, 0.74], [41, 0.9], [41.5, 1.35], [42.1, 1.7], [42.6, 1.35], [43.2, 1], [44, 1]]);
 
 export async function create(engine) {
   const star = glare(engine), belt = kuiper(engine), wall = heliopause(engine), cloud = oort(engine);
@@ -61,9 +69,9 @@ export async function create(engine) {
       // skims the lower edge it is still one star among many, and it flares up as it climbs into the picture.
       if (t > 60) {
         const mid = state(ctx.frame / 60), c = { ...cam, view: viewMatrix(mid.q) }, off = smooth(93.02, 93.12, t) * (1 - smooth(93.18, 93.36, t));
-        sunLight(ctx, c, rel(mid, 'sun'), undefined, 0.45 + 0.55 * smooth(92.3, 92.8, t), off);
+        sunLight(ctx, c, rel(mid, 'sun'), undefined, 0.45 + 0.55 * smooth(92.05, 92.45, t), off);
         // Home, before it is big enough to show as a globe (about 93.4 s, earth.js): the bright blue-white star it looks like from here.
-        const e = smooth(92.98, 93.2, t), dot = e * (1 - smooth(93.23, 93.33, t)), glow = e * (1 - smooth(93.29, 93.56, t));
+        const e = smooth(92.98, 93.2, t), dot = e * (1 - smooth(93.32, 93.44, t)), glow = e * (1 - smooth(93.34, 93.56, t));
         if (glow > 0.002) star.draw(ctx, c, rel(mid, 'earth'), { rc: 1.6, I: 26 * dot, halo: 0.2 * glow, r0: 9 + 5 * smooth(93.3, 93.5, t), spike: 0.35, col: [0.62, 0.8, 1], seed: 9 });
         return;
       }
@@ -71,26 +79,28 @@ export async function create(engine) {
       const beltK = smooth(23.7, 26.6, t) * (1 - smooth(40.0, 42.5, t)) * (1 - 0.55 * smooth(29.8, 32.2, t));
       belt.draw(ctx, cam, sun, sunPrev, beltK, smooth(24.6, 27, t) * (1 - smooth(37.5, 40, t)));
       // The wall: comes up out of the dark as we near it, and is gone before it is small enough to look like a bubble.
-      const veilK = smooth(28.8, 30.5, t) * (1 + 0.22 * smooth(33.5, 34, t) * (1 - smooth(34, 34.5, t))) * (1 + 0.45 * smooth(35.1, 35.6, t) * (1 - smooth(36.4, 36.9, t))) * (1 - smooth(520, 1150, au)) * (1 + 1.1 * (1 - smooth(31, 33.4, t)) + 0.2 * smooth(34.4, 35.2, t) * (1 - smooth(37, 38.2, t)));
-      wall.draw(ctx, cam, sun, veilK, calm(t));
+      const veilK = smooth(28.5, 30.2, t) * swellK(t) * (1 - smooth(520, 1150, au)) * (1 + 1.1 * (1 - smooth(31, 33.4, t)) + 0.2 * smooth(34.4, 35.2, t) * (1 - smooth(37, 38.2, t)));
+      wall.draw(ctx, cam, sun, veilK, calm(t), feather(t));
       // The Oort cloud gathers with depth: first the flatter inner part round the Sun, then the great round haze as we leave it.
       const gone = 1 - smooth(47.7, 48.3, t);
-      cloud.draw(ctx, cam, sun, sunPrev, smooth(38.9, 40.8, t) * (0.6 + 0.4 * smooth(4500, 11000, au)) * gone, 0.8 * smooth(38.8, 40.2, t) * (1 - smooth(20000, 60000, au)), smooth(40.8, 43.4, t) * (0.45 + 0.55 * smooth(15000, 45000, au)) * gone * (1 - 0.8 * smooth(46.1, 46.6, t)), smooth(9000, 48000, au));
+      cloud.draw(ctx, cam, sun, sunPrev, level(t) * smooth(38.9, 40.8, t) * (0.6 + 0.4 * smooth(4500, 11000, au)) * gone, 0.8 * smooth(38.8, 40.2, t) * (1 - smooth(20000, 60000, au)), smooth(40.8, 43.4, t) * (0.45 + 0.55 * smooth(15000, 45000, au)) * gone * (1 - 0.8 * smooth(46.1, 46.6, t)), smooth(26000, 76000, au));
 
-      if (t > 45.9) { const mid = state(ctx.frame / 60); sunLight(ctx, { ...cam, view: viewMatrix(mid.q) }, rel(mid, 'sun')); } else sunLight(ctx, cam, sun, sunPrev);
+      if (t > 35) { const mid = state(ctx.frame / 60); sunLight(ctx, { ...cam, view: viewMatrix(mid.q) }, rel(mid, 'sun')); } else sunLight(ctx, cam, sun, sunPrev);
 
       // Alpha Centauri.
       if (t > 46) {
-        const A = ctx.rel('alphacen', PAIR.A), B = ctx.rel('alphacen', PAIR.B), P = ctx.rel('proxima');
+        // While they come and go the view turns fast: then each is drawn at its place in the middle of the frame, a point and not a smear.
+        const quick = t < 48.75 || t > 50.3, mid = quick ? state(ctx.frame / 60) : ctx.state, c = quick ? { ...cam, view: viewMatrix(mid.q) } : cam;
+        const A = rel(mid, 'alphacen', PAIR.A), B = rel(mid, 'alphacen', PAIR.B), P = rel(mid, 'proxima');
         const near = v => { const d = len(v) / AU; return d < 300 ? 1 : Math.pow(300 / d, 0.55); };
         const size = v => Math.pow(Math.min(1, 60 / (len(v) / AU)), 0.28);          // the glare shrinks as they fall behind
-        const Ap = rel(prev, 'alphacen', PAIR.A), Bp = rel(prev, 'alphacen', PAIR.B), Pp = rel(prev, 'proxima');
-        const show = smooth(48.06, 48.42, t) * (1 - smooth(50.65, 51.1, t));
+        const [Ap, Bp, Pp] = quick ? [] : [rel(prev, 'alphacen', PAIR.A), rel(prev, 'alphacen', PAIR.B), rel(prev, 'proxima')];
+        const show = smooth(47.62, 47.92, t) * (1 - smooth(50.65, 51.1, t)), showP = smooth(48.42, 48.8, t) * (1 - smooth(50.4, 50.8, t));
         const a = near(A) * show, b = near(B) * show;
-        star.draw(ctx, cam, B, { rc: 1.0 + 3.4 * size(B), I: 140 * b, halo: 0.45 * Math.min(1, b * 2), r0: 22 * size(B), spike: 0.6, col: [1, 0.74, 0.45], seed: 11 }, Bp);
-        star.draw(ctx, cam, A, { rc: 1.1 + 4.5 * size(A), I: 260 * a, halo: 0.75 * Math.min(1, a * 2), r0: 32 * size(A), spike: 0.6, col: [1, 0.92, 0.74], seed: 7 }, Ap);
+        star.draw(ctx, c, B, { rc: 1.0 + 3.4 * size(B), I: 140 * b, halo: 0.45 * Math.min(1, b * 2) * show, r0: 22 * size(B), spike: 0.6, col: [1, 0.74, 0.45], seed: 11 }, Bp);
+        star.draw(ctx, c, A, { rc: 1.1 + 4.5 * size(A), I: 260 * a, halo: 0.75 * Math.min(1, a * 2) * show, r0: 32 * size(A), spike: 0.6, col: [1, 0.92, 0.74], seed: 7 }, Ap);
         // Proxima is a faint red dwarf 13,000 AU from the other two: from here just a small ember.
-        star.draw(ctx, cam, P, { rc: 1.5, I: 5 * show, halo: 0.075 * show, r0: 6, spike: 0.3, col: [1, 0.24, 0.09], seed: 5 }, Pp);
+        star.draw(ctx, c, P, { rc: 1.5, I: 7 * showP, halo: 0.065 * showP * showP, r0: 6, spike: 0.3, col: [1, 0.24, 0.09], seed: 5 }, Pp);
       }
 
       // Where the callouts point.

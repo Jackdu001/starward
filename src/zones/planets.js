@@ -55,16 +55,17 @@ export async function create(engine) {
   // The four giants, staged along the way out. Depth is ln(their distance / ours), so we pass them one by one.
   // Everything is real relative size; places and lighting are arranged for the shot.
   const g = view(18.6), K = 2 * Math.tan(20 * DEG) / 1080, START = 18.1, D0 = state(START).au, Z0 = 0.36, S = 0.0018 / 1000;
-  const giantSun = norm(add(mul(g.f, -0.66), add(mul(g.r, -0.68), mul(g.u, 0.32))));
+  // Sunlight comes from just behind the camera, a little to the upper left, for each planet as seen from here.
+  const giantSun = (pos, side, up) => norm(add(norm(mul(pos, -1)), add(mul(g.r, -side), mul(g.u, up))));
   const giants = [
     { name: 'jupiter', D: 4.2, km: 69911, flat: 0.935, at: [500, 615], pole: add(g.u, add(mul(g.r, -0.07), mul(g.f, -0.1))), lon: -34, map: jupiter },
-    { name: 'saturn', D: 8.5, km: 60268, flat: 0.902, at: [1375, 665], pole: add(g.u, add(mul(g.r, 0.25), mul(g.f, -0.42))), lon: 0, map: saturn, ring: ringTex, tag: 1.2, sun: norm(add(giantSun, mul(norm(add(g.u, add(mul(g.r, 0.25), mul(g.f, -0.42)))), -0.23))) },
+    { name: 'saturn', D: 8.5, km: 60268, flat: 0.902, at: [1375, 665], pole: add(g.u, add(mul(g.r, 0.25), mul(g.f, -0.42))), lon: 0, map: saturn, ring: ringTex, tag: 1.2, lift: 0.19 },
     { name: 'uranus', D: 18.2, km: 25362, flat: 0.977, at: [880, 325], pole: add(g.r, add(mul(g.u, 0.25), mul(g.f, -0.55))), lon: 0, map: uranus },
     { name: 'neptune', D: 29, km: 24622, flat: 0.983, at: [1045, 505], pole: add(g.u, add(mul(g.r, -0.45), mul(g.f, -0.2))), lon: 0, map: neptune },
   ];
   for (const p of giants) {
     const z = Math.log(p.D / D0) + Z0; p.x = (p.at[0] - 960) * K * z; p.y = (540 - p.at[1]) * K * z; p.r = p.km * S;
-    p.body = body(engine, p.name, { radius: p.r, flat: p.flat, axes: axes(p.pole, mul(g.f, -1), p.lon), sun: p.sun ?? giantSun, map: p.map, ring: p.ring, dot: [0.8, 0.8, 0.8] });
+    p.body = body(engine, p.name, { radius: p.r, flat: p.flat, axes: axes(p.pole, mul(g.f, -1), p.lon), sun: norm(mul(g.f, -1)), map: p.map, ring: p.ring, dot: [0.8, 0.8, 0.8] });
   }
 
   // Pluto's heart faces us as we pass. Charon sits behind, at its true distance and size.
@@ -83,12 +84,12 @@ export async function create(engine) {
   const marsOut = leave(11.25, marsAt, 3390e3, [[11.65, 760, 640, 240], [12.05, 370, 680, 120], [12.45, -20, 690, 62], [13.0, -400, 700, 30]]);
   const venusIn = arrive([[9.6, 2250, 120, 2], [10.0, 1760, 200, 7], [10.35, 1560, 270, 15], [10.7, 1500, 305, 30]], 10.45, 10.9);
   const venusOut = leave(11.25, venusRel, 6052e3, [[11.7, 1660, 240, 46], [12.2, 1840, 190, 30], [12.8, 2100, 130, 18]]);
-  const vestaIn = arrive([[11.6, 1640, 470, 3], [12.0, 1430, 500, 11], [12.4, 1210, 520, 32], [12.8, 990, 540, 88]], 12.5, 13.0);
+  const vestaIn = arrive([[11.6, 1640, 470, 6], [12.0, 1430, 500, 24], [12.4, 1210, 520, 58], [12.8, 990, 540, 112]], 12.5, 13.0);
   const vestaOut = leave(16.25, s => rel(s, 'vesta'), 262e3, [[16.65, 330, 590, 330], [17.05, -40, 640, 190], [17.5, -420, 690, 110]]);
-  const plutoIn = arrive([[19.9, 1000, 540, 4], [20.35, 978, 540, 14], [20.9, 940, 542, 38], [21.25, 885, 550, 105]], 20.9, 21.45);
+  const plutoIn = arrive([[19.65, 1008, 540, 8], [19.9, 1000, 540, 14], [20.35, 978, 540, 30], [20.9, 940, 542, 64], [21.25, 885, 550, 116]], 20.9, 21.45);
   // How far along the row of giants we are, in the same ln(distance) measure the row is laid out in. It follows the
   // counter's direction but lingers while all four are in frame.
-  const along = curve([[16.4, 0.50], [17.4, 0.58], [18.2, 0.66], [18.95, 0.80], [19.35, 1.6], [19.7, 2.6], [20.05, 3.45], [20.6, 4.6]]);
+  const along = curve([[16.4, 0.50], [17.4, 0.58], [18.2, 0.66], [18.95, 0.80], [19.35, 1.5], [19.7, 2.3], [19.95, 2.72], [20.3, 3.6], [20.6, 4.6]]);
 
   return {
     render(ctx) {
@@ -108,14 +109,19 @@ export async function create(engine) {
           const pos = add(mul(g.r, p.x), add(mul(g.u, p.y), mul(g.f, z)));
           // gone once it has slipped behind us
           const alive = smooth(-0.02, 0.05, z);
-          if (alive > 0) p.body.draw(ctx, pos, { fade: fade * alive });
+          if (alive > 0) {
+            let sunDir = giantSun(pos, p.lift ? 0.72 : 0.40, p.lift ? 0.30 : 0.22);
+            // Saturn: the Sun stands higher over the rings than we do, so their shadow crosses the globe
+            if (p.lift) { const n = norm(p.pole); sunDir = norm(add(sunDir, mul(n, p.lift - dot(sunDir, n)))); }
+            p.body.draw(ctx, pos, { fade: fade * alive, sunDir });
+          }
           const q = ctx.project(pos, p.r);
-          if (q && z > p.r * 2 && q[0] > 40 && q[0] < (p.name === 'neptune' ? 1880 : 1495) && q[1] - q[2] * 0.7 > 90 && q[1] < 1000) ctx.label(p.name, pos, p.r * (p.tag ?? 1)); else ctx.label(p.name, mul(g.f, -1));
+          if (q && z > p.r * 2 && q[0] > 40 && q[0] < 1495 && q[1] - q[2] * 0.7 > 90 && q[1] < 1000) ctx.label(p.name, pos, p.r * (p.tag ?? 1)); else ctx.label(p.name, mul(g.f, -1));
         }
       }
       // Vesta and the far points
       if (t > 11.2 && t < 18.3) {
-        const fade = smooth(11.5, 12.1, t) * (1 - smooth(17.0, 17.6, t));
+        const fade = smooth(11.45, 11.85, t) * (1 - smooth(17.0, 17.6, t));
         if (fade > 0) {
           const a = fg.attributes.position; far.forEach((p, i) => { const q = ctx.rel('vesta', p.p); a.setXYZ(i, q[0] / 1e6, q[1] / 1e6, q[2] / 1e6); }); a.needsUpdate = true;
           fm.uniforms.k.value = fade; fm.uniforms.s.value = ctx.height / 1080; ctx.draw(farScene, 1, 1e6);
@@ -125,12 +131,12 @@ export async function create(engine) {
         ctx.label('vesta', c.v, 262e3);
       }
       // Pluto and Charon
-      if (t > 19.8) {
+      if (t > 19.6) {
         const at = plutoIn(ctx.state, ctx.rel('pluto'), 1188.3e3), p = at.v, c = ctx.rel('pluto', charonAt), fade = 1 - smooth(26.4, 27.4, t);
         const two = [[Charon, c], [Pluto, p]].sort((a, b) => len(b[1]) - len(a[1]));
         for (const [o, v] of two) {
           if (o === Charon) o.draw(ctx, v, { fade: fade * smooth(20.9, 21.4, t) * (1 - smooth(23.9, 24.6, t)) });
-          else o.draw(ctx, at.seen, { fade: fade * smooth(19.85, 20.2, t), q: at.q });
+          else o.draw(ctx, at.seen, { fade: fade * smooth(19.65, 19.9, t), q: at.q });
         }
         ctx.label('pluto', p, len(p) < 3e8 ? 1188e3 : 0);
       }

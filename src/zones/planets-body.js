@@ -47,7 +47,7 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
   float mu0 = dot(n, L), mu = max(dot(n,V), 0.);
   vec3 east = normalize(vec3(-p.y, p.x, 0.) + vec3(1e-6)), north = cross(n, east);
   float day = max(mu0, 0.);
-  float lambert = smoothstep(-.04, .06, mu0)*day;
+  float lambert = smoothstep(-.10, .28, mu0)*day;
   float limb = pow(max(mu,0.), .32);                    // deep gas atmospheres darken toward the edge
   vec3 res = vec3(0.);
   if (uKind == 0) {                                   // Mars: butterscotch, thin dusty air, small ice cap
@@ -56,25 +56,30 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     float h = dot(textureGrad(map, uv + vec2(0.,.0012), dx, dy).rgb - textureGrad(map, uv - vec2(0.,.0012), dx, dy).rgb, vec3(.33));
     vec4 cr = craters(p*26., 3.), cr2 = craters(p*71., 8.);
     vec3 g3 = cr.yzw*.085 + cr2.yzw*.035*smoothstep(.006, .002, fp);
-    vec3 nb = normalize(n - (east*g + north*h)*1.3 - (g3 - n*dot(g3,n)));
+    vec3 nb = normalize(n - (east*g + north*h)*2.2 - (g3 - n*dot(g3,n))*1.4);
     float fine = mix(.5, vnoise(p*140.), smoothstep(.007,.003,fp))*.7 + mix(.5, vnoise(p*300.), smoothstep(.003,.0012,fp))*.3;
     alb *= (.84 + .32*fine) * vec3(1.02, 1.0, .86);
-    alb = mix(vec3(dot(alb, vec3(.3,.6,.1))), alb, .68)*vec3(.93,1.14,.88);
+    alb = mix(vec3(dot(alb, vec3(.3,.6,.1))), alb, .72)*vec3(.88,1.19,.74);
+    alb *= pow(dot(alb, vec3(.3,.6,.1))/.19, .28);                                  // a little more contrast
+    alb *= .80 + .40*smoothstep(.25,.75, vnoise(p*7. + vnoise(p*19.))*.65 + vnoise(p*31.)*.35);
     float ice = smoothstep(1.23, 1.33, lat + (vnoise(p*14.)-.5)*.22 + (vnoise(p*50.)-.5)*.09);
     alb = mix(alb, vec3(.58,.54,.5)*(.7 + .6*vnoise(p*38.))*(.85 + .3*fine), ice*.93);
     float l = max(dot(nb,L), 0.)*smoothstep(-.08,.12,mu0);
     vec3 col = alb*pow(max(l,0.), .9)*pow(mu+.05, -.08)*1.75;
     float air = pow(1. - mu, 2.6);
-    col = mix(col, vec3(.45,.34,.21)*smoothstep(-.12,.5,mu0)*.8, air*.65);
+    col = mix(col, vec3(.42,.34,.20)*smoothstep(-.12,.5,mu0)*.75, air*.6);
     col += vec3(.16,.22,.36)*pow(1.-mu, 7.)*smoothstep(-.1,.4,mu0)*.35;
     res = col; }
   else if (uKind == 1) {                                   // Venus: a soft, pale cream cloud ball
     vec3 q = p + .09*vec3(vnoise(p*3.), vnoise(p*3.+7.), vnoise(p*3.+13.));
     float band = vnoise(vec3(q.xy*2.2, q.z*9.))*.6 + vnoise(vec3(q.xy*6., q.z*22.))*.4;
     float t = dot(tex, vec3(.3,.6,.1));
-    vec3 alb = vec3(.80,.72,.52) * (.88 + .2*band + .18*(t-.55));
+    float an = atan(p.y, p.x) + 2.6*abs(p.z) + .5*vnoise(p*4.);                        // bands swept into a sideways V
+    float chev = vnoise(vec3(cos(an)*1.6, sin(an)*1.6, abs(p.z)*5.5) + 4.)*.7 + vnoise(vec3(cos(an)*4., sin(an)*4., p.z*14.))*.3;
+    vec3 alb = vec3(.80,.72,.52) * (.90 + .14*band + .18*(t-.55));
+    alb *= mix(vec3(.82,.81,.83), vec3(1.08,1.07,1.04), smoothstep(.3,.72,chev));
     float soft = smoothstep(-.14, .9, mu0);
-    res = alb*pow(soft, 1.05)*(.62 + .38*sqrt(mu))*1.25 + vec3(.2,.19,.16)*pow(1.-mu,4.)*smoothstep(-.15,.4,mu0); }
+    res = alb*pow(soft, 1.1)*(.34 + .70*pow(mu,.6))*1.3 + vec3(.2,.19,.16)*pow(1.-mu,4.)*smoothstep(-.15,.4,mu0); }
   else if (uKind == 2 || uKind == 3) {
     vec3 alb = pow(tex, vec3(2.2));
     if (uKind == 2) { float l = dot(alb, vec3(.3,.6,.1)); alb = max(mix(vec3(l), alb, 1.18), 0.)*vec3(1.04,.99,.92);
@@ -83,7 +88,7 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     else { float l = dot(alb, vec3(.3,.6,.1)); alb = mix(vec3(l), alb, .85)*vec3(1.06,1.,.86); }
     alb *= .93 + .14*vnoise(vec3(p.xy*9., p.z*70.) + vnoise(p*14.)*1.5);
     vec3 col = alb*lambert*limb*2.3;
-    res = col + vec3(.05,.07,.1)*pow(1.-mu,3.)*smoothstep(0.,.5,mu0)*.5; }
+    res = col + vec3(.05,.07,.1)*pow(1.-mu,3.)*smoothstep(0.,.5,mu0)*.5 + alb*vec3(.016,.022,.036)*(1. - smoothstep(-.1,.25,mu0)); }
   else if (uKind == 4 || uKind == 5) {                       // ice giants: both pale; Neptune only a shade bluer
     float t = dot(tex, vec3(.3,.6,.1));
     float bands = vnoise(vec3(p.z*11., 2., 3.))*.6 + vnoise(vec3(p.z*29., 7., 1.) + p*2.)*.4;
@@ -91,7 +96,7 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     if (uKind == 5) alb *= 1. + .5*(t - dot(textureLod(map, uv, 6.).rgb, vec3(.3,.6,.1)));
     alb = mix(alb, vec3(.62,.74,.76), smoothstep(.7, 1.25, abs(lat))*(uKind == 4 ? .55 : .15));
     vec3 col = alb*lambert*pow(max(mu,0.), .45)*1.6;
-    res = col + vec3(.12,.2,.3)*pow(1.-mu,3.)*smoothstep(0.,.4,mu0)*.5; }
+    res = col + vec3(.12,.2,.3)*pow(1.-mu,3.)*smoothstep(0.,.4,mu0)*.5 + alb*vec3(.016,.022,.036)*(1. - smoothstep(-.1,.25,mu0)); }
   else if (uKind == 6) {                               // Pluto: New Horizons colour, with relief
     vec3 alb = pow(tex, vec3(2.2))*1.35;
     vec2 e = vec2(1./4096., 0.)*max(1., fp/.0016);
@@ -105,7 +110,7 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     alb *= .94 + .12*vnoise(p*230.);
     vec3 col = alb*(1.3*l/(l+mu+.05) + .55*l)*.95;
     col += vec3(.10,.17,.34)*pow(1.-mu, 3.)*smoothstep(-.1,.5,mu0)*.45;
-    res = col + alb*.028*vec3(.8,.9,1.15) + alb*vec3(.026,.038,.064)*(.3 + .7*mu)*(1. - smoothstep(-.1,.2,mu0)); }
+    res = col + alb*.028*vec3(.8,.9,1.15) + alb*vec3(.046,.066,.108)*(.3 + .7*mu)*(1. - smoothstep(-.1,.2,mu0)); }
   else {                                               // Charon: grey, cratered, with a dull reddish cap on the pole and a long rift.
   vec4 c1 = craters(p*5., 21.), c2 = craters(p*13., 31.), c3 = craters(p*34., 41.);
   vec3 g3 = c1.yzw*.16 + c2.yzw*.11 + c3.yzw*.07*smoothstep(.02,.006,fp);
@@ -131,7 +136,7 @@ void main(){
   if (cov > 0.) {
     vec3 p = ro + rd*t, n = normalize(vec3(p.xy, p.z/(uFlat*uFlat)));
     col = surface(p, n, -rd, L, fp);
-    if (uRing > 0. && abs(L.z) > 1e-3) { float s2 = -p.z/L.z; if (s2 > 0.) { vec3 c; float a = ringAlpha(length(p.xy + L.xy*s2), c); col *= 1. - .85*a; } }
+    if (uRing > 0. && abs(L.z) > 1e-3) { float s2 = -p.z/L.z; if (s2 > 0.) { vec3 c; float a = ringAlpha(length(p.xy + L.xy*s2), c); col *= 1. - .9*min(a*1.25, 1.); } }
     col *= cov; alpha = cov; tHit = t;
   }
   // Haze standing just off the edge.
@@ -141,11 +146,11 @@ void main(){
     if (uKind == 0) hz = vec3(.4,.3,.2)*exp(-h/.009)*sunUp*.28;
     if (uKind == 1) hz = vec3(.55,.5,.38)*exp(-h/.012)*sunUp*.6;
     if (uKind == 6) {                                  // thin separate haze layers, brightest toward the hidden Sun
-      float layers = .10*exp(-h/.022) + shell(h,.003,.0030,fp) + .55*shell(h,.014,.0026,fp) + .34*shell(h,.027,.0032,fp) + .2*shell(h,.044,.005,fp);
+      float layers = .07*exp(-h/.035) + shell(h,.006,.0055,fp) + .72*shell(h,.032,.0050,fp) + .50*shell(h,.060,.0055,fp) + .30*shell(h,.092,.0075,fp);
       vec3 across = L - rd*dot(L, rd)/dot(rd, rd);
       float side = length(across) > 1e-4 ? .5 + .5*dot(normalize(q), normalize(squash(across))) : .5;
       float back = pow(fwd, 2.5);
-      hz = mix(vec3(.20,.38,.80), vec3(.62,.70,.86), pow(side, 6.)*back)*layers*(.03*sunUp + back*(.2 + 4.2*pow(side, 4.))); }
+      hz = mix(vec3(.20,.38,.80), vec3(.62,.70,.86), pow(side, 6.)*back)*layers*(.04*sunUp + back*(.22 + 9.5*pow(side, 4.))); }
     col += hz*(1. - alpha);
   } else if (uKind == 6 && cov > 0.) {
     vec3 across = L - rd*dot(L, rd)/dot(rd, rd);
@@ -157,7 +162,8 @@ void main(){
     if (tr > 0.) {
       vec3 p = ro + rd*tr, rc; float a = ringAlpha(length(p.xy), rc);
       if (a > 0.) {
-        float lit = shadowed(p, L) ? .04 : 1.;
+        vec3 so = squash(p), sd = squash(L); float st = -dot(so,sd)/dot(sd,sd);
+        float lit = st > 0. ? mix(.07, 1., smoothstep(.985, 1.025, length(so + sd*st))) : 1.;   // the globe's shadow, soft-edged
         bool sameSide = L.z*ro.z > 0.;
         float phase = .75 + .5*pow(max(dot(rd,L),0.), 6.);
         vec3 c = rc*vec3(1.08,1.,.9)*(sameSide ? 2.8 : .7)*lit*phase*(.55 + .45*abs(L.z));

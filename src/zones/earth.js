@@ -2,10 +2,11 @@
 // The shader works in Tokyo's own frame (x east, y north, z up), in kilometres, with the Earth's centre at zero.
 import * as THREE from 'three';
 import { ANCHORS, R_EARTH, EAST, NORTH, UP, ECL_NORTH, LAT, LON } from '../core/space.js';
-import { sub, norm, dot, len, mul, cross, smooth, clamp, DEG } from '../core/math.js';
+import { sub, norm, dot, len, mul, cross, smooth, clamp, quatApply, quatInv, DEG } from '../core/math.js';
+import { SHUTTER } from '../core/look.js';
 import { rayMaterial, aim, texture, NOISE } from './earth-ray.js';
 import { leave, onScreen } from './planets-stage.js';
-import { rel } from '../core/path.js';
+import { rel, state } from '../core/path.js';
 
 const R = R_EARTH / 1e3, TOP = 100, enuOf = v => [dot(v, EAST), dot(v, NORTH), dot(v, UP)];
 
@@ -24,7 +25,7 @@ void main(){ vec2 uv = gl_FragCoord.xy / vec2(256.,64.); float m = uv.x*2.-1., m
 
 const EARTH = `${ATMOS}${NOISE}
 uniform sampler2D lut, japan, world, day, water, clouds;
-uniform vec3 uO, uSun; uniform float uPix, uAlt, uFade, uDot, uCloudVis;
+uniform vec3 uO, uSun; uniform float uPix, uAlt, uFade, uDot, uCloudVis, uLampBlur;
 const float LAT0 = ${(LAT * DEG).toFixed(9)}, LON0 = ${(LON * DEG).toFixed(9)}, HC = 7.0;
 mat3 toEcef(){ return mat3(vec3(-sin(LON0), cos(LON0), 0.), vec3(-sin(LAT0)*cos(LON0), -sin(LAT0)*sin(LON0), cos(LAT0)), vec3(cos(LAT0)*cos(LON0), cos(LAT0)*sin(LON0), sin(LAT0))); }
 vec3 sunT(float h, float mu){ float m = sign(mu)*sqrt(abs(mu)); vec3 od = textureLod(lut, vec2(m*.5+.5, sqrt(clamp(h/TOP,0.,1.))), 0.).rgb; return extinct(od); }
@@ -39,12 +40,20 @@ Geo geo(vec3 p, vec3 d, float fp){
   vec3 ax = M*a*(fp/ci), bx = M*b*fp; vec3 east = vec3(-e.y, e.x, 0.)/cl, north = cross(e, east);
   g.gx = vec2(dot(ax,east)/cl, dot(ax,north))/R; g.gy = vec2(dot(bx,east)/cl, dot(bx,north))/R; return g; }
 vec4 globe(sampler2D t, Geo g, float blur){ vec2 k = vec2(1./(2.*PI), 1./PI); return textureGrad(t, vec2(g.ll.x/(2.*PI)+.5, g.ll.y/PI+.5), g.gx*k*blur, g.gy*k*blur); }
+// Smooth cubic filtering, for when one map pixel covers many screen pixels (no square blocks).
+float cubic(sampler2D t, vec2 uv){ vec2 s = vec2(textureSize(t, 0)), p = uv*s - .5, i = floor(p), f = p - i, f2 = f*f, f3 = f2*f;
+  vec2 w0 = (1.-f)*(1.-f)*(1.-f)/6., w1 = (3.*f3 - 6.*f2 + 4.)/6., w3 = f3/6., g0 = w0 + w1, g1 = 1. - g0;
+  vec2 h0 = (i - .5 + w1/g0)/s, h1 = (i + 1.5 + w3/g1)/s;
+  return g0.y*(g0.x*textureLod(t, h0, 0.).r + g1.x*textureLod(t, vec2(h1.x,h0.y), 0.).r) + g1.y*(g0.x*textureLod(t, vec2(h0.x,h1.y), 0.).r + g1.x*textureLod(t, h1, 0.).r); }
 // City lamps: the sharp Japan sheet where we have it, the whole-Earth sheet elsewhere.
 float lampMap(Geo g, float blur){
   vec2 deg = g.ll*180./PI, size = vec2(30., 28.), uv = (deg - vec2(122., 22.))/size; vec2 k = (180./PI)/size;
   float w = globe(world, g, blur).r;
   float inside = smoothstep(0.,.04,uv.x)*smoothstep(1.,.96,uv.x)*smoothstep(0.,.04,uv.y)*smoothstep(1.,.96,uv.y);
-  if (inside > 0.) w = mix(w, textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r, inside);
+  if (inside > 0.) {
+    float texels = max(length(g.gx*k*blur*vec2(textureSize(japan,0))), length(g.gy*k*blur*vec2(textureSize(japan,0))));
+    float j = texels < 1. ? mix(cubic(japan, uv), textureGrad(japan, uv, g.gx*k, g.gy*k).r, smoothstep(.6, 1., texels)) : textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r;
+    w = mix(w, j, inside); }
   return w; }
 
 float cloudAt(Geo g, float fp, float blur){
@@ -70,7 +79,7 @@ void main(){
     Geo g = geo(p, d, fp);
     float wet = globe(water, g, 1.).r;
     vec3 alb = pow(globe(day, g, 1.).rgb, vec3(2.2));
-    float dayF = smoothstep(-.09, .12, mu), night = 1. - smoothstep(-.1, .06, mu);
+    float dayF = smoothstep(-.14, .22, mu), night = 1. - smoothstep(-.1, .06, mu);
     // Clouds: where the ray crosses the cloud layer, their thickness, and the shade they drop on the ground.
     float cd = 0., cSun = 0.; Geo gc = g; vec3 pc = p; float Rc = R + HC, discC = Rc*Rc - pp*pp;
     float cvis = uCloudVis*smoothstep(0., 3., uAlt - HC);
@@ -79,7 +88,7 @@ void main(){
     float shade = 0.;
     if (dayF > 0. && cvis > 0.) { Geo gs = geo(p + toSun*min(HC/max(mu,.12), 45.), d, fp); shade = cloudAt(gs, fp, 2.)*cvis; }
     // Ground in sunlight.
-    vec3 ts = sunT(0., mu);
+    vec3 ts = sunT(0., mu); ts = mix(vec3(dot(ts, vec3(.3,.55,.15))), ts, .55);
     vec3 ground = 1.8*alb*ts*max(mu,0.)*(1. - .65*shade)*mix(1.05, .8, wet) + alb*vec3(.05,.08,.15)*dayF*.6;
     vec3 h = normalize(uSun - d); float nh = max(dot(n,h),0.), nv = max(mv,.05);
     float rough = .032 + .02*vnoise(g.e*R/60.), D = rough/(PI*pow(nh*nh*(rough-1.)+1., 2.));
@@ -88,18 +97,15 @@ void main(){
     // Ground at night: faint blue light on land, nearly black sea.
     vec3 land = vec3(.0075,.0125,.026) + dot(alb,vec3(.3,.6,.1))*vec3(.085,.12,.2);
     vec3 moonlit = mix(land, vec3(.0021,.0048,.0135), wet);
-    ground += moonlit*(1. - dayF*.8);
+    ground += moonlit*(1. - dayF*.8)*(1. + .6*smoothstep(3000., 30000., uAlt));
     // City lamps, warm white. The thinner the cloud above, the sharper they show.
-    float v = lampMap(g, 1.), vb = lampMap(g, 14.);
     float street = 1.;
-    if (fp < 2.) {                                               // finer than the data: mottled blocks
-      float k = smoothstep(2., .3, fp); vec3 q = g.e*R;
-      float big = vnoise(q/6.), mid = vnoise(q/1.7 + 3.), fine = vnoise(q/.45 + 9.), grain = vnoise(q/max(fp*2.2, .02) + 31.);
-      // districts, bright centres and dark parks; the city scene draws the real streets on top
-      float park = smoothstep(.68, .8, vnoise(q/2.6 + 71.)), spot = pow(vnoise(q/.9 + 13.), 6.)*4.;
-      street = mix(1., (.2 + 1.6*big*mid)*(.45 + .7*fine + .9*pow(grain, 3.) + spot)*(1. - .6*park), k); }
+    if (fp < 2.) {                                               // finer than the data: broad districts only (dots read as static)
+      vec3 q = g.e*R; street = mix(1., .7 + .6*(vnoise(q/6.)*.65 + vnoise(q/1.9 + 3.)*.35), smoothstep(2., .3, fp)); }
+    float v = lampMap(g, uLampBlur), vb = lampMap(g, 14.);
     float e = pow(v, 2.6)*3.4 + pow(vb, 1.7)*.3;
-    e *= 1. + .9*smoothstep(3000., 30000., uAlt);                 // far away the lamps are tiny: keep them readable
+    float farK = smoothstep(3000., 30000., uAlt);
+    e *= 1. + 1.75*farK;                 // far away the lamps are tiny: keep them readable
     float nearTokyo = smoothstep(120., 30., length(p - vec3(0.,0.,R)));
     float cityFine = .55 + .9*vnoise(g.e*R/9. + 5.);
     e *= mix(1., .7*cityFine, smoothstep(.55, .75, v));          // the big cores are not one flat white
@@ -111,7 +117,8 @@ void main(){
     // Cloud layer on top.
     if (cd > 0.) {
       vec3 cn = normalize(pc); float muc = dot(cn, uSun);
-      vec3 cLight = sunT(HC, muc)*max(muc + .03, 0.)*1.7 + sunT(HC, muc)*vec3(.09,.035,.008)*smoothstep(-.1,.03,muc)*smoothstep(.3,.05,muc);
+      vec3 tc_ = sunT(HC, muc); tc_ = mix(vec3(dot(tc_, vec3(.3,.55,.15))), tc_, .5);
+      vec3 cLight = tc_*max(muc + .03, 0.)*1.7 + tc_*vec3(.040,.024,.016)*smoothstep(-.16,.05,muc)*smoothstep(.36,.02,muc);
       float self = 1.;
       if (muc > -.1) { Geo gs = geo(pc + (uSun - cn*muc)*18., d, fp); self = clamp(1.05 - (cloudAt(gs, fp, 1.) - cd)*1.3, .35, 1.35); }
       vec3 cc = cLight*.92*self + vec3(.06,.1,.2)*smoothstep(-.18,.15,muc)*.5 + vec3(.0062,.0094,.0175)*(.55 + .7*cd);
@@ -119,6 +126,7 @@ void main(){
       cc += vec3(1.,.68,.4)*pow(glow,1.25)*.65*night*(.35 + .65*cd);   // lit from below by the cities
       float a = 1. - exp(-cd*cd*3.2 - cd*.5); ground = mix(ground, cc, a*.93);
     }
+    ground += vec3(.004,.010,.030)*exp(-pow((mu + .07)/.11, 2.))*(1. + 1.5*cd);
     col = ground*cov; alpha = cov;
   }
   // Air: single scattering along the ray, plus a little light scattered more than once.
@@ -142,19 +150,21 @@ void main(){
     float path = 0.;
     for (int i=0;i<4;i++){ float r1 = R + 88. + float(i)*2.2, r2 = r1 + 6.; path += sqrt(max(r2*r2-pp*pp,0.)) - sqrt(max(r1*r1-pp*pp,0.)); }
     vec3 q = o + d*tc; float night = 1. - smoothstep(-.25, .05, dot(normalize(q), uSun));
-    col += vec3(.16,1.,.45)*path*5.0e-5*night*(hit ? .35 : 1.);
+    float wide = sqrt(max((R+112.)*(R+112.)-pp*pp,0.)) - sqrt(max((R+74.)*(R+74.)-pp*pp,0.));
+    float uneven = .45 + 1.1*vnoise(normalize(q)*5.5 + 2.);
+    col += vec3(.20,1.,.52)*(path*1.6e-5 + wide*1.3e-5)*uneven*night*(hit ? .35 : 1.);
   }
   frag = vec4(col, alpha)*uFade;
 }`;
 
 const MOON = `
-uniform sampler2D map, height; uniform vec3 uC, uX, uY, uZ, uSun; uniform float uPix;
+uniform sampler2D map, height; uniform vec3 uC, uX, uY, uZ, uSun, uSmear; uniform float uPix, uGain;
 const float R = 1737.4, PI = 3.14159265;
 float H(vec2 uv){ return textureLod(height, uv, 0.).r; }
-void main(){
-  vec3 d = normalize(vRay); float tc = dot(uC, d); vec3 perp = d*tc - uC; float pp = length(perp);
+vec4 moon(vec3 d){
+  float tc = dot(uC, d); vec3 perp = d*tc - uC; float pp = length(perp);
   float fp = max(tc - R, 1.)*uPix, cov = tc > 0. ? clamp((R - pp)/fp + .5, 0., 1.) : 0.;
-  if (cov <= 0.) { frag = vec4(0.); return; }
+  if (cov <= 0.) return vec4(0.);
   float t = tc - sqrt(max(R*R - pp*pp, 0.)); vec3 n = normalize(d*t - uC);
   vec3 b = vec3(dot(n,uX), dot(n,uY), dot(n,uZ));
   float lat = asin(clamp(b.z,-1.,1.)), lon = atan(b.y, b.x); vec2 uv = vec2(lon/(2.*PI)+.5, lat/PI+.5);
@@ -167,7 +177,12 @@ void main(){
   vec3 alb = textureLod(map, uv, lod).rgb;
   float mu0 = max(dot(nb, uSun), 0.)*smoothstep(-.04,.08,dot(n,uSun)), mv = max(dot(n,-d), .05);
   vec3 col = alb*3.2*(1.6*mu0/(mu0+mv+1e-4) + .9*mu0)*.55 + alb*vec3(.012,.02,.038);
-  frag = vec4(col*cov, cov);
+  return vec4(col*uGain*cov, cov);
+}
+void main(){
+  vec3 d = normalize(vRay); float n = clamp(ceil(length(uSmear)/uPix*1.5), 1., 24.); vec4 sum = vec4(0.);
+  for (float k=0.; k<n; k++) sum += moon(normalize(d + uSmear*((k + .5)/n - .5)));
+  frag = sum/n;
 }`;
 
 /** Lunar heights: raw 16-bit, half-metre steps above 1727.4 km, rows from north to south. */
@@ -186,31 +201,43 @@ export async function create(engine) {
   const lutMat = rayMaterial(LUT, {}); lutMat.blending = THREE.NoBlending; engine.pass(lutMat, lut);
   const u = v => ({ value: v }), V = () => new THREE.Vector3();
   const sunE = enuOf(norm(sub(ANCHORS.sun, ANCHORS.earth)));
-  const earth = rayMaterial(EARTH, { lut: u(lut.texture), japan: u(japan), world: u(world), day: u(day), water: u(water), clouds: u(clouds), uO: u(V()), uSun: u(V().set(...sunE)), uAlt: u(1), uFade: u(1), uDot: u(0), uCloudVis: u(1) });
+  const earth = rayMaterial(EARTH, { lut: u(lut.texture), japan: u(japan), world: u(world), day: u(day), water: u(water), clouds: u(clouds), uO: u(V()), uSun: u(V().set(...sunE)), uAlt: u(1), uFade: u(1), uDot: u(0), uCloudVis: u(1), uLampBlur: u(1) });
   // The Moon keeps one face to the Earth.
   const mx = norm(sub(ANCHORS.earth, ANCHORS.moon)), mz = norm(sub(ECL_NORTH, mul(mx, dot(ECL_NORTH, mx)))), my = cross(mz, mx);
-  const moon = rayMaterial(MOON, { map: u(moonMap), height: u(height), uC: u(V()), uX: u(V().set(...mx)), uY: u(V().set(...my)), uZ: u(V().set(...mz)), uSun: u(V().set(...norm(sub(ANCHORS.sun, ANCHORS.moon)))) });
+  const moon = rayMaterial(MOON, { map: u(moonMap), height: u(height), uC: u(V()), uX: u(V().set(...mx)), uY: u(V().set(...my)), uZ: u(V().set(...mz)), uSun: u(V().set(...norm(sub(ANCHORS.sun, ANCHORS.moon)))), uSmear: u(V()), uGain: u(1) });
   // Leaving for Mars: held in the picture, shrinking, while the camera turns (the Moon goes with it).
   const away = leave(9.25, s => rel(s, 'earth'), R_EARTH, [[9.7, 800, 450, 135], [10.15, 500, 330, 48], [10.6, 230, 230, 12], [11.0, -80, 150, 4]]);
   const moon0 = onScreen(away.s0, rel(away.s0, 'moon'), 1737.4e3);
+  /** Where the Moon's picture is for a camera state: m = the vector it is drawn from, at = where it appears, q = ray turn. */
+  const moonAt = s => {
+    const t = s.t; if (!(t > away.te && t < 50 && moon0)) { const v = rel(s, 'moon'); return { m: v, q: null, at: v }; }
+    const st = away(s), k = st.p[2] / away.p0[2], p = [st.p[0] + (moon0[0] - away.p0[0]) * k, st.p[1] + (moon0[1] - away.p0[1]) * k];   // the same picture, scaled about the Earth
+    const a = leave(9.25, x => rel(x, 'moon'), 1737.4e3, [[t, p[0], p[1], moon0[2] * k], [t + 1, p[0], p[1], moon0[2] * k]])(s);
+    return { m: a.seen, q: a.q, at: a.v };
+  };
+  const inCamera = t => { const s = state(t); return quatApply(quatInv(s.q), norm(moonAt(s).at)); };
   return {
     render(ctx) {
       const t = ctx.t, fade = t < 50 ? smooth(5.0, 5.5, t) : 1 - smooth(95.05, 95.38, t);
       const gone = t > away.te && t < 50, st = gone ? away(ctx.state) : null;
       const c = st ? st.seen : ctx.rel('earth'), dist = len(c), alt = (dist - R_EARTH) / 1e3, focal = 0.5 * ctx.height / Math.tan(ctx.fov * DEG / 2), rpx = focal * R_EARTH / dist;
-      let m = ctx.rel('moon'), mq = null, mAt = m;
-      if (st && moon0) {                                           // the same picture, scaled about the Earth
-        const k = st.p[2] / away.p0[2], p = [st.p[0] + (moon0[0] - away.p0[0]) * k, st.p[1] + (moon0[1] - away.p0[1]) * k];
-        const moonAway = leave(9.25, s => rel(s, 'moon'), 1737.4e3, [[t, p[0], p[1], moon0[2] * k], [t + 1, p[0], p[1], moon0[2] * k]])(ctx.state);
-        m = moonAway.seen; mq = moonAway.q; mAt = moonAway.v;
-      }
+      const here = moonAt(ctx.state), m = here.m, mq = here.q, mAt = here.at;
       const mpx = focal * 1737.4e3 / len(m);
-      if (mpx > 0.6) { aim(moon, ctx, null, mq); moon.uniforms.uC.value.set(m[0] / 1e3, m[1] / 1e3, m[2] / 1e3); engine.pass(moon, ctx.target); }
+      // not when it is behind the Earth: the globe fades out near the ground and the Moon would show through
+      const hidden = len(m) > dist && Math.acos(clamp(dot(norm(mq ? mAt : m), norm(c)), -1, 1)) < Math.asin(Math.min(R_EARTH / dist, 1));
+      if (mpx > 0.6 && !hidden) { aim(moon, ctx, null, mq);
+        const h = SHUTTER / 120 / ctx.count, a = inCamera(t - h), b = inCamera(t + h); let d = quatApply(ctx.state.q, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]); if (mq) d = quatApply(mq, d);
+        moon.uniforms.uSmear.value.set(...d); moon.uniforms.uGain.value = 1 + 1.6 * (1 - smooth(9, 30, mpx)); moon.uniforms.uC.value.set(m[0] / 1e3, m[1] / 1e3, m[2] / 1e3); engine.pass(moon, ctx.target); }
       const e = earth.uniforms, o = enuOf(c);
-      aim(earth, ctx, [EAST, NORTH, UP], st?.q); e.uO.value.set(-o[0] / 1e3, -o[1] / 1e3, -o[2] / 1e3); e.uAlt.value = alt; e.uFade.value = fade;
+      aim(earth, ctx, [EAST, NORTH, UP], st?.q); e.uO.value.set(-o[0] / 1e3, -o[1] / 1e3, -o[2] / 1e3); e.uAlt.value = alt; e.uLampBlur.value = 1 + 2.2 * smooth(92.6, 93.0, t) * (1 - smooth(93.9, 94.4, t)); e.uFade.value = fade;
       e.uDot.value = rpx < 1.6 ? clamp(rpx * rpx * 0.5, 0.12, 0.6) * smooth(0, 0.05, rpx) : 0;
       if (fade > 0 && (rpx >= 1.6 || rpx > 0.001)) engine.pass(earth, ctx.target);
-      ctx.label('earth', st ? st.v : c, R_EARTH); ctx.label('moon', mAt, 1737.4e3);
+      // the leader ends on the globe's edge, as it really appears
+      const at = st ? st.v : c, pr = ctx.project(at), rim = focal * R_EARTH / Math.sqrt(Math.max(dist * dist - R_EARTH * R_EARTH, 1)) * 1080 / ctx.height;
+      if (pr && rim > 24) {                        // the display starts its line 20 px out from the point we give it
+        const kx = 1170 - pr[0], ky = 754 - pr[1], d = Math.hypot(kx, ky) || 1, e = Math.min(rim, d - 8) - 20;       // 1170, 754: where this title's line bends
+        ctx.labelPx('earth', pr[0] + kx / d * e, pr[1] + ky / d * e, 0.001);
+      } else ctx.label('earth', at, R_EARTH); ctx.label('moon', mAt, 1737.4e3);
     },
     dispose() { for (const x of [japan, world, day, water, clouds, moonMap, height, lut, earth, moon, lutMat]) x.dispose(); },
   };

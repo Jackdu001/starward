@@ -60,7 +60,7 @@ function normals(P, idx) {
 }
 
 const VERT = `out vec3 vP, vN; out vec2 vUv; out vec4 vS; out float vRim; attribute float rim; uniform mat4 uShadow;
-void main(){ vP = position; vN = normal; vUv = uv; vRim = rim; vS = uShadow*vec4(position + normal*3.0, 1.); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
+void main(){ vP = position; vN = normal; vUv = uv; vRim = rim; vS = uShadow*vec4(position + normal*9.0, 1.); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }`;
 const FRAG = `precision highp float; ${NOISE}
 in vec3 vP, vN; in vec2 vUv; in vec4 vS; in float vRim; out vec4 frag;
 uniform sampler2D map, shadow; uniform vec3 uSun, uEye; uniform float uFade;
@@ -91,15 +91,18 @@ void main(){
   vec3 nb = normalize(n - g);
   // shadow from the whole body
   vec3 s = vS.xyz/vS.w*.5 + .5; float lit = 0.;
-  for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) { float z = textureLod(shadow, s.xy + vec2(x,y)/3072., 0.).r; lit += s.z - .0022 - .004*(1. - clamp(dot(n,uSun),0.,1.)) < z ? 1. : 0.; }
-  lit /= 9.;
+  for (int y=-3;y<=3;y++) for (int x=-3;x<=3;x++) { float z = textureLod(shadow, s.xy + vec2(x,y)*1.6/3072., 0.).r; lit += smoothstep(-.0015, .0015, z - (s.z - .003 - .008*(1. - clamp(dot(n,uSun),0.,1.)))); }
+  lit /= 49.;
   vec3 tex = texture(map, vUv).rgb; float t = dot(tex, vec3(.3,.6,.1));
   float tone = vnoise(vP/520.)*.6 + vnoise(vP/150.)*.4;
-  vec3 alb = vec3(.052,.049,.045) * (.45 + 1.15*t/.42*.6 + .35*tone) * (1. + fresh*1.1 + dark*.35 + vRim*.35) * (.9 + .2*vnoise(vP/9.));
+  vec3 alb = vec3(.052,.049,.045) * (.45 + 1.15*t/.42*.6 + .35*tone)
+    * mix(.62, 1.22, smoothstep(.28, .72, vnoise(vP/1100. + 3.)*.62 + vnoise(vP/370.)*.26 + vnoise(vP/110.)*.12)) /* broad dark and pale ground */ * mix(vec3(.97,.98,1.0), vec3(1.04,1.0,.95), smoothstep(.3,.7, vnoise(vP/520. + 9.)*.7 + vnoise(vP/170.)*.3))
+    * (.74 + .52*smoothstep(.25,.75, vnoise(vP/260. + 21.)*.65 + vnoise(vP/75.)*.35))
+    * (1. + fresh*1.1 + dark*.35 + vRim*.35) * (.9 + .2*vnoise(vP/9.));
   float mu0 = max(dot(nb,uSun),0.), mv = max(dot(nb,V), .02);
-  float geo = smoothstep(-.03, .12, dot(n,uSun));
+  float geo = smoothstep(-.02, .34, dot(n,uSun));                   // wide and soft: no torn-looking scraps past the edge of day
   vec3 col = alb*(2.2*mu0/(mu0+mv) + 1.5*mu0)*geo*lit*2.2;
-  col += alb*vec3(.010,.012,.017)*(.6 + .4*dot(nb, V));
+  col += alb*vec3(.030,.036,.052)*(.6 + .4*dot(nb, V));             // faint starlight fill, so the night side keeps its shape
   frag = vec4(col*uFade, 1.);
 }`;
 

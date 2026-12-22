@@ -1,4 +1,5 @@
 // The heliopause callout must point at the bright arc for as long as it is on screen, and glide, not jump.
+// This tests the calculated arc (column() in deep-helio.js), not the drawn one: after changing the wall, also measure a rendered picture.
 import { onArc } from '../src/zones/deep.js';
 import { CALLOUTS } from '../src/core/strings.js';
 const c = CALLOUTS.find(c => c.id === 'heliopause'), step = 2; let low = 9, lowT = 0, fast = 0, fastT = 0, prev;

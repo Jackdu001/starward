@@ -52,7 +52,7 @@ void main(){
   vec3 d = normalize(transpose(cam) * vec3(q.x * tanH * res.x / res.y, q.y * tanH, -1.0)), o = -sun;
   float j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))) + seed), s = 0.2, sum = 0.0, warm = 0.0;
   float far = length(o) + 1500.0, fine = 1.0 - smoothstep(1.02, 1.14, wide);
-  for (int i = 0; i < 170; i++) {
+  for (int i = 0; i < 420; i++) {
     if (s > far) break;
     vec3 p = o + d * s; float z = dot(p, nose), f = beyond(p, z);
     f += calm * swell(p, smoothstep(5.0, 25.0, s));

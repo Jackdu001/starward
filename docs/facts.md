@@ -40,7 +40,7 @@ The automatic check compares the display against this list. Nothing else may app
 | 48 s | ALPHA CENTAURI | 半人马座α星 | |
 | 52 s | ORION ARM | 猎户臂 | Our home spiral arm |
 | 59 s | PILLARS OF CREATION | 创生之柱 | In the Eagle Nebula 鹰状星云 |
-| 65 s | CARVED BY STARLIGHT | 星光雕刻 | Young stars erode the gas |
+| 65 s | SHAPED BY STARLIGHT | 星光塑造 | Young stars erode the gas |
 | 71 s | STAR NURSERY | 恒星摇篮 | Stars are being born inside |
 | 76 s | HUBBLE TO WEBB | 从哈勃到韦布 | Same pillars, infrared view |
 | 85 s | MILKY WAY | 银河系 | Hundreds of billions of stars |
@@ -52,7 +52,7 @@ The automatic check compares the display against this list. Nothing else may app
 Alpha Centauri 315.7, -0.7. Proxima 313.9, -1.9. Eagle Nebula 17.0, 0.8. Galactic centre 359.9, -0.05. Front of the heliosphere 3.8, 14.9. Voyager 1 on 2026-12-22: 33.4, 26.7 at 172.7 AU. Voyager 2: 337.5, -33.4 at 144.8 AU.
 
 ## Chinese titles
-All 18 names in the brief are accepted as standard, though most were judged from general knowledge rather than an official terms list. Added by us, for Jack to check: 你在这里 (You are here), 星光雕刻 (Carved by starlight), 恒星摇篮 (Star nursery), 从哈勃到韦布 (Hubble to Webb).
+All 18 names in the brief are accepted as standard, though most were judged from general knowledge rather than an official terms list. Added by us, approved by Jack with the plan: 你在这里 (You are here), 星光塑造 (Shaped by starlight, chosen by Jack), 恒星摇篮 (Star nursery), 从哈勃到韦布 (Hubble to Webb).
 
 ## Mistakes to avoid
 Right-hand traffic (Japan drives on the left). Cars moving while the crowd crosses. A huge Moon beside Earth. Orange radar-map Venus. Deep blue Neptune (it is pale, close to Uranus). A crowded asteroid field. Pluto without Charon or called a planet. A glass-bubble heliopause. A dense, glittering Oort cloud. The three Alpha Centauri stars close together. A galaxy without a bar.

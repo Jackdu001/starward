@@ -1,6 +1,6 @@
 # Free assets planned
 
-None need an account, a key or payment. Nothing is downloaded until Jack OKs the plan. Anything actually used is copied to [CREDITS.md](../CREDITS.md) with its exact credit wording.
+None need an account, a key or payment. Jack approved the downloads with the plan on 2026-12-22. Anything actually used is copied to [CREDITS.md](../CREDITS.md) with its exact credit wording.
 
 | For | Asset | Size | License |
 |---|---|---|---|

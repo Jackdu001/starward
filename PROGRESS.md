@@ -1,7 +1,7 @@
 # Progress
 
 ## Where things stand
-**Checkpoint 1: the plan has been shown to Jack. Waiting for his OK.** Nothing is built and no assets are downloaded yet.
+**Checkpoint 1 is approved. Building toward checkpoint 2 (the look test).**
 
 ## Done
 - 2026-12-22: read the brief, looked at the reference frames (video area only).
@@ -11,12 +11,11 @@
 - 2026-12-22: plan written (`docs/plan.md`), checked by a builder and a brief checker, and fixed. Biggest fixes: the camera now brakes at each close-up, Earth is large at the end of the opening, and the climb has a middle layer between street and orbit.
 
 ## Next
-1. Jack OKs the plan, or asks for changes.
-2. Download the assets in `docs/assets.md`, build the foundation (engine, camera path, zones, display, counter, frame capture, checks).
-3. Build the stops side by side, then the look test (checkpoint 2).
+1. Download the assets in `docs/assets.md`, build the foundation (engine, camera path, zones, display, counter, frame capture, checks).
+2. Build the stops side by side, then the look test (checkpoint 2): stills of Shibuya, Earth, Oort cloud, Pillars and Milky Way.
 
 ## Checkpoints approved by Jack
-(none yet)
+- 2026-12-22, checkpoint 1 (plan): approved by Jack by voice, including the 7 changes from the brief and the free downloads. He asked for one change: SHAPED BY STARLIGHT 星光塑造 instead of Carved by starlight.
 
 ## Choices made without asking
 - `CLAUDE.md` stays on this PC only. The brief lists what goes in the public repo and it isn't on that list.

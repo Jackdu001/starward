@@ -1,6 +1,6 @@
 # Starward: the plan (checkpoint 1)
 
-Status: waiting for Jack's OK. Nothing in here is built yet.
+Status: approved by Jack on 2026-12-22, with one title changed to SHAPED BY STARLIGHT 星光塑造.
 
 ## Goal
 A 97-second, 1920x1080, 60 fps MP4 that feels like one unbroken camera move from the Shibuya Crossing to the whole Milky Way and home again. Documentary-real, light retro-futuristic display on top, very little text. For Jack's friends and family to watch on a phone.
@@ -51,7 +51,7 @@ Counter = distance from the Shibuya Crossing, computed from the camera's positio
 | Time | Shot | Callout |
 |---|---|---|
 | 58-64 s | Eagle Nebula opens up, the pillars appear against teal glow | PILLARS OF CREATION 创生之柱 / In the Eagle Nebula 鹰状星云 |
-| 64-70 s | Glide up the tallest pillar to its ragged, lit tip | CARVED BY STARLIGHT 星光雕刻 / Young stars erode the gas |
+| 64-70 s | Glide up the tallest pillar to its ragged, lit tip | SHAPED BY STARLIGHT 星光塑造 / Young stars erode the gas |
 | 70-75 s | Close on a finger of gas with a red newborn star inside | STAR NURSERY 恒星摇篮 / Stars are being born inside |
 | 75-81 s | The gas thins from the Hubble (visible light) look to the Webb (infrared) look, stars shine through, then we start to rise away | HUBBLE TO WEBB 从哈勃到韦布 / Same pillars, infrared view |
 
@@ -94,7 +94,7 @@ Details and licenses: [assets.md](assets.md). Facts and wording: [facts.md](fact
 - Every on-screen string matches the list in facts.md, in both languages.
 - Final file: 5,820 frames, 97.00 s, 1920x1080, 60 fps, H.264 and AAC, under 100 MB, music silent at both ends and faded in and out.
 
-## Differences from the brief, for Jack to OK
+## Differences from the brief (approved by Jack)
 1. **Pillars distance: about 5,700 light years, not 7,000.** Newer star measurements put the Eagle Nebula there. NASA's pages still say 6,500 to 7,000. Only the counter shows it.
 2. **No height for the pillars on screen.** NASA's own pages say 3, 4 and 5 light years.
 3. **The planets are arranged for the shot**, as explained above. In reality they are never close enough together to see at once.

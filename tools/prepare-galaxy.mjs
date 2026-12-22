@@ -85,6 +85,7 @@ const r4 = new Float32Array(M * M), g4 = new Float32Array(M * M), b4 = new Float
 for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 3, o = (y >> 2) * M + (x >> 2); r4[o] += LIN[raw[i]] / 16; g4[o] += LIN[raw[i + 1]] / 16; b4[o] += LIN[raw[i + 2]] / 16; }
 const l4 = r4.map((v, i) => 0.25 * v + 0.6 * g4[i] + 0.15 * b4[i]);
 // the smooth disk under the arms: a blurred lower envelope
+const rs = blur(r4, 1, M), gs = blur(g4, 1, M), bs = blur(b4, 1, M);
 const wide = blur(l4, 9, M); let low = l4.map((v, i) => Math.min(v, wide[i])); low = blur(low, 9, M); low = blur(low.map((v, i) => Math.min(v, low[i], wide[i])), 7, M);
 // how yellow: the bar and the bulge
 const yellow = blur(r4.map((v, i) => c01((v - b4[i] * 1.02) * 6)), 5, M);
@@ -95,7 +96,7 @@ let arm = near.map((v, i) => c01((v / (far[i] + 0.006) - 1.0) * 1.9) * (1 - ss(0
   const src = arm, out = new Float32Array(M * M);
   for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
     const X = (M / 2 - y - 0.5) * T4, Y = (M / 2 - x - 0.5) * T4, r = Math.hypot(X, Y), th = Math.atan2(Y, X); let s = 0, w = 0;
-    for (let k = -8; k <= 8; k++) { const d = k * Math.min(260, r * 0.03) / Math.max(r, 500), rr = r * Math.exp(-PITCH * d), a = th + d, g = Math.exp(-k * k / 30); s += g * at2(src, M, M / 2 - rr * Math.sin(a) / T4 - 0.5, M / 2 - rr * Math.cos(a) / T4 - 0.5); w += g; }
+    for (let k = -8; k <= 8; k++) { const d = k * Math.min(260, r * 0.03) / Math.max(r, 500), rr = r * Math.exp(PITCH * d), a = th + d, g = Math.exp(-k * k / 30); s += g * at2(src, M, M / 2 - rr * Math.sin(a) / T4 - 0.5, M / 2 - rr * Math.cos(a) / T4 - 0.5); w += g; }
     out[y * M + x] = s / w;
   }
   arm = out;
@@ -117,9 +118,16 @@ function n2(x, y, s, wx = 256, wy = 256) {
 const TAU = 2 * Math.PI;
 /** Threads (0..1, 1 on the crest) in coordinates that follow a spiral of the given pitch; k cells round the galaxy. */
 function threads(lr, th, pitch, across, along, s, wx, wy, oct) {
-  let sum = 0, amp = 1, tot = 0, w = 1, u = (th + lr / pitch) / TAU, v = th / TAU, a = across, b = along;
+  let sum = 0, amp = 1, tot = 0, w = 1, u = (th - lr / pitch) / TAU, v = th / TAU, a = across, b = along;
   for (let o = 0; o < oct; o++) { let r = 1 - Math.min(1, Math.abs(n2(u * a + wx, v * b + wy, s + o * 5, a, b)) * 2.3); r *= r; sum += r * w * amp; tot += amp; w = c01(r * 1.6); amp *= 0.62; a = Math.min(256, a * 2); b = Math.min(256, b * 2); }
   return sum / tot;
+}
+
+/** Clouds (about 0..1) stretched along the spiral. */
+function drift(lr, th, pitch, across, along, s, oct) {
+  let sum = 0, amp = 1, tot = 0, a = across, b = along; const u = (th - lr / pitch) / TAU, v = th / TAU;
+  for (let o = 0; o < oct; o++) { sum += n2(u * a, v * b, s + o * 5, a, b) * amp; tot += amp; amp *= 0.6; a = Math.min(256, a * 2); b = Math.min(256, b * 2); }
+  return 0.5 + 0.85 * sum / tot;
 }
 
 // ---------- the fine map ----------
@@ -139,18 +147,19 @@ if (want('map')) {
     const lrw = lr + (w1 * 520 + w3 * 170 + w5 * 45) / Math.max(r, 2500), thw = th + (w2 * 700 + w4 * 190) / Math.max(r, 2500);
     const patch = 0.5 + 0.5 * n2(X / 4300, Y / 4300, 7), patch2 = 0.5 + 0.5 * n2(X / 1500, Y / 1500, 8);
     // dust. The lane lies along the inner edge of an arm, where its light rises outward.
-    const d = 330 + r * 0.013, edge = c01((arAt(d) - arAt(-d * 1.1)) * 2.3 + 0.10 * ar), lane = threads(lrw, thw, PITCH, 118, 60, 10, 0, 0, 4), spur = threads(lrw, thw, 0.95, 64, 132, 40, 0, 0, 4), web = threads(lrw, thw, 0.42, 128, 160, 70, 0, 0, 3);
-    const disk = ss(2600, 7000, r) * (1 - ss(40000, 53000, r));
-    let dust = edge * (0.42 * ss(0.10, 0.5, lane) + 0.75 * ss(0.28, 0.75, lane)) * (0.45 + 0.9 * patch);
-    dust += ss(0.34, 0.85, spur) * (0.10 + 0.55 * ar) * ss(0.35, 0.75, patch2) * 0.75 + ss(0.45, 0.95, web) * (0.10 + 0.22 * ar) * ss(0.3, 0.8, patch) * 0.8;
+    const d = 330 + r * 0.013, edge = c01((arAt(d) - arAt(-d * 1.1)) * 2.6 + 0.12 * ar), lane = threads(lrw, thw, PITCH, 108, 44, 10, 0, 0, 4), spur = threads(lrw, thw, 0.95, 60, 120, 40, 0, 0, 4), web = threads(lrw, thw, 0.42, 128, 160, 70, 0, 0, 3);
+    const body = drift(lrw, thw, PITCH, 64, 56, 150, 5), fine = 0.5 + 0.5 * (n2(X / 240, Y / 240, 31) * 0.6 + n2(X / 110, Y / 110, 32) * 0.5 + n2(X / 55, Y / 55, 33) * 0.4);
+    const disk = ss(2600, 7000, r) * (1 - ss(40000, 53000, r)), mass = body * 0.62 + lane * 0.22 + fine * 0.22;
+    let dust = ss(0.62 - 0.42 * edge, 0.86 - 0.36 * edge, mass) * (0.25 + 0.9 * edge) * ss(0.02, 0.3, edge) + edge * ss(0.42, 0.85, lane) * 0.5 * (0.4 + 0.9 * patch);
+    dust += ss(0.36, 0.9, spur) * (0.08 + 0.5 * ar) * ss(0.35, 0.8, patch2) * 0.7 + ss(0.48, 0.95, web) * (0.08 + 0.2 * ar) * ss(0.3, 0.8, patch) * 0.7;
     dust *= disk;
     // what the painting itself shows as brown or darker than its surroundings, in the bar above all
-    const nearL = at2(near, M, x4, y4), brown = c01((R - B * 0.72) / (L + 0.012) * 1.5) * (1 - ye), dark = c01((nearL - L) / (nearL + 0.01) * 2.4);
+    const Rs = at2(rs, M, x4, y4), Gs = at2(gs, M, x4, y4), Bs = at2(bs, M, x4, y4), Ls = 0.25 * Rs + 0.6 * Gs + 0.15 * Bs, nearL = at2(near, M, x4, y4), brown = c01((Rs - Bs * 0.72) / (Ls + 0.012) * 1.7) * (1 - ye) * ss(0.3, 0.62, fine * 0.7 + lane * 0.4), dark = c01((nearL - L) / (nearL + 0.01) * 2.4);
     dust += (brown * dark * 0.9 + 0.35 * brown * brown + dark * ye * 1.2) * rim;
     dust += ye * ss(0.5, 0.95, threads(lrw, thw, 0.55, 60, 48, 95, 0, 0, 4)) * 0.22 * ss(900, 2600, r);
     dust = c01(dust) * rim;
     // young light: what the painting has above its smooth disk, broken up further along the arms
-    const pink = c01((R - G * 1.25) / (L + 0.02) * 1.6) * c01((B - G * 0.75) / (L + 0.02) * 2.5) * (1 - ye);
+    const pink = c01((Rs - Gs * 1.2) / (Ls + 0.02) * 2.2) * c01((Bs - Gs * 0.72) / (Ls + 0.02) * 2.5) * (1 - ye) * ss(0.25, 0.6, fine * 0.8 + 0.12);
     const cloud = 0.5 + 0.5 * (n2(X / 900, Y / 900, 21) * 0.6 + n2(X / 380, Y / 380, 22) * 0.45 + n2(X / 160, Y / 160, 23) * 0.35 + n2(X / 70, Y / 70, 24) * 0.25), fl = threads(lrw + 0.02, thw + 0.03, 0.3, 90, 74, 120, 0, 0, 3);
     let young = Math.max(0, Math.min(L, 0.55 * L + 0.45 * G) - lo * 1.04) * 1.9 * (1 - 0.7 * pink);
     young = young * (0.55 + 0.9 * ss(0.3, 0.75, cloud)) + ar * 0.075 * ss(0.42, 0.85, cloud) + (0.010 + 0.05 * ar) * ss(0.25, 0.7, fl) * ss(0.35, 0.7, cloud) * disk;

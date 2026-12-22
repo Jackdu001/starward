@@ -46,6 +46,7 @@
 - 2026-12-22, notes for the lead from the Shibuya fixers: (1) the NASA astronaut photo ISS054-E-62910 is now used in the climb and must go into CREDITS.md; (2) build order: after tools/prepare-city.mjs run `node --max-old-space-size=12000 tools/prepare-climb.mjs`; (3) graphics memory was counted at about 1.6 GB at 1.5 s and 2.3 GB at 5.2 s with every part switched on, so check it before the full render.
 - 2026-12-22, saved at 78% of the 5-hour limit. Running: Planets check 5 (its fix is finished), Pillars fix then check 5, Milky Way fix 2 then check 3. Paused helpers wake by themselves after a reset: do not start them again. Shibuya waits for Jack's decision (recommended: two Opus fixers at once, one for the wet street, one for Tokyo from above and the handover to space, then one fresh Opus check).
 - 2026-12-22: **Planets PASSED its fifth check: 8 out of 10**, no blocking or major defects. The small points left are in docs/check-notes.md; do the easy ones with the joins (a pointer for the Moon, Nagoya brighter than Tokyo at 7.3 and 94.05 s) and do not start another Planets round.
+- 2026-12-22, about 6 p.m.: the 5-hour limit reset and the helpers woke by themselves. Running: Shibuya street and climb fixers (then check 5), Pillars fixer (then check 5), Milky Way check 3 (its second fix is finished). Edge and Planets have passed.
 
 ## Next
 1. Finish the parts: fix what is in `docs/check-notes.md`, check again, up to about 5 rounds each. Build the Milky Way part (inside view 50 to 60 s, outside view 80 to 92.6 s).

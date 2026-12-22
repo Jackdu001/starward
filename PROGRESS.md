@@ -24,6 +24,9 @@ On a fresh copy of the project, first run `npm run assets`, then every `tools/pr
 ## Checkpoints approved by Jack
 - 2026-12-22, checkpoint 1 (plan): approved by Jack by voice, including the 7 changes from the brief and the free downloads. He asked for one change: SHAPED BY STARLIGHT 星光塑造 instead of Carved by starlight.
 
+## Jack's standing requests
+- 2026-12-22 (by voice): when any part finishes its third check, tell him the score and whether it passed. If it is still under 8, report it and wait for his decision on that part before starting another fix round on it. The other parts and the shared camera and title work carry on meanwhile.
+
 ## Choices made without asking
 - `CLAUDE.md` stays on this PC only. The brief lists what goes in the public repo and it isn't on that list.
 - Look: real data where it exists, code for the rest. Reasons are in `docs/plan.md`.

@@ -17,6 +17,8 @@
 - 2026-12-22, 3:00 a.m.: Pillars had its third check (by Opus): 7 out of 10, **not passed**. The middle (62 to 79 s) is close; the arrival, the base of the pillars and the departure (79 to 85.5 s) are not. Reported to Jack; waiting for the decision before fixing that part again. The counter running backwards at 81 to 82.6 s is a shared path fix.
 - 2026-12-22, 3:03 a.m.: Shibuya had its third check (the first by Opus): 5 out of 10, **not passed**, 8 major problems. Reported to Jack; waiting for the decision before fixing that part again. Two of the listed faults are shared ones for the lead: the camera jerk at 4.30 s (also 80.60 and 91.80 s) in path.js, and the small credit line.
 - 2026-12-22, 3:03 a.m. (by voice): Jack said to fix the Pillars again with Opus. One Opus fixer, then one fresh Opus check; report the score after it. The Milky Way's first version is built and having its first check.
+- 2026-12-22, 3:08 a.m.: Jack said to fix Shibuya again with two Opus fixers at once: one owns the street (`city*.js`), one owns the climb and clouds (`climb*.js`). One fresh Opus check follows; report the score, and if it is under 8, wait for Jack.
+- The camera jerk at 4.30 s is fixed in `src/core/path.js` (the look down now starts at 4.0 s; biggest sudden change in turning speed there went from 0.555 to 0.020 degrees per frame). The edit is in the working copy and gets saved with the Edge and Pillars fixers' changes to the same file. Still open: the same kind of jerk at 91.80 s, and the one at 80.60 s if the Pillars fixer leaves it.
 
 ## Next
 1. Finish the parts: fix what is in `docs/check-notes.md`, check again, up to about 5 rounds each. Build the Milky Way part (inside view 50 to 60 s, outside view 80 to 92.6 s).

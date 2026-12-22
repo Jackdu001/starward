@@ -53,7 +53,7 @@ export class Engine {
     const u = v => ({ value: v });
     this.m = { add: fsm(COPY, { a: u(null), k: u(1) }, { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor }), down: fsm(DOWN, { a: u(null), px: u(new THREE.Vector2()), first: u(0) }), up: fsm(UP, { a: u(null), b: u(null), px: u(new THREE.Vector2()), w: u(0.6) }),
       zoom: fsm(ZOOM, { a: u(null), centre: u(new THREE.Vector2(0.5, 0.5)), amount: u(0), seed: u(0) }), final: fsm(FINAL, { a: u(null), glow: u(null), hud: u(this.hudTex), ev: u(1), glowK: u(0), grain: u(GRAIN), vig: u(VIGNETTE), seed: u(0), useHud: u(1) }) };
-    this.camera = new THREE.PerspectiveCamera();
+    this.camera = new THREE.PerspectiveCamera(); this.nothing = new THREE.Scene();
   }
   /** Zones call this to run their own full-screen passes. */
   pass(material, target) { this.passer.run(material, target); }
@@ -90,7 +90,7 @@ export class Engine {
       const on = this.active(t).map(z => this.loaded.get(z.name));
       for (const z of on) z.update?.(ctx);
       for (const z of on) z.prerender?.(ctx);                                  // zones with their own buffers draw here
-      r.setRenderTarget(this.hdr); r.setClearColor(0, 1); r.clear();
+      r.setRenderTarget(this.hdr); r.setClearColor(0, 1); r.clear(); r.render(this.nothing, this.passer.cam);   // drawing nothing makes the clear stick, or an empty moment keeps the last picture
       for (const z of on) { r.setRenderTarget(this.hdr); r.clearDepth(); z.render(ctx); }
       this.m.add.uniforms.a.value = this.hdr.texture; this.m.add.uniforms.k.value = 1 / sub; this.pass(this.m.add, this.acc);
     }

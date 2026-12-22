@@ -37,8 +37,15 @@ export class Hud {
     let w = this.text(format(s.au), x, y + 8, 42, { font: NUM, weight: 400, alpha: a }); this.text(COUNTER.au, x + w + 14, y + 8, 24, { color: BLUE, alpha: a, weight: 700, space: 1.5 });
     w = this.text(format(s.ly), x, y + 44, 28, { font: NUM, weight: 400, alpha: 0.86 * a }); this.text(COUNTER.ly, x + w + 12, y + 44, 18, { color: BLUE, alpha: 0.9 * a, weight: 700, space: 1.5 });
   }
-  callout(c, t, p) {
-    const a = fade(t, c.t0, c.t1); if (a <= 0) return; const grow = smooth(c.t0, c.t0 + 0.55, t);
+  /** Draws a whole title at full strength on its own sheet, then fades the sheet, so half-faded text never looks hollow. */
+  group(alpha, draw) {
+    if (alpha <= 0) return; const main = this.g, c = this.canvas, L = this.layer ??= Object.assign(document.createElement('canvas'), { width: c.width, height: c.height }), g = L.getContext('2d');
+    g.reset(); g.setTransform(this.s, 0, 0, this.s, 0, 0); this.g = g; try { draw(); } finally { this.g = main; }
+    main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = alpha; main.drawImage(L, 0, 0); main.restore();
+  }
+  callout(c, t, p) { this.group(fade(t, c.t0, c.t1), () => this.calloutBody(c, t, p)); }
+  calloutBody(c, t, p) {
+    const a = 1, grow = smooth(c.t0, c.t0 + 0.55, t);
     if (c.tag) {
       if (!p) return; const right = p[0] < 1500, dx = right ? 1 : -1, r = (p[2] ?? 0) + 16, x0 = p[0] + dx * r * 0.71, y0 = p[1] - r * 0.71, x1 = x0 + dx * 34, y1 = y0 - 34, al = right ? 'left' : 'right';
       if (!p[2]) this.reticle(p[0], p[1], 0.9 * a, grow);
@@ -59,15 +66,17 @@ export class Hud {
   }
   measure(str, weight, px, font, space = 0) { const g = this.g; g.font = `${weight} ${px}px ${font}, ${ZH}`; g.letterSpacing = `${space}px`; return g.measureText(str).width; }
   titleCard(t) {
-    const c = TITLE_CARD, x = 122, y = 330, f = d => fade(t, c.t0 + d, c.t1, 0.5, 0.45), a = f(0); if (t > c.t1) return;
-    const g = this.g, gr = g.createLinearGradient(0, 0, 1240, 0); gr.addColorStop(0, 'rgba(4,7,14,0.62)'); gr.addColorStop(0.55, 'rgba(4,7,14,0.34)'); gr.addColorStop(1, 'rgba(4,7,14,0)'); g.globalAlpha = a; g.fillStyle = gr; g.fillRect(0, 0, 1240, 1080);
-    g.fillStyle = ORANGE; g.globalAlpha = 0.9 * a; g.beginPath(); g.roundRect(x - 34, y - 78, 7, 214, 3.5); g.fill();
-    this.text(c.en, x, y, 98, { alpha: a, weight: 700, space: 4, bold: 3.6 }); this.text(c.zh, x + 4, y + 102, 80, { alpha: a, weight: 700, font: ZH, color: BLUE, space: 8 });
-    this.text(c.place, x + 4, y + 182, 40, { alpha: f(0.25), weight: 700, space: 1 }); this.text(c.line, x + 4, y + 236, 32, { alpha: 0.95 * f(0.4), weight: 600 }); this.text(c.ask, x + 4, y + 330, 44, { alpha: f(1.0), weight: 700, color: ORANGE, space: 0.5 });
+    const c = TITLE_CARD, x = 122, y = 330, f = d => fade(t, c.t0 + d, c.t1, 0.5, 0.45); if (t > c.t1) return;
+    this.group(f(0), () => {
+      const g = this.g, gr = g.createLinearGradient(0, 0, 1240, 0); gr.addColorStop(0, 'rgba(4,7,14,0.62)'); gr.addColorStop(0.55, 'rgba(4,7,14,0.34)'); gr.addColorStop(1, 'rgba(4,7,14,0)'); g.fillStyle = gr; g.fillRect(0, 0, 1240, 1080);
+      g.fillStyle = ORANGE; g.globalAlpha = 0.9; g.beginPath(); g.roundRect(x - 34, y - 78, 7, 214, 3.5); g.fill();
+      this.text(c.en, x, y, 98, { weight: 700, space: 4, bold: 3.6 }); this.text(c.zh, x + 4, y + 102, 80, { weight: 700, font: ZH, color: BLUE, space: 8 });
+    });
+    this.group(f(0.25), () => this.text(c.place, x + 4, y + 182, 40, { weight: 700, space: 1 })); this.group(0.95 * f(0.4), () => this.text(c.line, x + 4, y + 236, 32, { weight: 600 })); this.group(f(1.0), () => this.text(c.ask, x + 4, y + 330, 44, { weight: 700, color: ORANGE, space: 0.5 }));
   }
   /** labels: name -> [x, y, radius] in 1920x1080 pixels. */
   draw(s, labels) {
-    const g = this.g, t = s.t; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.canvas.width, this.canvas.height); g.setTransform(this.s, 0, 0, this.s, 0, 0);
+    const g = this.g, t = s.t; g.reset(); g.setTransform(this.s, 0, 0, this.s, 0, 0);
     if (t < TITLE_CARD.t1) this.titleCard(t); this.frame(1); this.counter(s, 1);
     for (const c of CALLOUTS) if (t >= c.t0 && t <= c.t1) this.callout(c, t, labels[c.to]);
     if (t >= CREDITS.t0) { const a = smooth(CREDITS.t0, CREDITS.t0 + 0.3, t); g.fillStyle = 'rgba(4,7,14,0.5)'; g.globalAlpha = a; g.fillRect(0, 1016, 1920, 64); CREDITS.lines.forEach((l, i) => this.text(l, 960, 1041 + i * 25, 17.5, { alpha: a, weight: 600, align: 'center', space: 0.1 })); }

@@ -12,11 +12,12 @@
 - 2026-12-22: all free assets downloaded (618 MB, in `assets/raw`, not committed; `npm run assets` fetches them again).
 - 2026-12-22: foundation built and tested with stand-in shapes: camera path, counter, display, engine, frame saving. `npm run check` tests the path, counter and on-screen text. How to build a zone: `docs/building.md`.
 - 2026-12-22, 2:35 a.m.: four of the five parts have a working version, saved unfinished. Scores out of 10 (pass is 8): Shibuya 5; Earth to Pluto 4; stars to Alpha Centauri 5, then 6; Pillars 5, then 7. **None has passed yet.** The Milky Way part (`src/zones/galaxy.js`) is still a stand-in. Open problems are in `docs/check-notes.md`.
-- 2026-12-22, 2:41 a.m.: stars to Alpha Centauri had its third check: 6 out of 10, **not passed**. Main problem: the heliopause. Reported to Jack; waiting for the decision before fixing that part again. The Milky Way build has started.
+- 2026-12-22, 2:41 a.m.: stars to Alpha Centauri had its third check: 6 out of 10, **not passed**. Main problem: the heliopause. Jack said to fix it again with Opus. Started 2:45 a.m.: one Opus 5.6 fixer at extra effort with a new heliopause design (one faint curved wall of light instead of wavy lines), then one fresh Opus check (its fourth). The Milky Way build has started.
+- 2026-12-22, 2:50 a.m.: two shared fixes done and tested: half-faded titles no longer look hollow, and an empty moment no longer keeps the last picture. Second checks: Shibuya 6 (being fixed again).
 
 ## Next
 1. Finish the parts: fix what is in `docs/check-notes.md`, check again, up to about 5 rounds each. Build the Milky Way part (inside view 50 to 60 s, outside view 80 to 92.6 s).
-2. Shared fixes, once no builder is working: empty screen between planets (9.45 to 10.5, 11.7 to 13, 16.3 to 17 and 20 to 20.9 s), more time on the four giants, title times (Earth, Venus and Mars, Alpha Centauri) and what each title points at, smoother blur when things move fast, the engine keeping an old picture when no zone draws, half-faded titles looking hollow. Then check every join.
+2. Shared fixes, once no builder is working: empty screen between planets (9.45 to 10.5, 11.7 to 13, 16.3 to 17 and 20 to 20.9 s), more time on the four giants, title times (Earth, Venus and Mars, Alpha Centauri) and what each title points at, smoother blur when things move fast. Then check every join.
 3. Fill in `CREDITS.md` with what was really used. Do not list NASA's pillars 3D model, the Webb mid-infrared image, Eros, Arrokoth or the space station photo unless they get used.
 4. Then the look test (checkpoint 2): stills of Shibuya, Earth, Oort cloud, Pillars and Milky Way.
 

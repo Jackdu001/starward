@@ -78,7 +78,7 @@ export const SKY_FRAG = /* glsl */`
 ${COMMON}
 ${RAY}
 uniform sampler2D bgH, bgW, maskTex, colH, colW;
-${EAGLE} uniform float webb, photo, nebula, face, backdrop, enclose;
+${EAGLE} uniform float webb, photo, nebula, face, backdrop, enclose, thinOut;
 uniform vec3 camDirF, camRightF, camUpF;
 void main(){
   vec3 d = rayDir();
@@ -99,6 +99,9 @@ void main(){
       col = mix(col, mix(texture(colH, muv).rgb, texture(colW, muv).rgb, webb)*mix(0.85, 0.5, enclose*(1.0 - webb)), m*(1.0-photo)); cov = max(cov, m*(1.0-photo));
     }
     col *= nebula; cov *= nebula;
+    // far off, over the stars and the galaxy: only what glows is left, or the dust would punch a black hole in them
+    float solid = mix(1.0, smoothstep(0.012, 0.085, dot(col, vec3(0.3, 0.6, 0.1))/max(cov, 1e-3)), thinOut);
+    col *= solid; cov *= solid;
   }
   // the photographed sky just behind the pillars
   float tb = (-4.0 - camPos.z) / d.z;
@@ -192,8 +195,8 @@ void main(){
       vec3 P = p + (vec3(fbm3(np*8.0+5.0), fbm3(np*8.0+19.0), fbm3(np*8.0+33.0)) - 0.5)*0.13 + (vec3(vn(np*27.0), vn(np*27.0+9.0), vn(np*27.0+21.0)) - 0.5)*0.035;
       float turn = (vn(p*2.6+61.0) - 0.5)*2.2; mat2 Rt = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
       vec2 Lr = Rt*Lx, al = vec2(dot(P.xy, vec2(Lr.y, -Lr.x)), dot(P.xy, Lr));
-      float r1 = fbm3(vec3(al.x*19.0, al.y*11.0, P.z*14.0));
-      float r2 = vn(vec3(al.x*66.0, al.y*40.0, P.z*48.0));
+      float r1 = fbm3(vec3(al.x*17.0, al.y*15.0, P.z*15.0));
+      float r2 = vn(P*47.0 + vn(P*19.0)*2.0);
       float er = (0.55 + 0.45*up) * (max(0.0, r1 - 0.40)*0.27 + (r2 - 0.5)*0.034);
       float sd = sdf - er;
       dens *= smoothstep(-0.007, 0.012, sd);
@@ -202,7 +205,7 @@ void main(){
       if (sdf > -0.2) {
         float zf = exp(-zz*zz/0.014);
         vec2 o3 = Rt*out2, along = vec2(dot(P.xy, vec2(o3.y, -o3.x)), dot(P.xy, o3));
-        float wisp = smoothstep(0.52, 0.8, fbm(vec3(along.x*17.0, along.y*9.0, 5.0 + P.z*10.0)));
+        float wisp = smoothstep(0.52, 0.8, fbm(vec3(along.x*14.0, along.y*11.0, 5.0 + P.z*12.0)));
         float o1 = min(sd, 0.0);
         float halo = exp(o1/0.022) * (0.4 + 0.9*wisp) + exp(o1/0.085) * wisp * 0.6;
         float outside = 1.0 - smoothstep(-0.006, 0.006, sd);
@@ -214,7 +217,7 @@ void main(){
         float fr = min(front * patchy * up*up * zf * dt * 5.0 * bottom, max(0.0, 0.55 - frontSum)); frontSum += fr;
         col += T * mix(vec3(1.0, 0.93, 0.50), vec3(0.85, 0.80, 0.68), webb) * fr;
         // evaporating filaments and knots standing off the lit edges
-        float fil = 0.65*smoothstep(0.60, 0.78, fbm(vec3(al.x*30.0, al.y*17.0, P.z*22.0 + 3.0))) * exp(o1/0.04) * outside * up * zf * bottom * (1.0 - 0.7*webb);
+        float fil = 0.5*smoothstep(0.60, 0.78, fbm(vec3(al.x*26.0, al.y*21.0, P.z*24.0 + 3.0))) * exp(o1/0.035) * outside * up * zf * bottom * (1.0 - 0.7*webb);
         if (fil > 0.01) {
           float fa = 1.0 - exp(-fil*dt*22.0);
           col += T * fa * mix(vec3(0.20, 0.12, 0.07), vec3(0.62, 0.62, 0.36), smoothstep(0.5, 0.75, r2)*exp(o1/0.04));
@@ -401,7 +404,9 @@ void main(){
     float keep = 1.0 - smoothstep(1.2, 7.5, length(q*vec2(0.75, 1.0)) + 1.8*lobes);
     peak *= smoothstep(-0.15, 0.15, keep*1.15 - fract(info.w*7.31) + 0.05);
   }
-  peak *= 1.0 - thin*(1.0 - smoothstep(0.12, 0.7, peak));
+  peak *= 1.0 - thin*(1.0 - smoothstep(0.35, 1.3, peak));
+  // pulling away, Webb's crowd would gather into a glittering ball: it goes while the pillars are still large
+  if (set > 0.5 && set < 1.5) peak *= 1.0 - smoothstep(11.5, 26.0, length(camPos))*(1.0 - 0.3*smoothstep(1.6, 2.5, peak));
   vec2 ndc = gl_Position.xy / gl_Position.w;
   peak *= 1.0 - 0.85*title*(1.0 - smoothstep(-0.12, 0.1, ndc.x))*smoothstep(0.15, 0.3, ndc.y)*(1.0 - smoothstep(0.66, 0.8, ndc.y));
   float core = clamp(0.75 + pow(f, 0.3)*0.35*pow(near, 0.35), 0.8, 3.2) * scale;       // radius in screen px

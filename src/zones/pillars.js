@@ -43,7 +43,7 @@ export async function create(engine) {
   const shared = { noiseTex: u(noiseTex), invProj: u(new THREE.Matrix4()), viewToFrame: u(new THREE.Matrix3()), camPos: u(new THREE.Vector3()), webb: u(0), photo: u(0), nebula: u(0) };
   const premult = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
   const full = (frag, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader: SCREEN_VERT, fragmentShader: frag, uniforms: { ...shared, ...uniforms }, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
-  const sky = full(SKY_FRAG, { bgH: u(bgH), bgW: u(bgW), maskTex: u(maskTex), colH: u(colH), colW: u(colW), face: u(0), backdrop: u(1), enclose: u(0), camDirF: u(new THREE.Vector3()), camRightF: u(new THREE.Vector3()), camUpF: u(new THREE.Vector3()) });
+  const sky = full(SKY_FRAG, { bgH: u(bgH), bgW: u(bgW), maskTex: u(maskTex), colH: u(colH), colW: u(colW), face: u(0), backdrop: u(1), enclose: u(0), thinOut: u(0), camDirF: u(new THREE.Vector3()), camRightF: u(new THREE.Vector3()), camUpF: u(new THREE.Vector3()) });
   const volume = full(VOLUME_FRAG, { colH: u(colH), colW: u(colW), maskTex: u(maskTex), geoTex: u(geoTex), pix: u(0.001), jit: u(0) }, premult);
   const veils = full(VEIL_FRAG, { banks: u(0) }, premult);
   const develop = new THREE.ShaderMaterial({ vertexShader: SCREEN_VERT, fragmentShader: DEVELOP_FRAG, uniforms: { src: u(null), curveInv: u(curveInv), fade: u(1) }, depthTest: false, depthWrite: false, ...premult });
@@ -115,7 +115,7 @@ export async function create(engine) {
   // The camera's real leg to the galaxy crosses thousands of light years in three seconds, so the nebula would vanish in one.
   // For the picture only (the counter stays true) this zone shrinks it evenly instead: its own distance, seen from about
   // the side we photographed it from, at a place on screen that drifts smoothly to where it really is at 86 s.
-  const shrinkTo = logCurve([[79.3, 10.4], [80, 13], [81, 24], [82, 48], [83, 98], [84, 200], [85, 400], [86, 760], [87, 1300]]);
+  const shrinkTo = logCurve([[79.3, 10.4], [80, 13], [81, 24], [82, 55], [83, 140], [84, 360], [85, 760], [86, 1200], [87, 1500]]);
   const screenAt = t => { const s = state(t), c = quatApply(quatInv(s.q), pathRel(s, 'm16')); return [c[0] / -c[2], c[1] / -c[2]]; };
   const from = screenAt(81), to = screenAt(86), along = curve([[81, 0], [86, 1]], 0, 0);
   /** Where this zone's picture is taken from: camera in frame light years, the turn that puts it in place, and the vector to the middle. */
@@ -149,6 +149,7 @@ export async function create(engine) {
       shared.photo.value = (1 - smooth(30, 120, dist)) * (1 - smooth(42, 62, off) * smooth(7, 14, dist));
       shared.nebula.value = 1;
       sky.uniforms.enclose.value = 1 - smooth(25, 110, dist);
+      sky.uniforms.thinOut.value = Math.max(1 - smooth(57.0, 58.6, t), smooth(81.3, 82.8, t));
       const face = Math.max(smooth(20, 45, off), smooth(150, 700, dist));
       const c = ctx.camera(0.02, 2e5);
       shared.invProj.value.copy(c.projectionMatrixInverse);
@@ -164,7 +165,7 @@ export async function create(engine) {
       // far away the whole nebula is a small glowing patch: lift it so it reads against the stars
       for (const s of [backStars, frontStars, clusterStars, glow]) { s.pts.matrix.copy(turned).setPosition(toM16[0] * k, toM16[1] * k, toM16[2] * k); s.pts.matrixWorldNeedsUpdate = true; }
       const leaving = t > 78;
-      starU.gain.value = 1 - (leaving ? smooth(12, 60, dist) : smooth(40, 200, dist));
+      starU.gain.value = 1 - (leaving ? smooth(11, 36, dist) : smooth(40, 200, dist));
       starU.thin.value = smooth(79.3, 80.6, t);                              // the faint crowd goes first
       starU.title.value = smooth(75.6, 76.2, t) * (1 - smooth(79.0, 79.5, t));
       sky.uniforms.backdrop.value = leaving ? 1 - smooth(14, 110, dist) : 1;

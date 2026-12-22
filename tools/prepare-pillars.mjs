@@ -223,9 +223,22 @@ const bgH = background('bg_hubble.jpg', (u, v, o) => sample(hub, u * HS, v * HS,
     const wx = x + (Math.sin(y * 0.013) * 50 + Math.sin(y * 0.041 + x * 0.017) * 20) * k, wy = y + (Math.sin(x * 0.011) * 50 + Math.sin(x * 0.037 + y * 0.019) * 20) * k;
     sample(src, fold(wx, x0 + 6, x1 - 6), fold(wy, y0 + 6, y1 - 6), o); const f = 1 - smooth(0, 300, out), i = (y * BW + x) * 3; for (let c = 0; c < 3; c++) bgH.img[i + c] = bgH.img[i + c] * (1 - f) + o[c] * f; }
 }
-{ // soft red discs and spike stubs that the star pass left in the sky: lift them at a coarser size, a few times over
-  const red = (c, x, y) => c[0] > 0.93 && c[2] < 0.93;
-  for (const [thresh, radius] of [[0.022, 48], [0.03, 24], [0.035, 12]]) log(`  red leftovers lifted from the sky: ${liftStars({ w: BW, h: BH, d: bgH.img }, { thresh, radius, halo: 1.15, keep: red }).length}`);
+{ // soft red discs, spike stubs and dashes that the star pass left in the sky: anything small that is redder than the
+  // gas around it, or a thin bright stroke, is filled in from its surroundings and given the grain of open sky
+  const N = BW * BH, im = bgH.img, ch = c => { const a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = im[i * 3 + c]; return a; };
+  const R = ch(0), G = ch(1), B = ch(2), red = new Float32Array(N), L = new Float32Array(N);
+  for (let i = 0; i < N; i++) { red[i] = R[i] - 0.55 * B[i] - 0.3 * G[i]; L[i] = R[i] * 0.4 + G[i] * 0.4 + B[i] * 0.2; }
+  const rs = box(red, BW, BH, 3), Ls = box(L, BW, BH, 1); // smoothed, or the grain itself would count
+  const around = morph(morph(rs, BW, BH, 46, false), BW, BH, 46, true), line = morph(morph(Ls, BW, BH, 4, false), BW, BH, 4, true);
+  const low = blur(red, BW, BH, 34), bad = new Float32Array(N);
+  for (let i = 0; i < N; i++) bad[i] = (rs[i] - around[i] > 8 && rs[i] - low[i] > 7) || (Ls[i] - line[i] > 14 && rs[i] > low[i] + 7) ? 1 : 0;
+  const hole = morph(bad, BW, BH, 9, true), known = new Float32Array(N); for (let i = 0; i < N; i++) known[i] = 1 - hole[i];
+  const chan = [R, G, B], lo = chan.map(a => blur(a, BW, BH, 9)), soft = blur(hole, BW, BH, 4);
+  inpaint(im, BW, BH, known);
+  const offs = [[-190, 23], [210, -31], [37, 170], [-55, -200]];
+  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) { const i = y * BW + x; if (soft[i] < 0.01) continue;
+    for (const [dx, dy] of offs) { const X = x + dx, Y = y + dy, j = Y * BW + X; if (X < 0 || Y < 0 || X >= BW || Y >= BH || hole[j]) continue; for (let c = 0; c < 3; c++) im[i * 3 + c] = clamp(im[i * 3 + c] + (chan[c][j] - lo[c][j]) * soft[i], 0, 255); break; } }
+  log(`  red leftovers filled: ${(hole.reduce((s, v) => s + v, 0) / N * 100).toFixed(2)}% of the sky`);
 }
 write('bg_hubble.jpg', BW, BH, bgH.img);
 
@@ -287,6 +300,14 @@ const webAt = (u, v, o) => sample(webb, T2[0] * u + T2[1] * v + T2[2], T2[3] * u
 { const bg = background('bg_webb.jpg', webAt, inW), cover = new Float32Array(BW * BH); for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) cover[y * BW + x] = inW((x + .5) / BS + BX, (y + .5) / BS + BY) ? 1 : 0;
   const near = blur(cover, BW, BH, 170), deep = [12, 18, 40];             // past what Webb saw: deep blue-black sky
   for (let i = 0; i < BW * BH; i++) { const k = smooth(0.08, 0.85, near[i]); for (let c = 0; c < 3; c++) bg.img[i * 3 + c] = bg.img[i * 3 + c] * k + deep[c] * (1 - k); }
+  // The sky sheet must carry no stars of its own (they would ride on it as a flat ball of glitter when we pull back):
+  // the zone draws every star. Lift what is left, then shave off any thin point or spike.
+  for (const [thresh, radius] of [[0.05, 18], [0.03, 10]]) log(`  stars lifted off the Webb sky: ${liftStars({ w: BW, h: BH, d: bg.img }, { thresh, radius, halo: 1.3 }).length}`);
+  for (let c = 0; c < 3; c++) {
+    const a = new Float32Array(BW * BH); for (let i = 0; i < a.length; i++) a[i] = bg.img[i * 3 + c];
+    const open = morph(morph(a, BW, BH, 16, false), BW, BH, 16, true), even = blur(morph(morph(open, BW, BH, 20, true), BW, BH, 20, false), BW, BH, 16);
+    for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) { const i = y * BW + x, h = Math.sin((x >> 1) * 12.9898 + (y >> 1) * 78.233) * 43758.5453; bg.img[i * 3 + c] = clamp(even[i] + (h - Math.floor(h) - 0.5) * 5, 0, 255); }
+  }
   write('bg_webb.jpg', BW, BH, bg.img); }
 
 // ---------- stars ----------

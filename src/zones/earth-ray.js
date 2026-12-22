@@ -19,9 +19,11 @@ export function rayMaterial(fragmentShader, uniforms) {
     transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
 }
 
-/** Points the material's rays through this moment's camera. basis: rows [X,Y,Z] of the local frame the shader works in (world axes if omitted). */
-export function aim(material, ctx, basis, turn) {
+/** Points the material's rays through this moment's camera. basis: rows [X,Y,Z] of the local frame the shader works in (world axes if omitted).
+ *  steady: leave out the moment's sub-pixel shift. On something that moves, the shifts would make uneven gaps between the moments: thin false rims. */
+export function aim(material, ctx, basis, turn, steady) {
   const c = ctx.camera(0.1, 10), u = material.uniforms;
+  if (steady) { c.setViewOffset(ctx.width, ctx.height, 0, 0, ctx.width, ctx.height); c.updateProjectionMatrix(); }
   u.uInv.value.copy(c.projectionMatrixInverse); u.uRot.value.setFromMatrix4(c.matrixWorld);
   if (turn) u.uRot.value.premultiply(new THREE.Matrix3().setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion(...turn))));
   if (basis) { const [X, Y, Z] = basis, m = new THREE.Matrix3().set(X[0], X[1], X[2], Y[0], Y[1], Y[2], Z[0], Z[1], Z[2]); u.uRot.value.premultiply(m); }

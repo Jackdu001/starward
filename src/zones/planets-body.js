@@ -65,16 +65,22 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     vec4 cr = craters(p*21., 3.), cr2 = craters(p*58., 8.);
     float rough = (1. - ice)*(.25 + .75*smoothstep(.35, .62, vnoise(p*3.1 + 2.)*.7 + vnoise(p*8.)*.3))*mix(.45, 1., smoothstep(.02, .32, mu0));      // old cratered highlands, smooth plains
     vec3 g3 = (cr.yzw*.085 + cr2.yzw*.045*smoothstep(.006, .002, fp))*rough;
-    float broad = dot(textureGrad(map, uv, dx*7., dy*7.).rgb, vec3(.33)); alb *= pow(clamp(dot(tex, vec3(.33))/max(broad, .05), .75, 1.3), .55);          // crisper dust streaks
-    vec3 nb = normalize(n - (east*g + north*h)*2.2 - (g3 - n*dot(g3,n))*1.4);
+    float broad = dot(textureGrad(map, uv, dx*7., dy*7.).rgb, vec3(.33)); alb *= pow(clamp(dot(tex, vec3(.33))/max(broad, .05), .65, 1.4), mix(.9, .55, ice));          // crisper dust streaks
+    vec3 nb = normalize(n - (east*g + north*h)*2.2*(1. - .9*ice) - (g3 - n*dot(g3,n))*1.4);
+    float vast = dot(textureGrad(map, uv, dx*45., dy*45.).rgb, vec3(.33)); alb *= 1. + (clamp(pow(broad/max(vast, .05), 1.6), .7, 1.4) - 1.)*(1. - ice);          // the map's own streaks and stains, stronger
     float fine = mix(.5, vnoise(p*140.), smoothstep(.007,.003,fp))*.7 + mix(.5, vnoise(p*300.), smoothstep(.003,.0012,fp))*.3;
     alb *= (.84 + .32*fine) * vec3(1.02, 1.0, .86);
-    alb = mix(vec3(dot(alb, vec3(.3,.6,.1))), alb, .72)*vec3(.88,1.19,.74);
+    alb = mix(vec3(dot(alb, vec3(.3,.6,.1))), alb, .61)*vec3(.90,1.17,.79);
     alb *= pow(dot(alb, vec3(.3,.6,.1))/.19, .28);                                  // a little more contrast
-    alb *= .80 + .40*smoothstep(.25,.75, vnoise(p*7. + vnoise(p*19.))*.65 + vnoise(p*31.)*.35);
+    alb *= .90 + .20*smoothstep(.25,.75, vnoise(p*7. + vnoise(p*19.))*.65 + vnoise(p*31.)*.35);
     alb = mix(alb, vec3(.58,.54,.5)*(.7 + .6*vnoise(p*38.))*(.85 + .3*fine), ice*.93);
     float l = max(dot(nb,L), 0.)*smoothstep(-.08,.12,mu0);
-    vec3 col = alb*pow(max(l,0.), .9)*pow(mu+.05, -.08)*1.75;
+    vec3 col = alb*pow(max(l,0.), .9)*pow(mu+.05, .10)*1.52;
+    // Thin water-ice cloud: wisps drawn out along the wind, gathered over the high ground in the west and round the cap.
+    vec3 w3 = vec3(p.xy*3.2, p.z*8.) + .55*vec3(vnoise(p*5.), vnoise(p*5. + 9.), vnoise(p*5. + 17.));
+    float wisp = vnoise(w3)*.5 + vnoise(w3*2.3 + 3.)*.27 + vnoise(w3*5.7 + 8.)*.15 + vnoise(w3*13.)*.08;
+    float cloud = smoothstep(.50, .78, wisp + .16*pow(1. - mu, 1.5) + .10*smoothstep(.55, 1., lat) - .06)*(1. - ice);
+    col = mix(col, vec3(.62,.60,.58)*pow(max(mu0, 0.), .8), cloud*.30);
     float air = pow(1. - mu, 2.6);
     col = mix(col, vec3(.42,.34,.20)*smoothstep(-.12,.5,mu0)*.75, air*.6);
     col += vec3(.16,.22,.36)*pow(1.-mu, 7.)*smoothstep(-.1,.4,mu0)*.35;
@@ -107,6 +113,8 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     vec3 col = alb*lambert*pow(max(mu,0.), .45)*1.6;
     res = col + vec3(.12,.2,.3)*pow(1.-mu,3.)*smoothstep(0.,.4,mu0)*.5 + alb*vec3(.012,.014,.018)*(1. - smoothstep(-.1,.25,mu0)); }
   else if (uKind == 6) {                               // Pluto: New Horizons colour, with relief
+    float seen = 1. - .7*max(smoothstep(-.52, -.70, lat), smoothstep(-.30, -.46, lat)*smoothstep(.62, .34, mu));                            // the far south was never photographed close up: no false relief there
+    tex = mix(tex, textureGrad(map, uv, dx*7., dy*7.).rgb, (1. - seen)*.9);
     vec3 alb = pow(tex, vec3(2.2))*1.35;                                          // the map's colours are strengthened: bring them back to what an eye would see
     float grey = dot(alb, vec3(.3,.6,.1)); alb = max(mix(vec3(grey), alb, .47), 0.); alb *= mix(vec3(1.02,1.,.90), vec3(1.), smoothstep(.10, .42, grey));
     vec2 e = vec2(1./4096., 0.)*max(1., fp/.0016);
@@ -115,11 +123,12 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     float smoothIce = smoothstep(.62,.74, dot(textureLod(map, uv, 5.).rgb, vec3(.33)));
     vec4 c1 = craters(p*17., 11.), c2 = craters(p*46., 5.);
     vec3 g3 = (c1.yzw*.09 + c2.yzw*.07*smoothstep(.01,.003,fp))*(1. - smoothIce);
-    vec3 nb = normalize(n - (east*g + north*h)*1.6 - (g3 - n*dot(g3,n)));
-    float l = max(dot(nb,L), 0.)*smoothstep(-.05,.1,mu0);
+    vec3 nb = normalize(n - (east*g + north*h)*1.6*seen - (g3 - n*dot(g3,n)));
+    float l = max(dot(nb,L), 0.)*smoothstep(-.10,.24,mu0);
     alb *= .94 + .12*vnoise(p*230.);
-    vec3 col = alb*(1.3*l/(l+mu+.05) + .55*l)*.95;
+    vec3 col = alb*mix(vec3(1.), vec3(.62,.62,.62) + .38*smoothstep(.0,.5,mu), 1. - seen)*(1.3*l/(l+mu+.05) + .55*l)*.95;
     col += vec3(.10,.15,.26)*pow(1.-mu, 4.)*smoothstep(-.1,.5,mu0)*.20;
+    col += (.25 + alb)*vec3(.013,.016,.023)*smoothstep(-.34, .02, mu0)*smoothstep(.40, .05, mu0);              // past the day's edge the sunlit haze still lights the ground
     res = col + alb*vec3(.024,.030,.042)*(.35 + .65*mu)*(1. - .7*smoothstep(-.35,.35,mu0)); }
   else {                                               // Charon: grey, cratered, with a dull reddish cap on the pole and a long rift.
   vec4 c1 = craters(p*5., 21.), c2 = craters(p*13., 31.), c3 = craters(p*34., 41.);

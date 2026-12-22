@@ -61,7 +61,7 @@ export async function create(engine) {
   { const R = rng(2303); for (let i = 0; i < LN; i++) { lp.set([R(), R(), R()], i * 3); lc.set(paint(R, Math.min(50, 0.15 * Math.pow(R() + 1e-9, -0.62))), i * 4); } }
   const quad = new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3), cards = n => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quad); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n; return g; };
   const locGeo = cards(LN); locGeo.setAttribute('p', new THREE.InstancedBufferAttribute(lp, 3)); locGeo.setAttribute('col', new THREE.InstancedBufferAttribute(lc, 4, true));
-  const locMat = new THREE.ShaderMaterial({ ...additive, vertexShader: LOCAL_VERT, fragmentShader: LOCAL_FRAG, uniforms: { ...shared, ...move, box: u(BOX), boxOff: u(new THREE.Vector3()), camMove: u(new THREE.Vector3()), k: u(1), S: u(S), fade: u(1), maxLen: u(7), dMin: u(0), dMax: u(1e9) } });
+  const locMat = new THREE.ShaderMaterial({ ...additive, vertexShader: LOCAL_VERT, fragmentShader: LOCAL_FRAG, uniforms: { ...shared, ...move, box: u(BOX), boxOff: u(new THREE.Vector3()), camMove: u(new THREE.Vector3()), k: u(1), S: u(S), fade: u(1), maxLen: u(6), dMin: u(0), dMax: u(1e9) } });
   const locScene = scene(new THREE.Mesh(locGeo, locMat));
 
   // ---------- stars for the fall home ----------
@@ -132,7 +132,7 @@ export async function create(engine) {
       }
       const loc = (dMin, dMax) => {
         const l = locMat.uniforms; if (arm <= 0) return;
-        l.boxOff.value.set(...P.map(x => mod(x, BOX))); l.camMove.value.set(...sub(P, Q)); l.fade.value = arm; l.k.value = 2.6; l.dMin.value = dMin; l.dMax.value = dMax; ctx.draw(locScene, 0.5, 4e6);
+        l.boxOff.value.set(...P.map(x => mod(x, BOX))); l.camMove.value.set(...sub(P, Q)); l.fade.value = arm; l.k.value = 4.2; l.dMin.value = dMin; l.dMax.value = dMax; ctx.draw(locScene, 0.5, 4e6);
       };
       loc(650, 1e9);
 

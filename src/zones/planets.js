@@ -2,11 +2,11 @@
 import * as THREE from 'three';
 import { ANCHORS, ECL_NORTH } from '../core/space.js';
 import { state, rel } from '../core/path.js';
-import { sub, add, mul, norm, cross, dot, len, rotate, quatApply, smooth, curve, clamp, rng, DEG, AU, KM } from '../core/math.js';
+import { sub, add, mul, norm, cross, dot, len, rotate, smooth, curve, rng, DEG, KM } from '../core/math.js';
 import { texture } from './earth-ray.js';
 import { body } from './planets-body.js';
 import { vesta } from './planets-vesta.js';
-import { arrive, leave, VESTA_IN } from './planets-stage.js';
+import { arrive, leave, view, from, venusPlace, MARS_IN, VENUS_IN, VESTA_IN, PLUTO_IN } from './planets-stage.js';
 
 const sunOf = p => norm(sub(ANCHORS.sun, p));
 /** Body frame with the given pole, turned so that longitude `lon` (degrees) faces the direction `to`. */
@@ -14,14 +14,6 @@ function axes(pole, to, lon) {
   const Z = norm(pole), e = norm(sub(to, mul(Z, dot(to, Z)))), X = rotate(e, Z, -lon * DEG);
   return [X, cross(Z, X), Z];
 }
-/** Camera position and screen axes at time t. */
-function view(t) {
-  const s = state(t), f = quatApply(s.q, [0, 0, -1]), r = quatApply(s.q, [1, 0, 0]), u = quatApply(s.q, [0, 1, 0]);
-  /** World direction through a point of the 1920x1080 picture. */
-  const ray = (x, y) => { const k = 2 * Math.tan(s.fov * DEG / 2) / 1080; return norm(add(f, add(mul(r, (x - 960) * k), mul(u, (540 - y) * k)))); };
-  return { s, f, r, u, ray };
-}
-const from = (t, anchor) => mul(rel(state(t), anchor), -1);           // camera position seen from a body
 
 export async function create(engine) {
   const raw = '/assets/raw/planets/';
@@ -35,7 +27,7 @@ export async function create(engine) {
   // The pole is tipped toward the camera and the Sun for the shot, so the ice cap can be seen.
   const vm = view(11.2), marsPole = norm(add(mul(vm.u, 0.85), add(mul(marsSun, 0.3), mul(vm.f, -0.3))));
   const Mars = body(engine, 'mars', { radius: 3390e3, flat: 0.9941, axes: axes(marsPole, from(11.3, 'mars'), -62), sun: marsSun, map: mars, dot: [0.9, 0.55, 0.3] });
-  const v1 = view(10.9), venusAt = add(from(10.9, 'mars'), mul(v1.ray(1475, 315), 175000 * KM));     // relative to Mars
+  const venusAt = venusPlace();
   const Venus = body(engine, 'venus', { radius: 6052e3, axes: axes(ECL_NORTH, mul(venusAt, -1), 0), sun: marsSun, map: venus, dot: [1, 0.95, 0.8] });
 
   // The light is swung a little further round to the side than the true Sun, for the shot: more of the ground shows its relief.
@@ -81,13 +73,13 @@ export async function create(engine) {
 
   // The moves between stops, staged so that there is always something to look at (see planets-stage.js).
   const marsAt = s => rel(s, 'mars'), venusRel = s => rel(s, 'mars', venusAt);
-  const marsIn = arrive([[9.6, 2250, 800, 3], [10.0, 1800, 680, 9], [10.35, 1500, 590, 24], [10.7, 1290, 545, 66]], 10.45, 10.9);
+  const marsIn = arrive(MARS_IN.keys, ...MARS_IN.join);
   const marsOut = leave(11.25, marsAt, 3390e3, [[11.65, 760, 640, 240], [12.05, 370, 680, 120], [12.45, -20, 690, 62], [13.0, -400, 700, 30]]);
-  const venusIn = arrive([[9.6, 2250, 120, 2], [10.0, 1760, 200, 7], [10.35, 1560, 270, 15], [10.7, 1500, 305, 30]], 10.45, 10.9);
-  const venusOut = leave(11.25, venusRel, 6052e3, [[11.7, 1660, 240, 46], [12.2, 1840, 190, 30], [12.8, 2100, 130, 18]]);
+  const venusIn = arrive(VENUS_IN.keys, ...VENUS_IN.join);
+  const venusOut = leave(11.25, venusRel, 6052e3, [[11.7, 1795, 247, 46], [12.2, 1885, 200, 30], [12.8, 2100, 130, 18]]);
   const vestaIn = arrive(VESTA_IN.keys, ...VESTA_IN.join);
   const vestaOut = leave(16.25, s => rel(s, 'vesta'), 262e3, [[16.65, 330, 505, 330], [17.05, -40, 500, 190], [17.5, -420, 490, 110]]);
-  const plutoIn = arrive([[19.65, 1008, 540, 8], [19.9, 1000, 540, 14], [20.35, 978, 540, 30], [20.9, 940, 542, 64], [21.25, 885, 550, 116]], 20.9, 21.45);
+  const plutoIn = arrive(PLUTO_IN.keys, ...PLUTO_IN.join);
   // Leaving Pluto: it falls away behind us inside the picture, down to a point, while the camera turns outward.
   const plutoOut = leave(23.5, s => rel(s, 'pluto'), 1188.3e3, [[23.95, 838, 535, 214], [24.35, 905, 520, 134], [24.75, 1000, 501, 66], [25.15, 1110, 479, 25], [25.55, 1205, 461, 8.5], [26.0, 1280, 447, 2.6], [26.6, 1335, 437, 0.8]]);
   // How far along the row of giants we are, in the same ln(distance) measure the row is laid out in. It follows the
@@ -102,7 +94,9 @@ export async function create(engine) {
         const fade = smooth(9.55, 9.9, t), m = (t < marsOut.te ? marsIn(ctx.state, ctx.rel('mars'), 3390e3) : marsOut(ctx.state));
         const v = t < venusOut.te ? venusIn(ctx.state, ctx.rel('mars', venusAt), 6052e3) : venusOut(ctx.state);
         Venus.draw(ctx, v.seen, { fade, q: v.q }); Mars.draw(ctx, m.seen, { fade, q: m.q });
-        if (len(m.v) < 2e9) ctx.label('mars', m.v, 3390e3);
+        // the line ends at the lit edge as Mars comes, and on the ice cap as it goes: never on the night side
+        const mp = len(m.v) < 2e9 ? ctx.project(m.v, 3390e3) : null, w = smooth(11.2, 11.65, t);
+        if (mp) ctx.labelPx('mars', mp[0] - mp[2] * (0.70 - 0.62 * w), mp[1] - mp[2] * (0.80 + 0.10 * w), 0.001);
       }
       // Giants
       if (t > 16.4 && t < 20.6) {
@@ -132,7 +126,7 @@ export async function create(engine) {
         }
         const c = t < vestaOut.te ? vestaIn(ctx.state, ctx.rel('vesta'), 262e3) : vestaOut(ctx.state);
         if (len(c.v) < 3e9 && t > 11.6) { ctx.renderer.setRenderTarget(ctx.target); ctx.renderer.clearDepth(); Vesta.draw(ctx, c.seen, { q: c.q }); }
-        const vp = ctx.project(c.v, 262e3); if (vp) ctx.labelPx('vesta', vp[0] + vp[2] * 0.07, vp[1] - vp[2] * 0.66, 0.001);        // the line ends on sunlit ground, not on the dark edge
+        const vp = ctx.project(c.v, 262e3); if (vp) ctx.labelPx('vesta', vp[0] + vp[2] * (0.07 - 0.15 * smooth(14, 16.2, t)), vp[1] - vp[2] * 0.66, 0.001);        // the line ends on sunlit ground, not on the dark edge
       }
       // Pluto and Charon
       if (t > 19.6) {

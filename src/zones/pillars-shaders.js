@@ -20,11 +20,12 @@ vec3 rayDir(){ vec4 p = invProj * vec4(vUv*2.0-1.0, 0.0, 1.0); return normalize(
 
 /** The cloud's pieces: the photographed pillars, and below them the ridge of dust they stand on. Both are read as one through these. */
 const CLOUD = /* glsl */`
-uniform sampler2D colH, colW, maskTex, geoTex, gndH, gndW, gndMask, gndGeo; uniform float webb;
+uniform sampler2D colH, colW, maskTex, geoTex, gndH, gndW, gndMask, gndGeo, solidW, solidG; uniform float webb, away;      // away: 0 close by, 1 when the pillars have become small on the way out
+#define tight (webb*(1.0 - away))
 const vec2 CORE = vec2(1534.0, 1920.0), GA = vec2(-1500.0, 1200.0), GB = vec2(3900.0, 2200.0);
 float ground(vec2 ref){ return smoothstep(1490.0, 1590.0, ref.y); }
 float outward(vec2 ref){ return length((ref - vec2(600.0, 1700.0)) / vec2(1300.0, 950.0)); }                 // 0 at the pillars' foot, 1 where the ridge is gone
-float gl(vec2 ref, float lod){ return max(0.0, lod - 1.585) + (2.2 + 1.8*webb)*smoothstep(0.30 - 0.14*webb, 0.85 - 0.25*webb, outward(ref)); }        // softer as well as thinner further out
+float gl(vec2 ref, float lod){ return max(0.0, lod - 1.585) + (2.2 + 1.8*tight)*smoothstep(0.30 - 0.14*tight, 0.85 - 0.25*tight, outward(ref)); }        // softer as well as thinner further out
 vec2 gu(vec2 ref){ return (ref - GA) / GB; }
 /** Middle depth, half thickness, density, distance inside the outline (light years). */
 vec4 geoAt(vec2 ref, float G){
@@ -36,7 +37,9 @@ vec4 geoAt(vec2 ref, float G){
 float maskAt(vec2 ref, float G, float lod){
   float a = G < 1.0 ? smoothstep(0.04, 0.9, textureLod(maskTex, ref / CORE, max(0.0, lod - 0.85)).r) : 0.0;
   if (G > 0.0) {                                    // the ridge thins out over several light years, it has no far edge
-    a = mix(a, textureLod(gndMask, gu(ref), gl(ref, lod)).r * (1.0 - smoothstep(0.38 - 0.20*webb, 1.08 - 0.26*webb, outward(ref))), G);
+    float g = textureLod(gndMask, gu(ref), gl(ref, lod)).r * (1.0 - smoothstep(0.38 - 0.20*tight, 1.08 - 0.26*tight, outward(ref)));
+    if (away > 0.0) g *= 1.0 - 0.9*away*smoothstep(1480.0, 2080.0, ref.y + 420.0*(vn(vec3(ref*0.010, 5.0)) - 0.5) + 220.0*(vn(vec3(ref*0.031, 9.0)) - 0.5));       // small, the ridge melts into the nebula's own dust: no stump
+    a = mix(a, g, G);
   }
   return a;
 }
@@ -53,13 +56,25 @@ vec3 webbAt(vec2 ref, float G, float lod){ vec3 a = G < 1.0 ? textureLod(colW, r
   }
   return a; }
 /** In infrared the thin blue gas is nearly clear; only the dense, warm-coloured parts stay solid. */
-float dense(vec3 w){ return smoothstep(-0.02, 0.13, w.r - 0.55*w.b); }`;
+float dense(vec3 w){ return smoothstep(-0.02, 0.13, w.r - 0.55*w.b); }
+/** The same, worked out at the photo's full sharpness and only then made smaller: small on screen, the clear gaps stay clear
+ *  instead of blending with the warm gas beside them into a flesh-coloured web. Colour of the dense gas alone, and how much of it there is. */
+vec4 solidAt(vec2 ref, float G, float lod){
+  vec4 a = G < 1.0 ? textureLod(solidW, ref / CORE, max(0.0, lod - 1.585)) : vec4(0.0);
+  if (G > 0.0) a = mix(a, textureLod(solidG, gu(ref), gl(ref, lod)), G);
+  // the columns themselves and the ridge are one body, pale skin and all: only the webs between them are clear
+  float body = max((1.0 - smoothstep(850.0, 910.0, ref.y))*(1.0 - smoothstep(950.0, 1010.0, ref.x)), smoothstep(1300.0, 1420.0, ref.y));
+  return vec4(mix(webbAt(ref, G, lod), a.rgb/max(a.a, 0.02), smoothstep(0.02, 0.35, a.a)), max(a.a, 0.8*body));
+}`;
+export const SOLID_FRAG = /* glsl */`
+precision highp float; uniform sampler2D src; varying vec2 vUv;
+void main(){ vec3 w = textureLod(src, vec2(vUv.x, vUv.y), 0.0).rgb, s = textureLod(src, vec2(vUv.x, vUv.y), 2.5).rgb, m = mix(s, w, 0.45); float d = smoothstep(0.0, 0.13, m.r - 0.62*m.b); gl_FragColor = vec4(w*d, d); }`;
 
 /** The Eagle Nebula as a whole, about 70 light years across, built from a few large uneven structures: a hollow blown by the
  *  young stars (up and to the left), a bright wall of gas round its lower left, two dark lanes, a dark mass lower right and
  *  real empty space toward the upper right. */
 const EAGLE = /* glsl */`
-uniform float foot, rose;                        // light years per screen pixel; how far it has turned into the galaxy's soft pink
+uniform float foot, rose, infra;                 // light years per screen pixel; how far it has turned into the galaxy's soft pink; how far into Webb's colours
 float oct(vec3 p, float w){ return w > 0.6 ? 0.5 : mix(vn(p), 0.5, smoothstep(0.25, 0.6, w)); }              // detail finer than a pixel is left out, or it glitters
 float fbmw(vec3 p, float w){ w *= foot; return oct(p, w)*0.5 + oct(p*2.03+17.1, w*2.03)*0.25 + oct(p*4.11+5.7, w*4.11)*0.125 + oct(p*8.3+31.9, w*8.3)*0.0625 + oct(p*16.7+11.3, w*16.7)*0.03125; }
 float cloud7(vec3 p){ return fbmw(p, 0.14)*0.88 + 0.5*0.12 + (foot < 0.1 ? (fbm3(p*23.0+3.0) - 0.5)*0.12 : 0.0); }
@@ -109,6 +124,8 @@ vec4 eagle(vec2 q){
   c = mix(c, mix(vec3(0.030, 0.017, 0.010), vec3(0.105, 0.058, 0.026), smoothstep(0.35, 0.7, knots)*(0.4 + 0.9*fine)), bed*0.8);
   c += vec3(0.020, 0.085, 0.100) * exp(-dot(q - vec2(0.3, 0.8), q - vec2(0.3, 0.8))/38.0) * (0.5 + knots);     // glow behind the pillars
   c += vec3(0.17, 0.10, 0.05) * dust * (1.0 - dust) * pow(fil2, 3.0) * 0.9;
+  // seen with Webb the teal gas is deep blue and the gold wall rust, and both are thinner
+  if (infra > 0.0) { float L = dot(c, vec3(0.34, 0.56, 0.10)), cool = smoothstep(-1.1, 1.5, (c.b - c.r)/(L + 0.012)); c = mix(c, L*mix(vec3(1.55, 0.76, 0.36), vec3(0.32, 0.66, 1.95), cool)*0.72, infra); }
   if (rose > 0.0) { float L = dot(c, vec3(0.34, 0.56, 0.10)); c = mix(c, vec3(1.62, 0.50, 0.66)*L*1.15 + vec3(0.030, 0.030, 0.034)*inside*toStars, rose); }
   // thinning into dark space, soonest toward the upper right
   float far = length((v - vec2(-4.0, -3.0)) / vec2(31.0, 23.0)) + 0.55*sat(dot(v, vec2(0.03, 0.035)));
@@ -138,7 +155,7 @@ void main(){
     col = e.rgb*e.a*mix(1.0, 0.55, enclose); cov = e.a;
     col *= nebula; cov *= nebula;
     // far off, over the stars and the galaxy: only what glows is left, or the dust would punch a black hole in them
-    float solid = mix(1.0, smoothstep(0.012, 0.085, dot(col, vec3(0.3, 0.6, 0.1))/max(cov, 1e-3)), thinOut);
+    float solid = mix(1.0, smoothstep(-0.03, 0.17, dot(col, vec3(0.3, 0.6, 0.1))/max(cov, 1e-3)), thinOut);
     col *= solid; cov *= solid;
   }
   // the photographed sky just behind the pillars
@@ -169,9 +186,58 @@ void main(){
     float a = photo * inside * backdrop;
     col = c*a + col*(1.0 - a); cov = a + cov*(1.0 - a);
   }
-  // close in, we are inside the cloud: the sky behind is our own deep dark, not whatever lies far beyond
-  col += vec3(0.008, 0.007, 0.012)*enclose*(1.0 - cov); cov = mix(cov, 1.0, enclose);
   gl_FragColor = vec4(col, cov);
+}`;
+
+/** What lies far beyond the nebula. Close in, we are inside the cloud and it is black; pulling away, the Milky Way's own star clouds
+ *  come up behind it: NASA's Deep Star Map, painted on the same great shell as in the galaxy zone (BACK_FRAG there), but turning
+ *  with the nebula, so that nothing slides behind it. Scene light, drawn under the developed picture. */
+export const BAND_FRAG = /* glsl */`
+precision highp float; precision highp sampler3D;
+${RAY}
+uniform sampler2D sky; uniform mat3 toSky; uniform vec3 shift; uniform float cover, level, lod;
+vec3 at(vec2 uv, float l){ return textureLod(sky, vec2(uv.x*2.0 - 1.0, (uv.y - 0.25)/0.75), l).rgb; }       // the piece of the map round the Eagle Nebula
+void main(){
+  vec3 c = vec3(0.0);
+  if (level > 0.0) {
+    vec3 d = rayDir(); float md = dot(shift, d); d = normalize(shift + d*(sqrt(max(md*md + 1.0 - dot(shift, shift), 0.0)) - md));
+    vec3 q = toSky*d; vec2 uv = vec2(fract(0.5 - atan(q.y, q.x)/6.2831853), acos(clamp(q.z, -1.0, 1.0))/3.14159265);
+    const vec3 Y = vec3(0.25, 0.65, 0.1);
+    c = mix(at(uv, lod + 2.0), at(uv, lod), 0.75);
+    c *= pow((dot(c, Y) + 0.004)/0.06, -0.17);
+    c = max(mix(vec3(dot(c, Y)), c, 0.9), 0.0);
+    vec3 b = at(uv, 3.6)*0.2; float cd = 1.0/max(0.15, sqrt(max(1.0 - q.z*q.z, 0.0)));
+    for (int i = 0; i < 12; i++) { float a = float(i)*2.3999632, r = 0.0011*sqrt(float(i) + 1.0); b += at(uv + vec2(cos(a)*r*cd, sin(a)*r*2.0), 4.2)*(0.8/12.0); }
+    float bl = dot(b, Y);
+    c = mix(c, vec3(dot(c, Y)), -0.12);
+    c += mix(b, vec3(bl), 0.05)*0.55*(0.055/(bl + 0.022))*mix(0.6, 1.2, smoothstep(0.01, 0.06, bl))*smoothstep(0.0025, 0.012, bl);
+    float s = dot(c, vec3(0.3, 0.6, 0.1)); c *= clamp(pow(s/0.055, 0.45), 0.35, 2.4)*1.25;
+  }
+  gl_FragColor = vec4(max(c, 0.0)*1.265*level*cover, cover);
+}`;
+
+/** The stars of the Milky Way round and behind the nebula, near and far: scene light, drawn like the galaxy zone's own stars. */
+export const FIELD_VERT = /* glsl */`
+precision highp float;
+attribute vec3 col; attribute vec3 info;           // info: brightness, how far off it belongs (light years), random
+uniform float gain, dist, f, S; uniform vec2 res; uniform mat4 mvPrev;
+varying vec3 vCol; varying float vSig, vSize; varying vec2 vSeg;
+void main(){
+  vec4 a = modelViewMatrix*vec4(position, 1.0), b = mvPrev*vec4(position, 1.0);
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 1.0; vCol = vec3(0.0); vSeg = vec2(0.0); vSig = 1.0; vSize = 1.0;
+  if (a.z > -0.5) return;
+  float F = info.x*gain*(1.0 - smoothstep(0.55, 1.15, dist/info.y));           // it goes before it would crowd together round the nebula
+  vec2 seg = b.z < -0.5 ? (b.xy/-b.z - a.xy/-a.z)*f : vec2(0.0); float l = length(seg), cap = 11.0*S; if (l > cap) { seg *= cap/l; l = cap; }
+  vSig = max(0.52, 0.57*S)*(1.0 + 0.40*smoothstep(1.5, 12.0, F));
+  float peak = F*S*S/(6.2832*vSig*vSig + 2.5066*vSig*l); if (peak < 0.0016) return;
+  vCol = col*peak; vSeg = seg*0.5; vSize = ceil(vSig*5.5 + max(abs(seg.x), abs(seg.y))) + 1.0; gl_PointSize = vSize;
+  gl_Position = projectionMatrix*a; gl_Position.xy += seg/res*gl_Position.w;
+}`;
+export const FIELD_FRAG = /* glsl */`
+precision highp float; varying vec3 vCol; varying float vSig, vSize; varying vec2 vSeg;
+void main(){
+  vec2 q = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y)*vSize; float L2 = dot(vSeg, vSeg); if (L2 > 0.01) q -= vSeg*clamp(dot(q, vSeg)/L2, -1.0, 1.0);
+  gl_FragColor = vec4(vCol*exp(-0.5*dot(q, q)/(vSig*vSig)), 0.0);
 }`;
 
 export const VOLUME_FRAG = /* glsl */`
@@ -334,6 +400,10 @@ void main(){
         float warm = dense(mix(Ws, W, 0.35));
         c = mix(H, W, k); c = mix(c, mix(H, Ws, k), 0.35*k*(1.0 - warm));
         thin = mix(1.0, mix(0.018, 0.66, warm), k);
+        if (away > 0.0) {
+          vec4 w = solidAt(cr, G, lodc); c = mix(c, w.rgb, away*k*(1.0 - G)); thin = mix(thin, mix(1.0, mix(0.003, 0.8, smoothstep(0.06, 0.7, w.a)), k), away);
+          c.b = mix(c.b, min(c.b, c.g*0.62), 0.85*away*smoothstep(0.0, 0.06, c.r - c.b));            // rust and amber, never pink
+        }
       }
       if (edgeOn > 0.0) {
         // broad colour from the photo, all the detail from noise fixed in space
@@ -392,7 +462,11 @@ void main(){
   // the flat picture lies under the marched cloud and is only ever faded where the cloud itself is already full, so nothing blinks
   if (flatK > 0.0) o += picture(d) * flatK * (1.0 - o.a);
   // small and far off, the photo's strong colours sink into the dusky rose the whole nebula is turning
-  if (dusk > 0.0) o.rgb = mix(o.rgb, dot(o.rgb, vec3(0.34, 0.56, 0.10))*vec3(1.42, 0.84, 0.78), dusk);
+  if (dusk > 0.0) {
+    float A = max(o.a, 1e-3), L = dot(o.rgb, vec3(0.34, 0.56, 0.10))/A;
+    vec3 warm = L*mix(vec3(2.0, 0.62, 0.20), vec3(1.72, 0.84, 0.30), smoothstep(0.03, 0.30, L))*(1.0 - 0.18*dusk), haze = vec3(0.030, 0.062, 0.085)*(0.6 + 0.8*fbm3(vec3(d.xy/az*9.0, 71.0)));
+    o.rgb = mix(o.rgb, mix(warm*A, haze*A, 0.62*dusk), min(1.0, dusk*1.3));
+  }
   gl_FragColor = o;
 }`;
 
@@ -463,7 +537,7 @@ void main(){
   gl_Position = projectionMatrix * mv;
   float dist = length(position - camPos);
   float set = info.z;
-  float w = set < 0.5 ? 1.0 - smoothstep(0.1, 0.9, webb + (info.w - 0.5)*0.5) : set < 1.5 ? smoothstep(0.05, 0.95, webb*1.25 - info.w*0.3)*0.75 : 1.0 - webb*(info.w > 0.5 ? 1.0 : 0.25);
+  float w = set < 0.5 ? 1.0 - smoothstep(0.1, 0.9, webb + (info.w - 0.5)*0.5) : set < 1.5 ? smoothstep(0.05, 0.95, webb*1.25 - info.w*0.3)*0.75 : 1.0 - webb*(info.w > 0.5 ? 1.0 : 0.25)*(1.0 - 0.75*smoothstep(3.0, 7.0, length(position.xy*10.5/(10.5 - position.z) - vec2(0.3, -0.2))));      // away from Webb's own crowd the far stars stay
   float near = clamp(9.0/dist, 0.35, 2.2);
   float f = info.x;
   float peak = clamp(pow(f, mix(0.55, 1.05, webb))*mix(0.62, 0.6, webb)*pow(near, 0.6), 0.0, 2.6) * w * gain * smoothstep(0.15, 0.9, dist);
@@ -476,7 +550,7 @@ void main(){
   }
   peak *= 1.0 - thin*(1.0 - smoothstep(0.35, 1.3, peak));
   // pulling away, Webb's crowd would gather into a glittering ball: it goes while the pillars are still large
-  if (set > 0.5 && set < 1.5) peak *= 1.0 - smoothstep(9.2, 20.0, length(camPos) + (info.w - 0.5)*3.0);
+  if (set > 0.5 && set < 1.5) peak *= 1.0 - smoothstep(10.5, 26.0, length(camPos) + (info.w - 0.5)*4.0);
   vec2 ndc = gl_Position.xy / gl_Position.w;
   peak *= 1.0 - 0.85*title*(1.0 - smoothstep(-0.12, 0.1, ndc.x))*smoothstep(0.15, 0.3, ndc.y)*(1.0 - smoothstep(0.66, 0.8, ndc.y));
   float core = clamp(0.75 + pow(f, 0.3)*0.35*pow(near, 0.35), 0.8, 3.2) * scale;       // radius in screen px

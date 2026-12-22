@@ -59,10 +59,10 @@ void main(){
   h += pits(q, 34., 3., .55, .07, .24, dummy)*(1.-known);
   q = TILT*q; h += pits(q, 15., 11., .55, .06, .23, fresh)*wide;
   q = TILT*q; h += pits(q, 7.2, 23., .45, .06, .22, fresh)*mix(1., .8, known);
-  q = TILT*q; h += pits(q, 3.9, 37., .55, .08, .22, fresh);
-  q = TILT*q; h += pits(q, 2.2, 51., .55, .10, .22, fresh);
+  q = TILT*q; h += .5*pits(q, 3.9, 37., .55, .08, .22, fresh);          // the finest two are worn shallow: deep ones only make black specks
+  q = TILT*q; h += .5*pits(q, 2.2, 51., .55, .10, .22, fresh);
   float patchy = smoothstep(.50, .74, vnoise(d*17. + 4.)*.7 + vnoise(d*49.)*.3);
-  h += blocks(q, 3.4, 71., .05 + .30*patchy) + blocks(TILT*q, 2.0, 83., .04 + .40*patchy);
+  h += .3*(blocks(q, 3.4, 71., .05 + .30*patchy) + blocks(TILT*q, 2.0, 83., .04 + .40*patchy));      // low humps: standing boulders show only as black and white dots
   // Lumpy ground: gentle at every size.
   vec3 k = d*${MEAN}.; h += (vnoise(k/11.)-.5)*.55 + (vnoise(TILT*k/4.3)-.5)*.24 + (vnoise(k/1.7)-.5)*.115 + (vnoise(TILT*k/.75)-.5)*.055;
   float t = tn*(.86 + .28*vnoise(k/60. + 3.))*(.90 + .20*vnoise(TILT*k/19.))*(.93 + .14*vnoise(k/3.1))*(.94 + .12*vnoise(TILT*k/.8))*(1. + .55*min(fresh, 1.2));
@@ -93,12 +93,15 @@ void main(){
   vec3 p = o + d*t, up = normalize(p), V = -d; float fp = t*uPix;
   float lod = log2(max(fp/(2.*${MEAN}./${HI}.), 1.)) + .12;
   vec4 g = textureLod(slope, p, lod); vec3 n = normalize(g.xyz); float ragged = clamp(1. - length(g.xyz), 0., 1.);
+  // What throws a shadow only a pixel or two long is too small to show a black one: it only darkens.
   // Shadow: walk toward the Sun over the real heights. The Sun is a small disc, so edges are crisp close by and soften with distance.
   float lit = 1.; vec3 s = up*textureLod(height, p, 0.).r + n*(.10 + .30*fp); float r = .35*fp + .15, step_ = r;
   if (dot(up, uSun) < -.55) lit = 0.; else
-  for (int i=0;i<72;i++){ vec3 x = s + uSun*r; float a = alt(x); lit = min(lit, .5 + a/(.10*fp + .012*r + .05)); if (lit <= 0. || length(x) > ${TOP}.) break; step_ *= 1.055; r += max(step_, a*.6); }
+  for (int i=0;i<72;i++){ vec3 x = s + uSun*r; float a = alt(x); lit = min(lit, max(.5 + a/(.10*fp + .012*r + .05), .5 - .5*smoothstep(1.5*fp, 5.*fp, r))); if (lit <= 0. || length(x) > ${TOP}.) break; step_ *= 1.055; r += max(step_, a*.6); }
   lit = clamp(lit, 0., 1.); lit *= lit*(3. - 2.*lit);
   lit *= smoothstep(-.05, .17, dot(normalize(textureLod(slope, p, 6.5).xyz), uSun));      // where the ground as a whole faces away, no stray lit scraps
+  // Under a high Sun relief hardly shows: there the slopes are read a little steeper than they are.
+  n = normalize(n + (n - normalize(textureLod(slope, p, 5.).xyz))*1.8*smoothstep(.25, .75, dot(n, uSun)));
   float mu0 = max(dot(n, uSun), 0.), mv = max(dot(n, V), 0.);
   // Dark dusty ground, as the Moon reflects light: hardly any fall-off toward the outline, fast fall-off toward the shadow edge.
   float shade = .95*mu0/(mu0 + mv + .06) + 1.05*mu0; shade *= mix(1., .86, ragged);

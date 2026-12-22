@@ -7,6 +7,7 @@ import { SHUTTER } from '../core/look.js';
 import { rayMaterial, aim, texture, NOISE } from './earth-ray.js';
 import { leave, onScreen } from './planets-stage.js';
 import { rel, state } from '../core/path.js';
+import { moments } from './climb-common.js';
 
 const R = R_EARTH / 1e3, TOP = 100, enuOf = v => [dot(v, EAST), dot(v, NORTH), dot(v, UP)];
 
@@ -25,7 +26,7 @@ void main(){ vec2 uv = gl_FragCoord.xy / vec2(256.,64.); float m = uv.x*2.-1., m
 
 const EARTH = `${ATMOS}${NOISE}
 uniform sampler2D lut, japan, world, day, water, clouds;
-uniform vec3 uO, uSun, uSmear; uniform float uPix, uAlt, uFade, uDot, uCloudVis, uLampBlur, uZoom;
+uniform vec3 uO, uSun, uSmear; uniform float uPix, uAlt, uFade, uDot, uCloudVis, uLampBlur, uZoom, uGrow, uCover, uGain, uSteady;
 const float LAT0 = ${(LAT * DEG).toFixed(9)}, LON0 = ${(LON * DEG).toFixed(9)}, HC = 7.0;
 mat3 toEcef(){ return mat3(vec3(-sin(LON0), cos(LON0), 0.), vec3(-sin(LAT0)*cos(LON0), -sin(LAT0)*sin(LON0), cos(LAT0)), vec3(cos(LAT0)*cos(LON0), cos(LAT0)*sin(LON0), sin(LAT0))); }
 vec3 sunT(float h, float mu){ float m = sign(mu)*sqrt(abs(mu)); vec3 od = textureLod(lut, vec2(m*.5+.5, sqrt(clamp(h/TOP,0.,1.))), 0.).rgb; return extinct(od); }
@@ -51,14 +52,16 @@ float lampMap(Geo g, float blur){
   vec2 deg = g.ll*180./PI, size = vec2(30., 28.), uv = (deg - vec2(122., 22.))/size; vec2 k = (180./PI)/size;
   float w = globe(world, g, blur).r;
   float inside = smoothstep(0.,.04,uv.x)*smoothstep(1.,.96,uv.x)*smoothstep(0.,.04,uv.y)*smoothstep(1.,.96,uv.y);
+  float texels = max(length(g.gx*k*blur*vec2(textureSize(japan,0))), length(g.gy*k*blur*vec2(textureSize(japan,0))));
+  inside *= 1. - smoothstep(12., 48., texels);                   // seen from afar the whole sheet averages to one flat brown square: the world sheet takes over
   if (inside > 0.) {
-    float texels = max(length(g.gx*k*blur*vec2(textureSize(japan,0))), length(g.gy*k*blur*vec2(textureSize(japan,0))));
     float j = texels < 1. ? mix(cubic(japan, uv, 0.), textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r, smoothstep(.6, 1., texels)) : textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r;
     w = mix(w, j, inside); }
   return pow(w, .4545); }
 // Lamps are never sharper than about a pixel and a half, and are drawn out along the zoom by the step to the next blended
 // moment. Sharper ones beat against the moments' sub-pixel shifts and break into rows of ticks.
-Geo softer(Geo g, float r){ float z = r*uZoom; g.gx *= sqrt(3.2 + 5.*z*z); g.gy *= 1.7; return g; }
+// Near the edge of the globe towns are drawn out toward us; there they are widened along the edge as well, or a coast becomes a comb.
+Geo softer(Geo g, float r, float ci){ float z = r*uZoom; g.gx *= sqrt(3.2 + 5.*z*z); g.gy *= 1.7 + 9.*pow(1. - ci, 2.2); return g; }
 
 float cloudAt(Geo g, float fp, float blur){
   float c = globe(clouds, g, blur).r;
@@ -108,7 +111,7 @@ vec4 picture(vec3 d){
     float street = 1.;
     if (fp < 2.) {                                               // finer than the data: broad districts only (dots read as static)
       vec3 q = g.e*R; street = mix(1., .7 + .6*(vnoise(q/6.)*.65 + vnoise(q/1.9 + 3.)*.35), smoothstep(2., .3, fp)); }
-    Geo gs_ = softer(g, pp/(abs(b)*uPix));
+    Geo gs_ = softer(g, pp/(abs(b)*uPix), mv);
     float v = lampMap(gs_, uLampBlur), vb = lampMap(g, 14.);
     float e = pow(v, 2.6)*3.4 + pow(vb, 2.4)*.42;
     float farK = smoothstep(3000., 30000., uAlt);
@@ -167,14 +170,19 @@ vec4 picture(vec3 d){
   return vec4(col, alpha);
 }
 void main(){
-  vec3 d = normalize(vRay); float n = clamp(ceil(length(uSmear)/uPix*2.), 1., 9.), w = 0.; vec4 sum = vec4(0.);
-  if (n < 2.) { frag = picture(d)*uFade; return; }
-  for (float k=0.; k<n; k++) { float x = ((k + .5)/n)*2. - 1., a = 1. - abs(x) + 1e-3; sum += picture(normalize(d + uSmear*x*1.1))*a; w += a; }     // on the move: melted into the neighbouring moments, like the Moon
-  frag = sum/w*uFade;
+  // On the move: melted into the neighbouring moments, like the Moon. On the way home the globe swells instead, so its edge is drawn out from the centre.
+  vec3 d = normalize(vRay), s = uSmear, c = normalize(-uO), side = d/max(dot(d,c), .05) - c, ex = dFdx(d), ey = dFdy(d);
+  float a = length(cross(uO, d))/R, rim = uSteady*smoothstep(.80, .97, a)*(1. - smoothstep(1.10, 1.25, a)); s += side*uGrow*rim;
+  // The lit air at the edge can be thinner than a pixel: there every pixel is sampled in several places.
+  float n = clamp(ceil(length(s)/uPix*2.5), rim > 0. ? 9. : 1., 20.), w = 0.; vec4 sum = vec4(0.);
+  vec4 out_ = vec4(vec3(uGain), uCover)*uFade;
+  if (n < 2.) { frag = picture(d)*out_; return; }
+  for (float k=0.; k<n; k++) { float x = ((k + .5)/n)*2. - 1., a = 1. - abs(x) + 1e-3; vec2 q = (fract(vec2(.7549, .5698)*(k + 1.)) - .5)*min(rim*4., 1.); sum += picture(normalize(d + s*x*1.1 + ex*q.x + ey*q.y))*a; w += a; }
+  frag = sum/w*out_;
 }`;
 
 const MOON = `
-uniform sampler2D map, height; uniform vec3 uC, uX, uY, uZ, uSun, uSmear; uniform float uPix, uGain;
+uniform sampler2D map, height; uniform vec3 uC, uX, uY, uZ, uSun, uSmear; uniform float uPix, uGain, uFade;
 const float R = 1737.4, PI = 3.14159265;
 float H(vec2 uv){ return textureLod(height, uv, 0.).r; }
 vec4 moon(vec3 d){
@@ -199,7 +207,7 @@ void main(){
   // Drawn out along its movement over the steps to both neighbouring moments, fading toward the ends, so the moments melt together.
   vec3 d = normalize(vRay); float n = clamp(ceil(length(uSmear)/uPix*3.), 1., 40.), w = 0.; vec4 sum = vec4(0.);
   for (float k=0.; k<n; k++) { float x = ((k + .5)/n)*2. - 1., a = 1. - abs(x) + 1e-3; sum += moon(normalize(d + uSmear*x*1.1))*a; w += a; }
-  frag = sum/w;
+  frag = sum/w*uFade;
 }`;
 
 /** Lunar heights: raw 16-bit, half-metre steps above 1727.4 km, rows from north to south. */
@@ -218,12 +226,12 @@ export async function create(engine) {
   const lutMat = rayMaterial(LUT, {}); lutMat.blending = THREE.NoBlending; engine.pass(lutMat, lut);
   const u = v => ({ value: v }), V = () => new THREE.Vector3();
   const sunE = enuOf(norm(sub(ANCHORS.sun, ANCHORS.earth)));
-  const earth = rayMaterial(EARTH, { lut: u(lut.texture), japan: u(japan), world: u(world), day: u(day), water: u(water), clouds: u(clouds), uO: u(V()), uSun: u(V().set(...sunE)), uAlt: u(1), uFade: u(1), uDot: u(0), uCloudVis: u(1), uLampBlur: u(1), uZoom: u(0), uSmear: u(V()) });
+  const earth = rayMaterial(EARTH, { lut: u(lut.texture), japan: u(japan), world: u(world), day: u(day), water: u(water), clouds: u(clouds), uO: u(V()), uSun: u(V().set(...sunE)), uAlt: u(1), uFade: u(1), uDot: u(0), uCloudVis: u(1), uLampBlur: u(1), uZoom: u(0), uGrow: u(0), uSteady: u(0), uCover: u(1), uGain: u(1), uSmear: u(V()) });
   // The Moon keeps one face to the Earth.
   const mx = norm(sub(ANCHORS.earth, ANCHORS.moon)), mz = norm(sub(ECL_NORTH, mul(mx, dot(ECL_NORTH, mx)))), my = cross(mz, mx);
-  const moon = rayMaterial(MOON, { map: u(moonMap), height: u(height), uC: u(V()), uX: u(V().set(...mx)), uY: u(V().set(...my)), uZ: u(V().set(...mz)), uSun: u(V().set(...norm(sub(ANCHORS.sun, ANCHORS.moon)))), uSmear: u(V()), uGain: u(1) });
-  // Leaving for Mars: held in the picture, shrinking, while the camera turns (the Moon goes with it).
-  const away = leave(9.25, s => rel(s, 'earth'), R_EARTH, [[9.7, 800, 450, 135], [10.15, 500, 330, 48], [10.6, 230, 230, 12], [11.0, -80, 150, 4]]);
+  const moon = rayMaterial(MOON, { map: u(moonMap), height: u(height), uC: u(V()), uX: u(V().set(...mx)), uY: u(V().set(...my)), uZ: u(V().set(...mz)), uSun: u(V().set(...norm(sub(ANCHORS.sun, ANCHORS.moon)))), uSmear: u(V()), uGain: u(1), uFade: u(1) });
+  // Leaving for Mars: held in the picture, shrinking, while the camera turns (the Moon goes with it). It passes below the next title, not through it.
+  const away = leave(9.25, s => rel(s, 'earth'), R_EARTH, [[9.7, 805, 478, 135], [10.15, 505, 456, 48], [10.45, 275, 446, 17], [10.6, 128, 441, 9.5], [10.8, -90, 435, 5]]);
   const moon0 = onScreen(away.s0, rel(away.s0, 'moon'), 1737.4e3);
   /** Where the Moon's picture is for a camera state: m = the vector it is drawn from, at = where it appears, q = ray turn. */
   const moonAt = s => {
@@ -235,23 +243,40 @@ export async function create(engine) {
   const inCamera = (t, at) => { const s = state(t); return quatApply(quatInv(s.q), norm(at(s))); };
   /** How far something moves over the screen from one blended moment to the next, as a change of ray direction. at(state) = where it appears. */
   const smear = (ctx, at, q) => { const h = SHUTTER / 120 / ctx.count, a = inCamera(ctx.t - h, at), b = inCamera(ctx.t + h, at), d = quatApply(ctx.state.q, sub(b, a)); return q ? quatApply(q, d) : d; };
+  /** Near the ground the climb zone closes its shutter, or its streets would blur to mush. Where the two zones overlap this one must
+   *  do the same, or its streaked lamps stick out past the sharp ones as a brown hem. Returns the moment to draw and how far the shutter is open. */
+  const shutter = ctx => {
+    const alt = (len(ctx.rel('earth')) - R_EARTH) / 1e3, open = smooth(Math.log(2500), Math.log(8000), Math.log(Math.max(alt, 1))), mid = ctx.frame / 60, off = ctx.t - mid;
+    if (open >= 1 || Math.abs(off) < 1e-7) return { ctx, open: 1 };
+    const shut = (moments(engine, ctx, 1)[0].t - mid) / off, k = shut + (1 - shut) * open;
+    return { ctx: engine.context(mid + off * k, ctx.frame, ctx.sub, ctx.count), open: k };
+  };
   return {
-    render(ctx) {
+    render(full) {
+      const { ctx, open } = shutter(full);
       const t = ctx.t, fade = t < 50 ? smooth(5.0, 5.5, t) : 1 - smooth(95.05, 95.38, t);
       const gone = t > away.te && t < 50, st = gone ? away(ctx.state) : null;
       const c = st ? st.seen : ctx.rel('earth'), dist = len(c), alt = (dist - R_EARTH) / 1e3, focal = 0.5 * ctx.height / Math.tan(ctx.fov * DEG / 2), rpx = focal * R_EARTH / dist;
+      const moving = gone || (t > 50 && rpx < 2 * ctx.height);
       const here = moonAt(ctx.state), m = here.m, mq = here.q, mAt = here.at;
       const mpx = focal * 1737.4e3 / len(m);
       // not when it is behind the Earth: the globe fades out near the ground and the Moon would show through
       const hidden = len(m) > dist && Math.acos(clamp(dot(norm(mq ? mAt : m), norm(c)), -1, 1)) < Math.asin(Math.min(R_EARTH / dist, 1));
-      if (mpx > 0.6 && !hidden) { aim(moon, ctx, null, mq);
-        moon.uniforms.uSmear.value.set(...smear(ctx, s => moonAt(s).at, mq)); moon.uniforms.uGain.value = 1 + 1.6 * (1 - smooth(9, 30, mpx)); moon.uniforms.uC.value.set(m[0] / 1e3, m[1] / 1e3, m[2] / 1e3); engine.pass(moon, ctx.target); }
+      if (mpx > 0.6 && !hidden) { aim(moon, ctx, null, mq, moving);
+        moon.uniforms.uSmear.value.set(...smear(ctx, s => moonAt(s).at, mq)); moon.uniforms.uFade.value = t > 50 ? smooth(0.6, 2.2, mpx * 1080 / ctx.height) : smooth(1.2, 2.6, mpx * 1080 / ctx.height);      // too small to show a shape: it goes quietly
+         moon.uniforms.uGain.value = 1 + 1.6 * (1 - smooth(9, 30, mpx)); moon.uniforms.uC.value.set(m[0] / 1e3, m[1] / 1e3, m[2] / 1e3); engine.pass(moon, ctx.target); }
       const e = earth.uniforms, o = enuOf(c);
-      aim(earth, ctx, [EAST, NORTH, UP], st?.q); e.uO.value.set(-o[0] / 1e3, -o[1] / 1e3, -o[2] / 1e3); e.uAlt.value = alt; e.uLampBlur.value = 1 + 2.2 * smooth(92.6, 93.0, t) * (1 - smooth(93.9, 94.4, t)); e.uFade.value = fade;
+      aim(earth, ctx, [EAST, NORTH, UP], st?.q, moving); e.uSteady.value = moving ? 1 : 0; e.uO.value.set(-o[0] / 1e3, -o[1] / 1e3, -o[2] / 1e3); e.uAlt.value = alt; e.uLampBlur.value = 1 + 1.4 * smooth(92.6, 93.0, t) * (1 - smooth(93.68, 93.9, t));
+      // Coming home the globe takes over from the bright star that stands for it (deep.js) as it grows from 2.5 to 9 px.
+      // The star's glow is glare in the lens, so it lies over the small globe instead of being cut out by it (uCover), and the
+      // picture stays exposed for the dim globe until the city lamps are large enough to carry it (uGain).
+      const home = t > 50, px = rpx * 1080 / ctx.height; e.uFade.value = fade * (home ? smooth(2.5, 9, px) : 1);
+      e.uCover.value = home ? smooth(14, 52, px) : 1; e.uGain.value = home ? 1 + 0.9 * smooth(22, 75, px) * (1 - smooth(140, 420, px)) : 1;
       e.uDot.value = rpx < 1.6 ? clamp(rpx * rpx * 0.5, 0.12, 0.6) * smooth(0, 0.05, rpx) : 0;
       e.uSmear.value.set(...(gone && rpx > 3 ? enuOf(smear(ctx, s => away(s).v, st.q)) : [0, 0, 0]));
       const h = SHUTTER / 120, d0 = len(rel(state(Math.max(t - h, 0)), 'earth')), d1 = len(rel(state(Math.min(t + h, 96.99)), 'earth'));
-      e.uZoom.value = gone ? 0 : Math.abs(Math.log(d1 / d0)) / ctx.count;          // how much the picture grows or shrinks between two blended moments
+      const edge = d => R_EARTH / Math.sqrt(Math.max(d * d - R_EARTH * R_EARTH, 1)); e.uGrow.value = t > 50 && rpx < 2 * ctx.height ? Math.abs(Math.log(edge(d1) / edge(d0))) / ctx.count * open : 0;
+      e.uZoom.value = gone ? 0 : Math.abs(Math.log(d1 / d0)) / ctx.count * open;          // how much the picture grows or shrinks between two blended moments
       if (fade > 0 && (rpx >= 1.6 || rpx > 0.001)) engine.pass(earth, ctx.target);
       // the leader ends on the globe's edge, as it really appears
       const at = st ? st.v : c, pr = ctx.project(at), rim = focal * R_EARTH / Math.sqrt(Math.max(dist * dist - R_EARTH * R_EARTH, 1)) * 1080 / ctx.height;

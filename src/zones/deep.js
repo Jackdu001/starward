@@ -16,24 +16,33 @@ const sunHalo = curve([[0, 1.6], [1, 0.8], [1.6, 0.42], [2, 0.3], [3, 0.17], [4,
 const sunR0 = curve([[0, 46], [1, 28], [1.6, 20], [2, 15], [3, 9], [4, 7], [5, 5], [5.45, 4]]);
 const sunCore = curve([[0, 2.6], [1.6, 2.3], [3, 1.7], [5, 1.3], [5.45, 1.1]]);
 
-const swing = curve([[32.4, 146], [33.8, 141], [34.6, 110], [35.4, 105]], 0, 0), inward = curve([[33, 40], [33.9, 35], [34.4, 15], [35.5, 10]]);      // which way from the title the callout looks for the arc (degrees), and how far in from its rim it points (px)
 
 // While the wall slides past close by, its swells flatten, or two of them would overlap and leave a notch in its edge.
 const calm = t => 1 - 0.75 * smooth(33.6, 34.6, t) * (1 - smooth(35.2, 36.4, t));
 
+// The place the heliopause callout points at. Along a line that swings round the title (degrees) it takes the brightest
+// spot of the arc, then the title's side of it where the light is still 90% as strong. Averaged over a quarter of a second
+// so the ring glides. Tested in tools/check-pointer.mjs.
+const swing = curve([[32.4, 146], [33.3, 142], [35.0, 107], [35.5, 105]], 0, 0), LINE = 5;
+function arc(t) {
+  const s = state(t), o = mul(rel(s, 'sun'), -1 / AU), F = 540 / Math.tan(s.fov * DEG / 2), wide = widen(len(o)), a = swing(t) * DEG, dir = [Math.cos(a), Math.sin(a)];
+  const at = q => [1080 + dir[0] * q, 310 + dir[1] * q];
+  const light = q => { const [x, y] = at(q); return y > 1040 || x < 40 ? 0 : column(o, norm(quatApply(s.q, [(x - 960) / F, (540 - y) / F, -1])), wide, calm(t)); };
+  return { at, light };
+}
+function brightest(t) {
+  const { light } = arc(t), v = []; let top = 0; for (let q = 200; q <= 1100; q += LINE) { const w = light(q); v.push(w); if (w > v[top]) top = v.length - 1; }
+  let i = top; while (i > 0 && v[i - 1] > 0.9 * v[top]) i--;
+  return { q: 200 + LINE * i, top: v[top] };
+}
+/** [x, y] of the ring at time t, and how bright the arc is there against the brightest place on its line (0 to 1). */
+export function onArc(t) {
+  let q = 0; const n = 6; for (let i = -n; i <= n; i++) q += brightest(t + i * 0.022).q / (2 * n + 1);
+  const { at, light } = arc(t); return { p: at(q), share: light(q) / brightest(t).top };
+}
+
 export async function create(engine) {
   const star = glare(engine), belt = kuiper(engine), wall = heliopause(engine), cloud = oort(engine);
-
-  // The place the heliopause callout points at: the brightest spot of the arc along one line that swings round the title.
-  function onArc(ctx, sun) {
-    const o = mul(sun, -1 / AU), F = 540 / Math.tan(ctx.fov * DEG / 2), wide = widen(len(o)), turn = swing(ctx.t) * DEG, dir = [Math.cos(turn), Math.sin(turn)];
-    const at = s => [1080 + dir[0] * s, 310 + dir[1] * s];
-    const look = s => { const [x, y] = at(s); return y > 1040 || x < 40 ? 0 : column(o, norm(quatApply(ctx.state.q, [(x - 960) / F, (540 - y) / F, -1])), wide, calm(ctx.t)); };
-    // The middle of everything nearly as bright as the brightest place, so that the ring sits in the arc and moves smoothly.
-    const v = []; let top = 0; for (let s = 200; s <= 1100; s += 10) { const w = look(s); v.push([s, w]); top = Math.max(top, w); }
-    let a = 0, b = 0; for (const [s, w] of v) { const k = Math.max(0, w / top - 0.6) ** 2; a += k * s; b += k; }
-    return at(a / b - inward(ctx.t));
-  }
 
   function sunLight(ctx, cam, v, vPrev, k = 1, veil = 0) {       // veil: its light still washing over the lens as it leaves the frame
     const au = len(v) / AU, L = Math.log10(Math.max(au, 1)), dim = au > 2.8e5 ? Math.pow(2.8e5 / au, 1.3) : 1;
@@ -94,7 +103,7 @@ export async function create(engine) {
         }
         if (best) ctx.label('kuiper', best);
       }
-      if (t > 32 && t < 36.2) ctx.labelPx('heliopause', ...onArc(ctx, sun));
+      if (t > 32 && t < 36.2 && ctx.sub === 0) ctx.labelPx('heliopause', ...onArc(ctx.frame / 60).p);
       if (t > 42 && t < 47.4) {                                             // in the glow on the lower left, clear of the words
         const c = ctx.project(sun, 20000 * AU); if (c) ctx.labelPx('oort', c[0] - 0.62 * c[2], c[1] + 0.42 * c[2]);
       }

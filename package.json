@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "assets": "node tools/fetch-assets.mjs",
-    "check": "node tools/check-path.mjs && node tools/check-text.mjs",
+    "check": "node tools/check-path.mjs && node tools/check-text.mjs && node tools/check-pointer.mjs",
     "stills": "node tools/render.mjs --t 2,9,15,22.5,34,46,49,54,62,70,78,89 --sheet 3 --fmt jpg"
   },
   "dependencies": {

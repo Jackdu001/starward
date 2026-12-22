@@ -13,7 +13,7 @@
 - 2026-12-22: foundation built and tested with stand-in shapes: camera path, counter, display, engine, frame saving. `npm run check` tests the path, counter and on-screen text. How to build a zone: `docs/building.md`.
 - 2026-12-22, 2:35 a.m.: four of the five parts have a working version, saved unfinished. Scores out of 10 (pass is 8): Shibuya 5; Earth to Pluto 4; stars to Alpha Centauri 5, then 6; Pillars 5, then 7. **None has passed yet.** The Milky Way part (`src/zones/galaxy.js`) is still a stand-in. Open problems are in `docs/check-notes.md`.
 - 2026-12-22, 2:41 a.m.: stars to Alpha Centauri had its third check: 6 out of 10, **not passed**. Main problem: the heliopause. Jack said to fix it again with Opus. Started 2:45 a.m.: one Opus 5.6 fixer at extra effort with a new heliopause design (one faint curved wall of light instead of wavy lines), then one fresh Opus check (its fourth). The Milky Way build has started.
-- 2026-12-22, 2:50 a.m.: two shared fixes done and tested: half-faded titles no longer look hollow, and an empty moment no longer keeps the last picture. Second checks: Shibuya 6 (being fixed again).
+- 2026-12-22, 2:50 a.m.: two shared fixes done and tested: half-faded titles no longer look hollow, and an empty moment no longer keeps the last picture. Second checks: Shibuya 6, Earth to Pluto 7 (both being fixed again).
 
 ## Next
 1. Finish the parts: fix what is in `docs/check-notes.md`, check again, up to about 5 rounds each. Build the Milky Way part (inside view 50 to 60 s, outside view 80 to 92.6 s).
@@ -28,6 +28,7 @@ On a fresh copy of the project, first run `npm run assets`, then every `tools/pr
 
 ## Jack's standing requests
 - 2026-12-22 (by voice): when any part finishes its third check, tell him the score and whether it passed. If it is still under 8, report it and wait for his decision on that part before starting another fix round on it. The other parts and the shared camera and title work carry on meanwhile.
+- 2026-12-22 (by voice): every helper that starts from now on, on any part, uses Opus. Helpers already running finish on Sonnet and are not interrupted. This is set in `.claude/settings.local.json` on this PC, for this project only; the PC-wide setting (Sonnet) is unchanged. A new session in this folder picks it up by itself.
 
 ## Choices made without asking
 - `CLAUDE.md` stays on this PC only. The brief lists what goes in the public repo and it isn't on that list.

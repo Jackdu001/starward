@@ -1,5 +1,5 @@
 // The one camera move. state(t) is a pure function of time: position (anchor + offset), direction, zoom, counter.
-import { AU, LY, KM, add, sub, mul, len, norm, curve, smoother, slerpQuat, lookQuat, lerp } from './math.js';
+import { AU, LY, KM, add, sub, mul, len, norm, curve, smoother, slerpQuat, slerpDir, lookQuat, lerp } from './math.js';
 import { ANCHORS, between2, NORTH, UP } from './space.js';
 import { shibuya, landing, topUp, DIVE } from '../stops/shibuya.js';
 import { mars, vesta, pluto } from '../stops/planets.js';
@@ -54,8 +54,7 @@ const looks = [
   { t0: 23.5, t1: 27.2, look: outward.look },
   { t0: 49.3, t1: 54.5, look: pillars.look },
   { t0: 80.6, t1: 85.6, look: galaxy.look },
-  { t0: 90.5, t1: 92.0, look: at('crossing', [0, 0, 0], [1, 0, 0]) },
-  { t0: 91.8, t1: 93.8, look: t => ({ anchor: 'earth', offset: [0, 0, 0], up: topUp(t) }) },
+  { t0: 90.5, t1: 92.0, look: t => ({ anchor: 'earth', offset: [0, 0, 0], up: slerpDir([1, 0, 0], topUp(t), smoother(91.8, 93.8, t)) }) },   // one look all the way home, so the Sun and Earth stay in the middle
   { t0: 94.6, t1: 96, look: landing.look },
 ];
 const fov = curve([[0, 44], [4, 44], [7, 40], [48, 40], [56, 42], [62, 38], [80, 38], [88, 40], [91, 40], [94, 40], [96, 44], [97, 44]]);

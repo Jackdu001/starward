@@ -16,7 +16,7 @@ const sunHalo = curve([[0, 1.6], [1, 0.8], [1.6, 0.42], [2, 0.3], [3, 0.17], [4,
 const sunR0 = curve([[0, 46], [1, 28], [1.6, 20], [2, 15], [3, 9], [4, 7], [5, 5], [5.45, 4]]);
 const sunCore = curve([[0, 2.6], [1.6, 2.3], [3, 1.7], [5, 1.3], [5.45, 1.1]]);
 
-const swing = curve([[32.4, 146], [33.8, 141], [34.6, 110], [35.4, 105]], 0, 0), inward = curve([[33, 45], [33.9, 65], [34.6, 120], [35.5, 90]]);      // which way from the title the callout looks for the arc (degrees), and how far in from its rim it points (px)
+const swing = curve([[32.4, 146], [33.8, 141], [34.6, 110], [35.4, 105]], 0, 0), inward = curve([[33, 40], [33.9, 35], [34.4, 15], [35.5, 10]]);      // which way from the title the callout looks for the arc (degrees), and how far in from its rim it points (px)
 
 export async function create(engine) {
   const star = glare(engine), belt = kuiper(engine), wall = heliopause(engine), cloud = oort(engine);

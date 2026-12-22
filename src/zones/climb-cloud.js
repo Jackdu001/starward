@@ -1,103 +1,125 @@
-// The broken cloud deck 1.5 to 2.8 km up, lit from below by the city, marched ray by ray through 3D noise.
+// The low cloud deck over Tokyo, 1.45 to 2.6 km up: marched ray by ray, lit from below by the city it really hangs over
+// and from above by a weak moon. The camera flies through a bank that sits right over the crossing.
 import * as THREE from 'three';
-import { rng, smooth } from '../core/math.js';
+import { smooth } from '../core/math.js';
 import { QUAD_VS, rayUniforms, aimLocal } from './climb-common.js';
 import { localCam } from './city-common.js';
 
-/** Tiling noise: R = billows (value noise), G = finer billows. */
-function noise3() {
-  const N = 96, R = rng(41), data = new Uint8Array(N * N * N * 2), lattice = p => { const a = new Float32Array(p * p * p); for (let i = 0; i < a.length; i++) a[i] = R(); return a; };
-  const oct = [4, 8, 16, 32].map(p => ({ p, a: lattice(p) })), f = t => t * t * (3 - 2 * t);
-  const sample = ({ p, a }, x, y, z) => { const X = x * p / N, Y = y * p / N, Z = z * p / N, i = X | 0, j = Y | 0, k = Z | 0, u = f(X - i), v = f(Y - j), w = f(Z - k), i1 = (i + 1) % p, j1 = (j + 1) % p, k1 = (k + 1) % p;
-    const at = (x, y, z) => a[(z * p + y) * p + x], l = (a, b, s) => a + (b - a) * s;
-    return l(l(l(at(i, j, k), at(i1, j, k), u), l(at(i, j1, k), at(i1, j1, k), u), v), l(l(at(i, j, k1), at(i1, j, k1), u), l(at(i, j1, k1), at(i1, j1, k1), u), v), w); };
-  for (let z = 0, o = 0; z < N; z++) for (let y = 0; y < N; y++) for (let x = 0; x < N; x++, o += 2) {
-    data[o] = 255 * (sample(oct[0], x, y, z) * 0.55 + sample(oct[1], x, y, z) * 0.3 + sample(oct[2], x, y, z) * 0.15);
-    data[o + 1] = 255 * (sample(oct[2], x, y, z) * 0.6 + sample(oct[3], x, y, z) * 0.4); }
-  const t = new THREE.Data3DTexture(data, N, N, N); t.format = THREE.RGFormat; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping; t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
-}
+/** NASA's photo of the city lights, laid on the map (set by the climb zone). The light under the clouds follows it. */
+export const cityLight = { value: null };
+export const LIGHT_SPAN = 92160;                                 // metres from the crossing to the edge of that map
+const BASE = 1450, TOP = 2600, WSPAN = 36000;
 
-/** The trunk roads round the city (set by the climb zone): the light under the clouds follows them. */
-export const lampMap = { value: null };
+const HASH = /* glsl */`
+vec3 h33(vec3 p){ p = fract(p*vec3(.1031,.1030,.0973)); p += dot(p, p.yxz+33.33); return fract((p.xxy+p.yxx)*p.zyx); }
+float h13(vec3 p){ p = fract(p*.1031); p += dot(p, p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float grad(vec3 i, vec3 f, float n){ vec3 g = h33(mod(i, n)+.5)*2.-1.; return dot(g, f); }
+float perlin(vec3 x, float n){ x *= n; vec3 i = floor(x), f = fract(x), u = f*f*f*(f*(f*6.-15.)+10.);
+  return mix(mix(mix(grad(i,f,n), grad(i+vec3(1,0,0),f-vec3(1,0,0),n), u.x), mix(grad(i+vec3(0,1,0),f-vec3(0,1,0),n), grad(i+vec3(1,1,0),f-vec3(1,1,0),n), u.x), u.y),
+             mix(mix(grad(i+vec3(0,0,1),f-vec3(0,0,1),n), grad(i+vec3(1,0,1),f-vec3(1,0,1),n), u.x), mix(grad(i+vec3(0,1,1),f-vec3(0,1,1),n), grad(i+vec3(1,1,1),f-vec3(1,1,1),n), u.x), u.y), u.z); }
+float worley(vec3 x, float n){ x *= n; vec3 i = floor(x), f = fract(x); float d = 9.; for (int a=-1;a<=1;a++) for (int b=-1;b<=1;b++) for (int c=-1;c<=1;c++){ vec3 o = vec3(a,b,c), q = o + h33(mod(i+o, n)+7.3) - f; d = min(d, dot(q,q)); } return 1. - clamp(sqrt(d), 0., 1.); }
+float remap(float v, float a, float b, float c, float d){ return c + (v-a)/(b-a)*(d-c); }`;
+
+/** Tiling noise, drawn once by the graphics card: R = billowy clumps, G, B, A = round lumps, each finer than the last. */
+function volume(engine, N = 128) {
+  const rt = new THREE.WebGL3DRenderTarget(N, N, N, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, wrapR: THREE.RepeatWrapping });
+  const t = rt.texture; t.wrapS = t.wrapT = t.wrapR = THREE.RepeatWrapping;
+  const m = new THREE.ShaderMaterial({ vertexShader: 'void main(){ gl_Position = vec4(position.xy,0.,1.); }', uniforms: { z: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending, fragmentShader: `uniform float z; ${HASH}
+    void main(){ vec3 p = vec3(gl_FragCoord.xy/${N}., z);
+      float pf = perlin(p,4.)*.55 + perlin(p,8.)*.28 + perlin(p,16.)*.13 + perlin(p,32.)*.06; pf = clamp(pf*1.15+.5, 0., 1.);
+      float w1 = worley(p,4.)*.625 + worley(p,8.)*.25 + worley(p,16.)*.125, w2 = worley(p,8.)*.625 + worley(p,16.)*.25 + worley(p,32.)*.125, w3 = worley(p,16.)*.65 + worley(p,32.)*.35;
+      gl_FragColor = vec4(clamp(remap(pf, 0., 1., w1*.62, 1.), 0., 1.), w1, w2, w3); }` });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m), s = new THREE.Scene(), c = new THREE.Camera(); mesh.frustumCulled = false; s.add(mesh);
+  const r = engine.renderer; for (let k = 0; k < N; k++) { m.uniforms.z.value = (k + 0.5) / N; r.setRenderTarget(rt, k); r.render(s, c); } r.setRenderTarget(null); mesh.geometry.dispose(); m.dispose(); return rt;
+}
+/** Where the clouds are: R = how much cloud, G = how tall it stands. A broken deck of banks and cells, with one small bank over the crossing. */
+function weather(engine) {
+  const rt = new THREE.WebGLRenderTarget(1024, 1024, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
+  const m = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }', depthTest: false, depthWrite: false, blending: THREE.NoBlending, fragmentShader: `varying vec2 vUv; ${HASH}
+    float fb(vec2 p, float z){ return perlin(vec3(p*.25, z), 4.)*.55 + perlin(vec3(p*.25+.3, z), 8.)*.27 + perlin(vec3(p*.25+.7, z), 16.)*.13; }
+    void main(){ vec2 p = (vUv*2.-1.)*${WSPAN}.; float r = length(p);
+      vec2 w = p + vec2(fb(p/9000., .13), fb(p/9000.+.5, .37))*2600.;
+      float big = fb(w/17000.+.21, .61), mid = fb(w/5200.+.4, .27), cell = worley(vec3(w/23000.+.37, .5), 9.), small = worley(vec3(w/9000.+.11, .25), 8.);
+      float c = .40 + big*1.25 + mid*.55 + (cell-.52)*.85 + (small-.5)*.30;
+      // the bank over the crossing, with open sky round it
+      vec2 q = p - vec2(35., 20.); float a = atan(q.y, q.x), lump = fb(p/700.+.3, .8)*420. + 60.*sin(a*2.+.8);
+      float ring = smoothstep(520., 1500., r + fb(p/2600.+.6, .45)*1500.);
+      c *= mix(.05, 1., ring); c = max(c, .86*(1.-smoothstep(170., 560., length(q)+lump)));
+      c *= 1. - smoothstep(24000., 34000., r + big*9000.);
+      gl_FragColor = vec4(clamp(c, 0., 1.), clamp(.45 + mid*.9 + (cell-.5)*.8 + .3*(1.-ring), .2, 1.), 0., 1.); }` });
+  engine.pass(m, rt); engine.renderer.setRenderTarget(null); m.dispose(); return rt;
+}
 
 const FS = /* glsl */`
 precision highp sampler3D;
-uniform sampler3D uN; uniform sampler2D uLamp; uniform vec3 uCam; uniform float uSeed, uFade, uT, uWhite; varying vec3 vRay;
-const float BASE = 1500., TOP = 2800.;
-// A broken deck: wide banks with real gaps between, each built of rounded heads with hard, lumpy edges.
-float dens(vec3 p, float fine){
-  float hn = (p.y-BASE)/(TOP-BASE); if (hn<=0.||hn>=1.) return 0.;
-  vec3 q = p + vec3(uT*9., 0., uT*4.);
-  float big = texture(uN, vec3(q.xz/23000. + .13, .37)).r;
-  float mid = texture(uN, vec3((mat2(.8,.6,-.6,.8)*q.xz)/7600. + .31, .71)).r;
-  float r = length(p.xz);
-  float body = (big*.5 + mid*.5 - .49)*8.;
-  body -= 2.4*(1.-smoothstep(450.,1700.,r + (texture(uN, vec3(q.xz/3900., .9)).r-.5)*2600.));                                  // open sky over the crossing
-  if (body < -.9) return 0.;
-  vec3 w = q + (texture(uN, q/2100.).rgb - .5).xyx*420.;
-  float a = texture(uN, w/vec3(3100., 2300., 3100.)).r - .5;
-  float b = abs(texture(uN, w/1500.).r*2.-1.) - .27;
-  float d = min(body, .75) + a*2.2 + b*(fine > .5 ? 1.05 : .5);
-  if (fine > .5) d += (abs(texture(uN, w/500.).r*2.-1.) - .27)*.6 + (abs(texture(uN, w/190.).g*2.-1.) - .27)*.3;
-  float top = clamp(.34 + body*.3 + a*1.5 + b*.8, .12, 1.);                   // taller where the bank is thick
-  d -= max(hn - top*.8, 0.)*5. + (1.-smoothstep(0.,.1,hn))*.7;
-  return clamp(d*1.9, 0., 1.) * (1.-smoothstep(38000.,70000.,r));
+uniform sampler3D uN; uniform sampler2D uW, uLamp; uniform vec3 uCam; uniform float uSeed, uT, uThin, uGain; varying vec3 vRay;
+const float BASE = ${BASE}., TOP = ${TOP}., SIG = .021;
+float sat(float x){ return clamp(x, 0., 1.); }
+// How thick the cloud is at a point. far = distance from the eye: lumps too small to see there are left out.
+float dens(vec3 p, float far, bool fine){
+  float h = (p.y-BASE)/(TOP-BASE); if (h <= 0. || h >= 1.) return 0.;
+  vec3 q = p + vec3(uT*7., 0., uT*3.);
+  vec2 w = textureLod(uW, p.xz/${2 * WSPAN}. + .5, 0.).rg; float c = w.r - uThin; if (c <= .02) return 0.;
+  float top = mix(.30, 1., w.g)*(.55+.45*sat(c*1.6)), hh = h/top; if (hh >= 1.) return 0.;
+  float shape = smoothstep(0., .16, hh)*(1. - smoothstep(.45, 1., hh));
+  vec4 n = texture(uN, q/vec3(2900., 2300., 2900.));
+  float d = sat((n.r*.72 + n.g*.36)*shape - (1.-sat(c*1.05))*.80);
+  if (d <= 0.) return 0.;
+  if (fine) {
+    float a = 1. - smoothstep(9000., 26000., far), b = 1. - smoothstep(1500., 5000., far);
+    vec3 e = texture(uN, q/780. + .17).gba; float er = mix(e.r*.55 + e.g*.3 + e.b*.15, .5, 1.-a); er = mix(1.-er, er, sat(hh*3.));
+    if (b > 0.) er = mix(er, texture(uN, q/210. + .61).g, .32*b);
+    d = sat((d - er*.34*(1.-d))/(1. - er*.34*(1.-d)) );
+  } else d = max(d - .10, 0.);
+  return sat(d*2.3);
 }
-vec4 deck(vec3 o, vec3 d){
-  if (abs(d.y) < 1e-4) return vec4(0.);
-  float a = (BASE-o.y)/d.y, b = (TOP-o.y)/d.y; float t0 = max(min(a,b), 0.), t1 = max(a,b);
-  if (t1 <= 0. || t0 > 70000. || (d.y < 0. && o.y < BASE)) return vec4(0.);
-  t1 = min(t1, t0 + 8000.);
-  float j = fract(sin(dot(gl_FragCoord.xy + uSeed*17.31, vec2(12.9898,78.233)))*43758.5453);
-  const int N = 72; float ds = (t1-t0)/float(N); vec3 col = vec3(0.); float T = 1.;
-  const vec3 MOON = vec3(.62,.55,-.56);
+vec4 deck(vec3 o, vec3 d, float j){
+  if (d.y > -1e-3) return vec4(0.);
+  float a = max((TOP-o.y)/d.y, 0.), b = (BASE-o.y)/d.y; if (b <= 0.) return vec4(0.);
+  float t0 = max(a, 4.), t1 = b;
+  // near the eye the steps are short and grow with distance, so wisps stream by at their own speed
+  bool inside = a < 200.; int N = inside ? 104 : 76; float g = inside ? pow(t1/t0, 1./float(N)) : 1., ds = (t1-t0)/float(N), t = t0;
+  vec3 col = vec3(0.); float T = 1.;
+  const vec3 MOON = vec3(.70,.50,-.51);
   for (int i=0;i<N;i++){
-    float t = t0 + (float(i)+j)*ds; vec3 p = o + d*t; float q = dens(p, t < 9000. ? 1. : 0.);
-    if (q > .001) {
-      float hn = (p.y-BASE)/(TOP-BASE);
-      vec2 uv = p.xz/52000.+.5; float inMap = step(abs(uv.x-.5), .48)*step(abs(uv.y-.5), .48);
-      float lm = dot(textureLod(uLamp, uv, 5.5).rgb, vec3(.33))*inMap;
-      float city = .25 + 9.*lm + .5*exp(-length(p.xz)/9000.);
-      // lamp light from below and moonlight from one side of above, each dimmed by the cloud in its way
-      float under = dens(p - vec3(0.,130.,0.), 1.) + dens(p - vec3(0.,380.,0.), 0.);
-      float over = dens(p + MOON*90., 1.) + dens(p + MOON*260., 0.) + dens(p + MOON*600., 0.);
-      vec3 lit = vec3(1.,.54,.24)*city*(.34*exp(-under*1.5 - hn*1.1) + .022*(1.-hn*.6))
-               + vec3(.55,.63,.82)*(.23*exp(-over*2.3)*(.15+.85*hn*hn) + .003) + vec3(.004,.005,.010)
-               + vec3(1.,.55,.24)*lm*(.32*(1.-q) + .06);           // streets shine up through the thinner parts
-      float al = 1. - exp(-q*ds*.014);
-      al *= smoothstep(20., 260., t);
-      col += T*al*lit; T *= 1.-al; if (T < .02) break;
-    }
+    float st = inside ? t*(g-1.) : ds; vec3 p = o + d*(t + st*j); float far = t; t += st;
+    float q = dens(p, far, true); if (q <= .002) continue;
+    float h = (p.y-BASE)/(TOP-BASE);
+    // lamp light from below, thinned by the cloud it has come through; it wanders, so some always gets round
+    float u1 = dens(p - vec3(0.,70.,0.), far, false), u2 = dens(p - vec3(40.,220.,30.), far, false), u3 = dens(p - vec3(-60.,520.,-40.), far, false);
+    float tb = (u1*110. + u2*220. + u3*360.)*SIG*min(1., (p.y-BASE)/500.);
+    vec2 uv = p.xz/${2 * LIGHT_SPAN}. + .5; vec3 city = textureLod(uLamp, uv, 4.6).rgb*.7 + textureLod(uLamp, uv, 6.2).rgb*.5;
+    vec3 below = city*vec3(1.05,.90,.66)*(exp(-tb)*.42 + exp(-tb*.22)*.26);
+    // the moon from one side, and a little cool sky
+    float m1 = dens(p + MOON*60., far, false), m2 = dens(p + MOON*170., far, false), m3 = dens(p + MOON*380., far, false), m4 = dens(p + MOON*800., far, false);
+    float ta = (m1*90. + m2*160. + m3*290. + m4*420.)*SIG;
+    vec3 above = vec3(.60,.72,1.)*(.150*exp(-ta) + .050*exp(-ta*.25)) + vec3(.40,.52,.80)*.030*(.25+.75*h);
+    vec3 S = below*uGain + above;
+    float al = 1. - exp(-q*SIG*st); col += T*al*S; T *= 1.-al; if (T < .012) { T = 0.; break; }
   }
-  col = mix(col, vec3(.030,.021,.022)*(1.-T), smoothstep(8000.,45000.,t0)*.65);
-  return vec4(col, 1.-T)*(1.-smoothstep(25000., 70000., t0));
+  // the air between: a trace of the city's own glow
+  return vec4(col, 1.-T);
 }
 void main(){
-  vec3 d = normalize(vRay); vec4 c = deck(uCam, d);
-  if (uWhite > 0.) {                                          // inside a cloud for a moment: thick, streaked murk
-    float n = texture(uN, d*.9 + vec3(0., uCam.y/2600., 0.)).r*.65 + texture(uN, d*2.7 + vec3(.3, uCam.y/900., .1)).r*.35;
-    float a = clamp(uWhite*(.35 + 2.2*(n-.36)), 0., .96);
-    vec3 m = mix(vec3(.075,.050,.042), vec3(.20,.17,.17), smoothstep(.35,.68,n));
-    c = vec4(m*a, a) + c*(1.-a);
-  }
-  gl_FragColor = c*uFade;
+  float j = fract(52.9829189*fract(dot(gl_FragCoord.xy + uSeed*vec2(5.588238, 3.2471), vec2(.06711056,.00583715))));
+  gl_FragColor = deck(uCam, normalize(vRay), j);
 }`;
 
+const shared = { n: 0 };
 export function clouds(engine) {
-  const N = noise3(), W = engine.width >> 1, H = engine.height >> 1;
+  if (!shared.n++) { shared.vol = volume(engine); shared.map = weather(engine); }
+  const W = Math.round(engine.width * 0.5), H = Math.round(engine.height * 0.5);
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false });
-  const m = new THREE.ShaderMaterial({ vertexShader: QUAD_VS, fragmentShader: FS, uniforms: { ...rayUniforms(), uN: { value: N }, uLamp: lampMap, uCam: { value: new THREE.Vector3() }, uSeed: { value: 0 }, uFade: { value: 1 }, uT: { value: 0 }, uWhite: { value: 0 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
-  const comp = new THREE.ShaderMaterial({ uniforms: { a: { value: rt.texture } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: 'uniform sampler2D a; varying vec2 vUv; void main(){ gl_FragColor = texture2D(a, vUv); }', depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
+  const m = new THREE.ShaderMaterial({ vertexShader: QUAD_VS, fragmentShader: FS, uniforms: { ...rayUniforms(), uN: { value: shared.vol.texture }, uW: { value: shared.map.texture }, uLamp: cityLight, uCam: { value: new THREE.Vector3() }, uSeed: { value: 0 }, uT: { value: 0 }, uThin: { value: 0 }, uGain: { value: 1 } }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+  // a small tent filter hides the half-size picture and the last of the grain
+  const comp = new THREE.ShaderMaterial({ uniforms: { a: { value: rt.texture }, px: { value: new THREE.Vector2(1 / W, 1 / H) } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: 'uniform sampler2D a; uniform vec2 px; varying vec2 vUv; void main(){ vec4 c = texture2D(a, vUv)*.36; for (int i=0;i<4;i++){ vec2 o = vec2(i<2?-1.:1., (i==0||i==2)?-1.:1.); c += texture2D(a, vUv+px*o*.75)*.16; } gl_FragColor = c; }', depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   return {
     render(ctx) {
-      const cam = localCam(ctx.rel('crossing', [0, 0, 0])), alt = cam[1], fade = 1 - smooth(Math.log(14e3), Math.log(110e3), Math.log(Math.max(alt, 1)));
-      if (fade <= 0) return;
-      const u = m.uniforms;
-      const under = smooth(250, 1100, alt); if (under <= 0) return;                  // from the street the sky is only a soft glow
-      aimLocal(u, ctx.camera(1, 10)); u.uCam.value.set(...cam); u.uFade.value = fade * under; u.uSeed.value = (ctx.frame % 61) * 8 + ctx.sub; u.uT.value = ctx.t < 50 ? ctx.t : ctx.t - 97;
-      const k = Math.log(Math.max(alt, 1) / 2050) / 0.24; u.uWhite.value = Math.exp(-k * k * k * k);
+      const cam = localCam(ctx.rel('crossing', [0, 0, 0])), alt = cam[1]; if (alt < BASE || !cityLight.value) return;
+      const u = m.uniforms; u.uThin.value = 1.02 * smooth(Math.log(9e3), Math.log(7.5e4), Math.log(alt)); if (u.uThin.value >= 1) return;     // from far up the banks shrink away, their hearts last
+      aimLocal(u, ctx.camera(1, 10)); u.uCam.value.set(...cam); u.uSeed.value = (ctx.frame % 61) * 8 + ctx.sub; u.uT.value = ctx.t < 50 ? ctx.t : ctx.t - 97;
       engine.pass(m, rt); engine.pass(comp, ctx.target);
     },
-    dispose() { N.dispose(); rt.dispose(); m.dispose(); comp.dispose(); },
+    dispose() { if (!--shared.n) { shared.vol.dispose(); shared.map.dispose(); } rt.dispose(); m.dispose(); comp.dispose(); },
   };
 }

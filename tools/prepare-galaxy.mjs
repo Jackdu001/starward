@@ -141,17 +141,17 @@ if (want('map')) {
     const R = LIN[raw[3 * i]], G = LIN[raw[3 * i + 1]], B = LIN[raw[3 * i + 2]], L = 0.25 * R + 0.6 * G + 0.15 * B;
     const lo = at2(low, M, x4, y4), ar = at2(arm, M, x4, y4), ye = ss(0.2, 0.7, at2(yellow, M, x4, y4));
     const ux = X / Math.max(r, 1), uy = Y / Math.max(r, 1), rim = 1 - ss(44000, 56000, r + 2500 * n2(X / 9000, Y / 9000, 3));
-    const arAt = d => at2(arm, M, x4 - uy * d / T4, y4 - ux * d / T4);          // arm strength d light years farther out
-    // wander: how far the threads are pushed about, so that nothing is a clean curve
+        // wander: how far the threads are pushed about, so that nothing is a clean curve
     const w1 = n2(X / 2600, Y / 2600, 1), w2 = n2(X / 2600, Y / 2600, 2), w3 = n2(X / 620, Y / 620, 4), w4 = n2(X / 620, Y / 620, 5), w5 = n2(X / 170, Y / 170, 6);
     const lrw = lr + (w1 * 520 + w3 * 170 + w5 * 45) / Math.max(r, 2500), thw = th + (w2 * 700 + w4 * 190) / Math.max(r, 2500);
+    const wx = (w2 * 420 + w4 * 200 + w5 * 60) / T4, wy = (w1 * 420 + w3 * 200 - w5 * 60) / T4, arAt = d => at2(arm, M, x4 - uy * d / T4 + wx, y4 - ux * d / T4 + wy);          // arm strength d light years farther out
     const patch = 0.5 + 0.5 * n2(X / 4300, Y / 4300, 7), patch2 = 0.5 + 0.5 * n2(X / 1500, Y / 1500, 8);
     // dust. The lane lies along the inner edge of an arm, where its light rises outward.
     const d = 330 + r * 0.013, edge = c01((arAt(d) - arAt(-d * 1.1)) * 2.6 + 0.12 * ar), lane = threads(lrw, thw, PITCH, 108, 44, 10, 0, 0, 4), spur = threads(lrw, thw, 0.95, 60, 120, 40, 0, 0, 4), web = threads(lrw, thw, 0.42, 128, 160, 70, 0, 0, 3);
     const body = drift(lrw, thw, PITCH, 64, 56, 150, 5), fine = 0.5 + 0.5 * (n2(X / 240, Y / 240, 31) * 0.6 + n2(X / 110, Y / 110, 32) * 0.5 + n2(X / 55, Y / 55, 33) * 0.4);
     const disk = ss(2600, 7000, r) * (1 - ss(40000, 53000, r)), mass = body * 0.62 + lane * 0.22 + fine * 0.22;
-    const E = Math.min(1, edge / (edge + 0.22) * 1.25);
-    let dust = E * (0.62 * ss(0.62 - 0.22 * E, 0.98 - 0.22 * E, mass) + 0.55 * ss(0.50, 0.95, lane) * (0.4 + 0.9 * patch) + 0.10 * body) * (0.6 + 0.7 * fine);
+    const E = c01(ss(0.06, 0.62, edge) * 1.9 - (1.05 - mass) * 1.25);          // eaten into by the noise, so that its border is ragged
+    let dust = E * (0.70 * ss(0.36, 0.72, mass) + 0.55 * ss(0.48, 0.95, lane) * (0.4 + 0.9 * patch)) * (0.6 + 0.7 * fine) + edge * 0.35 * ss(0.5, 0.95, lane) * patch;
     dust += ss(0.36, 0.9, spur) * (0.08 + 0.5 * ar) * ss(0.35, 0.8, patch2) * 0.7 + ss(0.48, 0.95, web) * (0.08 + 0.2 * ar) * ss(0.3, 0.8, patch) * 0.7;
     dust *= disk;
     // what the painting itself shows as brown or darker than its surroundings, in the bar above all

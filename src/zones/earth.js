@@ -41,10 +41,10 @@ Geo geo(vec3 p, vec3 d, float fp){
   g.gx = vec2(dot(ax,east)/cl, dot(ax,north))/R; g.gy = vec2(dot(bx,east)/cl, dot(bx,north))/R; return g; }
 vec4 globe(sampler2D t, Geo g, float blur){ vec2 k = vec2(1./(2.*PI), 1./PI); return textureGrad(t, vec2(g.ll.x/(2.*PI)+.5, g.ll.y/PI+.5), g.gx*k*blur, g.gy*k*blur); }
 // Smooth cubic filtering, for when one map pixel covers many screen pixels (no square blocks).
-float cubic(sampler2D t, vec2 uv){ vec2 s = vec2(textureSize(t, 0)), p = uv*s - .5, i = floor(p), f = p - i, f2 = f*f, f3 = f2*f;
+float cubic(sampler2D t, vec2 uv, float lod){ vec2 s = vec2(textureSize(t, int(lod))), p = uv*s - .5, i = floor(p), f = p - i, f2 = f*f, f3 = f2*f;
   vec2 w0 = (1.-f)*(1.-f)*(1.-f)/6., w1 = (3.*f3 - 6.*f2 + 4.)/6., w3 = f3/6., g0 = w0 + w1, g1 = 1. - g0;
   vec2 h0 = (i - .5 + w1/g0)/s, h1 = (i + 1.5 + w3/g1)/s;
-  return g0.y*(g0.x*textureLod(t, h0, 0.).r + g1.x*textureLod(t, vec2(h1.x,h0.y), 0.).r) + g1.y*(g0.x*textureLod(t, vec2(h0.x,h1.y), 0.).r + g1.x*textureLod(t, h1, 0.).r); }
+  return g0.y*(g0.x*textureLod(t, h0, lod).r + g1.x*textureLod(t, vec2(h1.x,h0.y), lod).r) + g1.y*(g0.x*textureLod(t, vec2(h0.x,h1.y), lod).r + g1.x*textureLod(t, h1, lod).r); }
 // City lamps: the sharp Japan sheet where we have it, the whole-Earth sheet elsewhere. The sheets are averaged as light, so
 // towns seen from afar or at a slant melt together and keep their brightness. Returned on the sheet's own 0-1 scale.
 float lampMap(Geo g, float blur){
@@ -53,7 +53,7 @@ float lampMap(Geo g, float blur){
   float inside = smoothstep(0.,.04,uv.x)*smoothstep(1.,.96,uv.x)*smoothstep(0.,.04,uv.y)*smoothstep(1.,.96,uv.y);
   if (inside > 0.) {
     float texels = max(length(g.gx*k*blur*vec2(textureSize(japan,0))), length(g.gy*k*blur*vec2(textureSize(japan,0))));
-    float j = texels < 1. ? mix(cubic(japan, uv), textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r, smoothstep(.6, 1., texels)) : textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r;
+    float j = texels < 1. ? mix(cubic(japan, uv, 0.), textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r, smoothstep(.6, 1., texels)) : textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r;
     w = mix(w, j, inside); }
   return pow(w, .4545); }
 // Lamps are never sharper than about a pixel and a half, and are drawn out along the zoom by the step to the next blended
@@ -113,10 +113,13 @@ void main(){
     e *= 1. + 1.75*farK;                 // far away the lamps are tiny: keep them readable
     float nearTokyo = smoothstep(120., 30., length(p - vec3(0.,0.,R)));
     float cityFine = .55 + .9*vnoise(g.e*R/9. + 5.);
-    e *= mix(1., .7*cityFine, smoothstep(.55, .75, v));          // the big cores are not one flat white
-    e *= mix(1., mix(.1, 1., smoothstep(100., 1200., uAlt)), nearTokyo);   // calm where the city scene draws its own streets
+    // The night map is burnt out over big cities. Grade them by the light within about 30 km: bright centre, quieter suburbs.
+    float core = cubic(world, vec2(g.ll.x/(2.*PI)+.5, g.ll.y/PI+.5), 2.);
+    e *= mix(1., mix(.34, 1.7, smoothstep(.22, .92, core)), smoothstep(.10, .30, core));
+    e *= mix(1., cityFine, .8*smoothstep(.55, .75, v));
+    e *= mix(1., mix(.3, 1., smoothstep(80., 500., uAlt)), nearTokyo);   // calm where the city scene draws its own streets
     e *= mix(1., mix(.3, 1., smoothstep(1., 90., uAlt)), nearTokyo);   // darker still in the last kilometres
-    vec3 lampCol = mix(vec3(1.,.72,.42), vec3(1.,.9,.74), smoothstep(.15,.65,v));
+    vec3 lampCol = mix(vec3(1.,.70,.40), vec3(1.,.89,.72), .55*smoothstep(.15,.65,v) + .45*smoothstep(.2,.8,core));
     ground += lampCol*e*street*night*(1. - .75*cd);
     ground += vec3(1.,.74,.48)*pow(vb,2.)*cd*.3*night;
     // Cloud layer on top.

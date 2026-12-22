@@ -52,7 +52,7 @@ export class Hud {
       this.line([[x0, y0], [x1, y1], [x1 + dx * 26, y1]], ORANGE, 0.8 * a);
       const w = this.text(c.en, x1 + dx * 36, y1 + 11, 34, { alpha: a, weight: 700, space: 1.5, align: al, bold: 1.2 }); this.text(c.zh, x1 + dx * (36 + w + 12), y1 + 11, 30, { alpha: a, weight: 700, font: ZH, color: BLUE, align: al }); return;
     }
-    const [x, y] = c.at, W = Math.max(this.measure(c.en, 700, 66, EN, 3), 300), left = p && p[0] < x + W / 2;
+    const [x, y] = c.at, W = Math.max(this.measure(c.en, 700, 66, EN, 3), 300), left = c.side ? c.side === 'left' : p && p[0] < x + W / 2;   // side: keeps the line on one end when its target passes the middle of the title
     if (p) {
       const onScreen = p[0] > 20 && p[0] < 1900 && p[1] > 20 && p[1] < 1060, ex = left ? x - 26 : x + W + 18, ey = y + 34, kx = ex + (left ? -44 : 44);
       if (onScreen) {

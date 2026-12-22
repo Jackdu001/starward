@@ -95,7 +95,7 @@ export class Engine {
       this.m.add.uniforms.a.value = this.hdr.texture; this.m.add.uniforms.k.value = 1 / sub; this.pass(this.m.add, this.acc);
     }
     // Streaks for fast zooms: fills the gaps between the blended moments.
-    let src = this.acc; const d = 1 / 240, near = mid.t < 60 ? 'crossing' : 'crossing', A = state(clamp(t - d, 0, 96.99)), B = state(clamp(t + d, 0, 96.99)), rate = Math.abs(Math.log(B.D / A.D)) / (2 * d) / 60 * SHUTTER / sub, fast = (t > 91 && t < 95.4) || (t > 4 && t < 8);
+    let src = this.acc; const d = 1 / 240, near = mid.t < 60 ? 'crossing' : 'crossing', A = state(clamp(t - d, 0, 96.99)), B = state(clamp(t + d, 0, 96.99)), rate = Math.abs(Math.log(B.D / A.D)) / (2 * d) / 60 * SHUTTER / sub, fast = (t > 91 && t < 95.4) || (t > 4 && t < 9.2);
     if (fast && rate * this.height * 0.5 > 0.6) { const p = this.context(t, frame, 0, 1).project(rel(mid, near)); if (p) { const z = this.m.zoom.uniforms; z.a.value = src.texture; z.centre.value.set(clamp(p[0] / 1920, -1, 2), clamp(1 - p[1] / 1080, -1, 2)); z.amount.value = rate; z.seed.value = (frame % 997) / 997; this.pass(this.m.zoom, this.tmp); src = this.tmp; } }
     let from = src; this.mips.forEach(m => { const n = this.m.down.uniforms; n.a.value = from.texture; n.px.value.set(1 / from.width, 1 / from.height); this.pass(this.m.down, m); from = m; });
     let up = this.mips.at(-1); for (let i = this.mips.length - 2; i >= 0; i--) { const n = this.m.up.uniforms; n.a.value = up.texture; n.b.value = this.mips[i].texture; n.px.value.set(1 / up.width, 1 / up.height); this.pass(this.m.up, this.ups[i]); up = this.ups[i]; }

@@ -11,10 +11,15 @@
 - 2026-12-22: plan written (`docs/plan.md`), checked by a builder and a brief checker, and fixed. Biggest fixes: the camera now brakes at each close-up, Earth is large at the end of the opening, and the climb has a middle layer between street and orbit.
 - 2026-12-22: all free assets downloaded (618 MB, in `assets/raw`, not committed; `npm run assets` fetches them again).
 - 2026-12-22: foundation built and tested with stand-in shapes: camera path, counter, display, engine, frame saving. `npm run check` tests the path, counter and on-screen text. How to build a zone: `docs/building.md`.
+- 2026-12-22, 2:35 a.m.: four of the five parts have a working version, saved unfinished. Scores out of 10 (pass is 8): Shibuya 5; Earth to Pluto 4; stars to Alpha Centauri 5, then 6; Pillars 5, then 7. **None has passed yet.** The Milky Way part (`src/zones/galaxy.js`) is still a stand-in. Open problems are in `docs/check-notes.md`.
 
 ## Next
-1. Build the zones in `src/zones/` (any file that still imports `_standin.js` is not built yet), each checked by someone who did not build it.
-2. Then the look test (checkpoint 2): stills of Shibuya, Earth, Oort cloud, Pillars and Milky Way.
+1. Finish the parts: fix what is in `docs/check-notes.md`, check again, up to about 5 rounds each. Build the Milky Way part (inside view 50 to 60 s, outside view 80 to 92.6 s).
+2. Shared fixes, once no builder is working: empty screen between planets (9.45 to 10.5, 11.7 to 13, 16.3 to 17 and 20 to 20.9 s), more time on the four giants, title times (Earth, Venus and Mars, Alpha Centauri) and what each title points at, smoother blur when things move fast, the engine keeping an old picture when no zone draws, half-faded titles looking hollow. Then check every join.
+3. Fill in `CREDITS.md` with what was really used. Do not list NASA's pillars 3D model, the Webb mid-infrared image, Eros, Arrokoth or the space station photo unless they get used.
+4. Then the look test (checkpoint 2): stills of Shibuya, Earth, Oort cloud, Pillars and Milky Way.
+
+On a fresh copy of the project, first run `npm run assets`, then every `tools/prepare-*.mjs`.
 
 ## Checkpoints approved by Jack
 - 2026-12-22, checkpoint 1 (plan): approved by Jack by voice, including the 7 changes from the brief and the free downloads. He asked for one change: SHAPED BY STARLIGHT 星光塑造 instead of Carved by starlight.

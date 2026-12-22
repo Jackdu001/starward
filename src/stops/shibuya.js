@@ -2,16 +2,17 @@
 import { KM, LY, logCurve, smoother, add, sub, mul, norm, slerpDir } from '../core/math.js';
 import { enu, UP, NORTH, ANCHORS } from '../core/space.js';
 import { galaxy } from './galaxy.js';
-export const VIEW = { e: 52, n: -48, u: 44, aim: [-6, 8, 2] };       // rooftop spot by the station, looking north-west
+export const VIEW = { e: 52, n: -48, u: 44, aim: [-8, 19, 8] };       // rooftop spot by the station, looking north-west
 const start = enu(VIEW.e, VIEW.n, VIEW.u), aim = enu(...VIEW.aim);
-const climb = logCurve([[4, VIEW.u], [4.6, 90], [5.5, 9 * KM], [7.2, 1500 * KM], [8.6, 38000 * KM], [10, 48000 * KM], [12, 60000 * KM]], 0);
+// Slowest between 1.5 and 3 km, so the cloud deck is seen and flown through.
+const climb = logCurve([[4, VIEW.u], [4.6, 82], [5.15, 420], [5.65, 1400], [6.3, 3300], [6.75, 22 * KM], [7.25, 600 * KM], [8.6, 38000 * KM], [10, 48000 * KM], [12, 60000 * KM]], 0);
 // The dive: from the galaxy view straight down to the rooftop, turning slowly from "above the galaxy" to "above Tokyo".
 export const DIVE = 90.8;
 const far = add(ANCHORS.gc, galaxy.offset(DIVE)), farDir = norm(far), farD = Math.hypot(...far);
-const fall = logCurve([[DIVE, farD], [91.6, 3e4 * LY], [92.6, 0.02 * LY], [93.6, 90000 * KM], [94.3, 900 * KM], [94.9, 6 * KM], [95.45, 74], [96, VIEW.u]], 0, 0);
+const fall = logCurve([[DIVE, farD], [91.6, 3e4 * LY], [92.6, 0.02 * LY], [93.6, 90000 * KM], [94.05, 600 * KM], [94.4, 22 * KM], [94.75, 3300], [95.1, 1400], [95.35, 300], [95.55, 100], [96, VIEW.u]], 0, 0);
 export const HEADING = norm(enu(VIEW.aim[0] - VIEW.e, VIEW.aim[1] - VIEW.n, 0));   // which way the rooftop view faces
 /** "Up" on screen while looking straight down: the rooftop heading near the ground, north from space. */
-export const topUp = t => slerpDir(HEADING, NORTH, t < 50 ? smoother(5, 8.6, t) : 1 - smoother(93, 95.2, t));
+export const topUp = t => slerpDir(HEADING, NORTH, t < 50 ? smoother(5.9, 8.6, t) : 1 - smoother(92.9, 94.6, t));
 const at = (h, s) => add(enu(VIEW.e * (1 - s), VIEW.n * (1 - s), 0), mul(UP, h));
 export const shibuya = {
   anchor: 'crossing',

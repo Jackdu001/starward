@@ -1,2 +1,120 @@
-import { standin } from './_standin.js';
-export const create = standin('sky');
+// The real sky: NASA's Deep Star Map behind (diffuse light and faint grain), and the HYG catalogue as sharp stars in
+// their true places in three dimensions, so near stars show parallax and draw short trails when the camera races past.
+import * as THREE from 'three';
+import { state, rel } from '../core/path.js';
+import { LY, DEG, smooth, curve, quatApply, quatInv } from '../core/math.js';
+import { SHUTTER } from '../core/look.js';
+
+const E2G = [[-0.0548755604, 0.4941094279, -0.8676661490], [-0.8734370902, -0.4448296300, -0.1980763734], [-0.4838350155, 0.7469822445, 0.4559837762]];
+const gain = curve([[5, 1], [9, 1], [11, 0.75], [21, 0.75], [26, 1.0], [38, 1.05], [44, 0.9], [49, 1.1], [56, 1.1], [90, 1.1], [92.2, 1.9], [97, 1.9]]);
+const band = curve([[5, 1.5], [11, 1.5], [21, 1.5], [26, 1.0], [39, 1.0], [43, 0.55], [47.5, 0.6], [49, 1.0], [90, 1.0], [92.2, 2.4], [97, 2.4]]);   // strength of the soft Milky Way light
+
+async function bin(url) { const r = await fetch(url); if (!r.ok) throw Error('missing ' + url + ' (run node tools/prepare-sky.mjs)'); return r.arrayBuffer(); }
+/** World-to-camera matrix for an orientation. */
+export const viewMatrix = (q, m = new THREE.Matrix3()) => { const i = quatInv(q), a = quatApply(i, [1, 0, 0]), b = quatApply(i, [0, 1, 0]), c = quatApply(i, [0, 0, 1]); return m.set(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]); };
+
+export async function create(engine) {
+  const [skyBuf, starBuf] = await Promise.all([bin('/assets/large/sky/sky.bin'), bin('/assets/large/sky/stars.bin')]);
+  const mips = []; for (let w = 8192, h = 4096, at = 0; ; w = Math.max(1, w >> 1), h = Math.max(1, h >> 1)) { mips.push({ data: new Uint32Array(skyBuf, at, w * h), width: w, height: h }); at += w * h * 4; if (w === 1 && h === 1) break; }
+  const map = new THREE.DataTexture(mips[0].data, 8192, 4096, THREE.RGBFormat, THREE.UnsignedInt5999Type);
+  Object.assign(map, { mipmaps: mips, generateMipmaps: false, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, wrapS: THREE.RepeatWrapping, needsUpdate: true });
+
+  const add = { transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, toneMapped: false };
+  const bg = new THREE.ShaderMaterial({
+    ...add, uniforms: { map: { value: map }, cam: { value: new THREE.Matrix3() }, tanH: { value: 1 }, jit: { value: new THREE.Vector2() }, res: { value: new THREE.Vector2(engine.width, engine.height) }, k: { value: 1 }, lod: { value: 0 }, soft: { value: 1 }, e0: { value: new THREE.Vector3(...E2G[0]) }, e1: { value: new THREE.Vector3(...E2G[1]) }, e2: { value: new THREE.Vector3(...E2G[2]) } },
+    vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `uniform sampler2D map; uniform mat3 cam; uniform float tanH, k, lod, soft; uniform vec2 jit, res; uniform vec3 e0, e1, e2;
+void main(){
+  vec2 n = (gl_FragCoord.xy + vec2(jit.x, -jit.y)) / res * 2.0 - 1.0;
+  vec3 d = normalize(transpose(cam) * vec3(n.x * tanH * res.x / res.y, n.y * tanH, -1.0));
+  vec3 q = vec3(dot(d, e0), dot(d, e1), dot(d, e2));
+  vec2 uv = vec2(fract(0.5 - atan(q.y, q.x) / 6.2831853), acos(clamp(q.z, -1.0, 1.0)) / 3.14159265);
+  vec3 c = textureLod(map, uv, lod).rgb;
+  // Soft, deep band: lift the faint glow of the Milky Way a little more than the brightest grain.
+  float l = dot(c, vec3(0.25, 0.65, 0.1));
+  c *= pow((l + 0.004) / 0.06, -0.17);
+  c = max(mix(vec3(dot(c, vec3(0.25, 0.65, 0.1))), c, 0.9), 0.0);
+  // The band itself, as broad soft light taken from a coarse level of the map, so that it reads on a small screen.
+  vec3 b = vec3(0.0);
+  for (int i = 0; i < 4; i++) b += textureLod(map, uv + vec2(i < 2 ? -0.0014 : 0.0014, mod(float(i), 2.0) < 0.5 ? -0.0028 : 0.0028), 2.6).rgb * 0.25;
+  float bl = dot(b, vec3(0.25, 0.65, 0.1));
+  c = mix(c, vec3(dot(c, vec3(0.25, 0.65, 0.1))), 0.22);
+  c += mix(b, vec3(bl), 0.45) * soft * (0.055 / (bl + 0.022)) * smoothstep(0.0025, 0.012, bl);
+  gl_FragColor = vec4(c * k, 1.0);
+}`,
+  });
+
+  const data = new Float32Array(starBuf), n = data.length / 5;
+  const geo = new THREE.InstancedBufferGeometry(), ib = new THREE.InstancedInterleavedBuffer(data, 5);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
+  geo.setAttribute('p', new THREE.InterleavedBufferAttribute(ib, 3, 0)); geo.setAttribute('mc', new THREE.InterleavedBufferAttribute(ib, 2, 3)); geo.instanceCount = n;
+  const starMat = new THREE.ShaderMaterial({
+    ...add, uniforms: { sunMid: { value: new THREE.Vector3() }, viewMid: { value: new THREE.Matrix3() }, soften: { value: 0 }, sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: bg.uniforms.res, jit: bg.uniforms.jit, k: { value: 1 }, S: { value: engine.height / 1080 } },
+    vertexShader: `attribute vec3 p; attribute vec2 mc; uniform vec3 sun, sunPrev, sunMid; uniform mat3 view, viewPrev, viewMid; uniform float f, k, S, soften; uniform vec2 res, jit;
+varying vec3 col; varying vec2 q; varying float len, sig;
+vec3 colour(float bv){
+  float t = 4600.0 * (1.0 / (0.92 * clamp(bv, -0.35, 1.9) + 1.7) + 1.0 / (0.92 * clamp(bv, -0.35, 1.9) + 0.62)) / 100.0;
+  vec3 c = vec3(t <= 66.0 ? 255.0 : 329.7 * pow(t - 60.0, -0.1332), t <= 66.0 ? 99.47 * log(t) - 161.1 : 288.1 * pow(t - 60.0, -0.0755), t >= 66.0 ? 255.0 : 138.5 * log(t - 10.0) - 305.0);
+  c = pow(clamp(c / 255.0, 0.0, 1.0), vec3(2.2));
+  return c / dot(c, vec3(0.3, 0.6, 0.1));
+}
+void main(){
+  vec3 a = view * (p + sun), b = viewPrev * (p + sunPrev);
+  float d = length(a), m = mc.x + 5.0 * log(d / 3.2616) / log(10.0) - 5.0;
+  if (a.z > -1e-4 || m > 9.8 - 1.5 * soften) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  vec2 s1 = res * 0.5 + a.xy / -a.z * f - vec2(jit.x, -jit.y);
+  vec2 s0 = b.z < -1e-4 ? res * 0.5 + b.xy / -b.z * f - vec2(jit.x, -jit.y) : s1;
+  // Only the nearer stars streak: farther ones are held closer to where they are in the middle of the frame.
+  vec3 md = viewMid * (p + sunMid);
+  float far = 0.82 * smoothstep(12.0, 90.0, d) * (1.0 - step(0.5, soften));
+  if (far > 0.0 && md.z < -1e-4) {
+    vec2 sm = res * 0.5 + md.xy / -md.z * f - vec2(jit.x, -jit.y);
+    if (length(sm - s1) < 300.0 * S) { s0 = mix(s0, sm, far); s1 = mix(s1, sm, far); }
+  }
+  // In the dive home the picture is already streaked by the zoom blur: keep each star a clean point for it to draw out.
+  if (soften > 0.5 && md.z < -1e-4) s0 = s1 = res * 0.5 + md.xy / -md.z * f - vec2(jit.x, -jit.y);
+  vec2 dir = s1 - s0; len = length(dir);
+  float cap = mix(70.0, 22.0, smoothstep(10.0, 100.0, d)) * S;
+  if (len > cap) { dir *= cap / len; len = cap; }
+  dir = len > 1e-3 ? dir / len : vec2(1.0, 0.0);
+  float bright = pow(10.0, -0.27 * (m - 6.0));                 // magnitude 6 = a faint but readable point
+  float big = smoothstep(4.0, -1.0, m);
+  sig = max(0.55, (0.62 + 0.45 * big) * S) * (1.0 + 0.25 * soften);
+  float peak = min(0.15 * bright, 24.0) * k * (1.0 - 0.75 * smoothstep(7.0, 9.6, m)) / (1.0 + 0.5 * soften);
+  peak *= sig * 2.5 / (sig * 2.5 + len * 0.35);
+  col = colour(mc.y) * peak;
+  float r = sig * (3.0 + big * 1.5);
+  q = vec2(position.x > 0.0 ? len + r : -r, position.y * r);
+  vec2 s = s1 - dir * len + dir * q.x + vec2(-dir.y, dir.x) * q.y;
+  gl_Position = vec4(s / res * 2.0 - 1.0, 0.0, 1.0);
+}`,
+    fragmentShader: `varying vec3 col; varying vec2 q; varying float len, sig;
+void main(){
+  float x = q.x - clamp(q.x, 0.0, len), r2 = (x * x + q.y * q.y) / (sig * sig);
+  float v = exp(-0.5 * r2) + 0.012 / (1.0 + r2 * 0.25) * smoothstep(20.0, 6.0, r2);
+  float tail = len > 0.5 ? mix(0.35, 1.0, clamp(q.x / len, 0.0, 1.0)) : 1.0;
+  gl_FragColor = vec4(col * v * tail, 1.0);
+}`,
+  });
+  const stars = new THREE.Mesh(geo, starMat); stars.frustumCulled = false; const scene = new THREE.Scene(); scene.add(stars);
+
+  return {
+    render(ctx) {
+      const t = ctx.t, edge = smooth(5.2, 6.8, t) * (1 - smooth(94.4, 95.2, t));
+      const photo = edge * (t < 75 ? 1 - smooth(52.6, 57.2, t) : smooth(91.9, 92.7, t));
+      const pts = edge * (t < 75 ? 1 - smooth(55.5, 61.5, t) : smooth(91.6, 92.2, t));
+      const tanH = Math.tan(ctx.fov * DEG / 2), g = gain(t);
+      viewMatrix(ctx.state.q, bg.uniforms.cam.value); bg.uniforms.tanH.value = tanH; bg.uniforms.jit.value.set(...ctx.jitter);
+      bg.uniforms.lod.value = Math.max(0, Math.log2(ctx.fov / ctx.height / (360 / 8192)) - 0.2);
+      if (photo > 0.001) { bg.uniforms.k.value = photo * g * 1.15; bg.uniforms.soft.value = band(t); engine.pass(bg, ctx.target); }
+      if (pts <= 0.001) return;
+      const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), u = starMat.uniforms;
+      u.sun.value.set(...ctx.rel('sun')).multiplyScalar(1 / LY); u.sunPrev.value.set(...rel(prev, 'sun')).multiplyScalar(1 / LY);
+      u.sunMid.value.set(...rel(state(ctx.frame / 60), 'sun')).multiplyScalar(1 / LY); u.soften.value = t > 90 ? 1 : 0;
+      u.view.value.copy(bg.uniforms.cam.value); viewMatrix(state(ctx.frame / 60).q, u.viewMid.value); viewMatrix(prev.q, u.viewPrev.value);
+      u.f.value = ctx.height / 2 / tanH; u.k.value = pts * g * (1 + 1.6 * smooth(50.3, 51.3, t) * (1 - smooth(54.5, 56.5, t)));     // a touch more light while they race past
+      ctx.draw(scene, 0.1, 10);
+    },
+    dispose() { map.dispose(); geo.dispose(); bg.dispose(); starMat.dispose(); },
+  };
+}

@@ -25,8 +25,8 @@ export const CALLOUTS = [
 ];
 export const COUNTER = { label: 'FROM EARTH', au: 'AU', ly: 'LIGHT YEARS' };
 export const CREDITS = { t0: 95.2, t1: 97, lines: [
-  'Imagery: NASA; NASA, ESA, CSA, STScI; J. DePasquale, A. Koekemoer, A. Pagan (STScI)',
-  'NASA, ESA/Hubble and the Hubble Heritage Team; Solar System Scope (CC BY 4.0)',
-  'Tokyo: © OpenStreetMap contributors; MLIT Project PLATEAU, processed',
-  'Stars: HYG (CC BY-SA 4.0)',
+  'Pillars, Webb view: NASA, ESA, CSA, STScI; J. DePasquale, A. Koekemoer, A. Pagan (STScI)',
+  'Pillars, Hubble view: NASA, ESA/Hubble and the Hubble Heritage Team',
+  'Earth, planets and galaxy: NASA; Solar System Scope (CC BY 4.0)',
+  'Tokyo: © OpenStreetMap contributors; MLIT Project PLATEAU, processed. Stars: HYG (CC BY-SA 4.0)',
 ] };

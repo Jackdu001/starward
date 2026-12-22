@@ -102,9 +102,21 @@ let arm = near.map((v, i) => c01((v / (far[i] + 0.006) - 1.0) * 1.9) * (1 - ss(0
   arm = out;
 }
 say('arms');
+// the brown dust lanes as painted: redder than the blue disk round them, but not pink. Evened out along the spiral, so that short gaps close
+let brownLane = new Float32Array(M * M);
+for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 3, R = LIN[raw[i]], G = LIN[raw[i + 1]], B = LIN[raw[i + 2]], L = 0.25 * R + 0.6 * G + 0.15 * B, o = (y >> 2) * M + (x >> 2); brownLane[o] += ss(0.60, 1.15, R / (B + 0.004)) * (1 - ss(1.4, 2.2, R / (G + 0.004))) * (1 - ss(0.25, 0.5, L)) / 16; }
+{
+  const src = blur(brownLane, 1, M), out = new Float32Array(M * M);
+  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+    const X = (M / 2 - y - 0.5) * T4, Y = (M / 2 - x - 0.5) * T4, r = Math.hypot(X, Y), th = Math.atan2(Y, X); if (r < 7000 || r > 56000) continue; let s = 0, w = 0;
+    for (let k = -10; k <= 10; k++) { const d = k * 95 / r, rr = r * Math.exp(0.21 * d), a = th + d, g = Math.exp(-k * k / 34); s += g * at2(src, M, M / 2 - rr * Math.sin(a) / T4 - 0.5, M / 2 - rr * Math.cos(a) / T4 - 0.5); w += g; }
+    out[y * M + x] = 0.45 * src[y * M + x] + s / w;
+  }
+  brownLane = out;
+}
 if (SHOW) { fs.mkdirSync(SHOW, { recursive: true }); }
 const show = (name, f, n, k = 1) => { if (!SHOW) return; const g = Buffer.alloc(n * n); for (let i = 0; i < n * n; i++) g[i] = c01(f[i] * k) * 255; execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${n}x${n}`, '-i', '-', '-vf', 'scale=1400:1400', path.join(SHOW, name + '.png')], { input: g, maxBuffer: 1 << 28 }); };
-show('low', low, M, 2.5); show('arm', arm, M); show('yellow', yellow, M);
+show('low', low, M, 2.5); show('arm', arm, M); show('brown', brownLane, M, 2); show('yellow', yellow, M);
 
 // ---------- flat noise on the disk ----------
 const P2 = new Float32Array(512); for (let i = 0; i < 256; i++) { const a = rnd() * 2 * Math.PI; P2[2 * i] = Math.cos(a) * 1.45; P2[2 * i + 1] = Math.sin(a) * 1.45; }
@@ -140,7 +152,7 @@ if (want('map')) {
     const th = Math.atan2(Y, X), lr = Math.log(Math.max(r, 600)), x4 = (x + 0.5) / 4 - 0.5, y4 = (y + 0.5) / 4 - 0.5;
     const R = LIN[raw[3 * i]], G = LIN[raw[3 * i + 1]], B = LIN[raw[3 * i + 2]], L = 0.25 * R + 0.6 * G + 0.15 * B;
     const lo = at2(low, M, x4, y4), ar = at2(arm, M, x4, y4), ye = ss(0.2, 0.7, at2(yellow, M, x4, y4));
-    const ux = X / Math.max(r, 1), uy = Y / Math.max(r, 1), rim = 1 - ss(41000, 52000, r + 2500 * n2(X / 9000, Y / 9000, 3));
+    const ux = X / Math.max(r, 1), uy = Y / Math.max(r, 1), rim = 1 - ss(42500, 51500, r + 3800 * n2(X / 7000, Y / 7000, 3) + 1600 * n2(X / 1900, Y / 1900, 13));
         // wander: how far the threads are pushed about, so that nothing is a clean curve
     const w1 = n2(X / 2600, Y / 2600, 1), w2 = n2(X / 2600, Y / 2600, 2), w3 = n2(X / 620, Y / 620, 4), w4 = n2(X / 620, Y / 620, 5), w5 = n2(X / 170, Y / 170, 6);
     const lrw = lr + (w1 * 520 + w3 * 170 + w5 * 45) / Math.max(r, 2500), thw = th + (w2 * 700 + w4 * 190) / Math.max(r, 2500);
@@ -154,7 +166,10 @@ if (want('map')) {
     let dust = E * (0.70 * ss(0.36, 0.72, mass) + 0.55 * ss(0.48, 0.95, lane) * (0.4 + 0.9 * patch)) * (0.6 + 0.7 * fine) + edge * 0.35 * ss(0.5, 0.95, lane) * patch;
     // feathers: brown threads that leave the lanes and wander through the disk
     const feather = threads(lrw, thw, 0.50, 40, 50, 170, 0, 0, 5), veil = 0.35 + 0.65 * Math.min(1, ar * 2.5 + edge * 2);
-    dust += ss(0.30, 0.80, feather) * ss(0.18, 0.65, patch) * 0.55 * veil + ss(0.34, 0.9, spur) * (0.12 + 0.5 * ar) * ss(0.3, 0.8, patch2) * 0.6 + ss(0.45, 0.95, web) * (0.10 + 0.2 * ar) * ss(0.3, 0.8, patch) * 0.6;
+    dust += ss(0.30, 0.95, feather) * ss(0.18, 0.75, patch) * 0.30 * veil * (0.45 + 0.8 * body) * (0.35 + 1.1 * fine) + ss(0.34, 0.9, spur) * (0.05 + 0.5 * ar) * ss(0.3, 0.8, patch2) * 0.5 + ss(0.45, 0.95, web) * (0.04 + 0.2 * ar) * ss(0.3, 0.8, patch) * 0.5;
+    // the painted lanes themselves, torn into threads
+    const painted = at2(brownLane, M, x4 + wx * 0.35, y4 + wy * 0.35), strands = threads(lrw, thw, 0.21, 150, 60, 200, 0, 0, 4), run = ss(0.05, 0.40, painted + 0.16 * (mass - 0.5)) * (0.10 + 0.45 * ss(0.34, 0.74, mass) + 0.75 * ss(0.25, 0.80, strands) * (0.35 + 0.65 * ss(0.3, 0.6, fine)));
+    dust = dust * (0.30 + 0.55 * ss(0.25, 0.75, strands)) + run * 0.85;
     dust *= disk;
     // what the painting itself shows as brown or darker than its surroundings, in the bar above all
     const Rs = at2(rs, M, x4, y4), Gs = at2(gs, M, x4, y4), Bs = at2(bs, M, x4, y4), Ls = 0.25 * Rs + 0.6 * Gs + 0.15 * Bs, nearL = at2(near, M, x4, y4), brown = c01((Rs - Bs * 0.72) / (Ls + 0.012) * 1.7) * (1 - ye) * ss(0.3, 0.62, fine * 0.7 + lane * 0.4), dark = c01((nearL - L) / (nearL + 0.01) * 2.4);
@@ -164,7 +179,7 @@ if (want('map')) {
     // young light: what the painting has above its smooth disk, broken up further along the arms
     const pink = c01((Rs - Gs * 1.2) / (Ls + 0.02) * 2.2) * c01((Bs - Gs * 0.72) / (Ls + 0.02) * 2.5) * (1 - ye) * ss(0.25, 0.6, fine * 0.8 + 0.12);
     const cloud = 0.5 + 0.5 * (n2(X / 900, Y / 900, 21) * 0.6 + n2(X / 380, Y / 380, 22) * 0.45 + n2(X / 160, Y / 160, 23) * 0.35 + n2(X / 70, Y / 70, 24) * 0.25), fl = threads(lrw + 0.02, thw + 0.03, 0.3, 90, 74, 120, 0, 0, 3);
-    const calm = L > nearL ? nearL + (L - nearL) * 0.55 : L;          // the painting's single bright dots come back as real points of light
+    const calm = L > nearL ? nearL + (L - nearL) * mix(0.16, 0.5, ss(0.02, 0.16, ar)) : L;          // the painting's single bright dots come back as real points of light
     let young = Math.max(0, calm - lo * 1.04) * 2.1 * (1 - 0.7 * pink);
     young = young * (0.55 + 0.9 * ss(0.3, 0.75, cloud)) + ar * 0.075 * ss(0.42, 0.85, cloud) + (0.010 + 0.05 * ar) * ss(0.25, 0.7, fl) * ss(0.35, 0.7, cloud) * disk;
     young *= (1 - 0.85 * ye) * rim;
@@ -214,6 +229,9 @@ const WARM = [[255, 176, 96], [255, 200, 128], [255, 220, 165], [255, 150, 80]],
   for (let k = 0; k < 1_700_000; k++) { const p = at(); star(p.x, p.y, sech2(170), pick(BLUE), bright(0.9, 0.6, 30)); }
   say('young stars ' + n);
 }
+{ // a thin scatter of faint stars beyond the rim, so that the disk has no edge
+  for (let k = 0; k < 26_000; k++) { const r = 41000 + 5200 * -Math.log(1 - rnd() * 0.96), a = 2 * Math.PI * rnd(); star(r * Math.cos(a), r * Math.sin(a), sech2(420), pick(FIELD), bright(0.8, 0.5, 6)); }
+}
 { // bar and bulge: the bar runs from near the Sun on the +y side to the far side on the -y side
   const a = -52 * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
   for (let k = 0; k < 600_000; k++) {
@@ -226,7 +244,8 @@ const WARM = [[255, 176, 96], [255, 200, 128], [255, 220, 165], [255, 150, 80]],
   for (let y = 3; y < N - 3; y++) for (let x = 3; x < N - 3; x++) {
     const i = y * N + x, v = map[4 * i + 3]; if (v < 70) continue;
     let top = true; for (let k = -2; k < 3 && top; k++) for (let j = -2; j < 3; j++) { const q = map[4 * (i + k * N + j) + 3]; if (q > v || (q === v && k * N + j < 0)) { top = false; break; } } if (!top) continue;
-    const s = sq(v), X = (N / 2 - y - rnd()) * TEXEL, Y = (N / 2 - x - rnd()) * TEXEL, m = 6 + Math.floor(55 * s + 10 * rnd()), size = 6 + 34 * rnd() ** 2 + 26 * s, z = sech2(140), col = rnd() < 0.86 ? pick(BLUE) : pick(FIELD); c++;
+    const inArm = ss(0.02, 0.16, arm[(y >> 2) * M + (x >> 2)]); if (rnd() > 0.25 + 0.75 * inArm) continue;
+    const s = sq(v) * (0.35 + 0.65 * inArm), X = (N / 2 - y - rnd()) * TEXEL, Y = (N / 2 - x - rnd()) * TEXEL, m = 6 + Math.floor(55 * s + 10 * rnd()), size = 6 + 34 * rnd() ** 2 + 26 * s, z = sech2(140), col = rnd() < 0.86 ? pick(BLUE) : pick(FIELD); c++;
     for (let k = 0; k < m; k++) star(X + gauss() * size, Y + gauss() * size, z + gauss() * size * 0.7, rnd() < 0.8 ? col : pick(BLUE), bright(0.7 + 2.6 * s, 0.8, 40));
   }
   say(`clusters ${c}, stars ${n}`);
@@ -238,7 +257,7 @@ fs.writeFileSync(path.join(OUT, 'stars.bin'), buf.subarray(0, n * 16));
   const at = sampler(N, i => sq(map[4 * i + 2]) ** 1.3), arms = sampler(M, i => arm[i] ** 2), out = [], M16 = [-20548, 1690], SUN = [-26000, 0];
   for (let c = 0; c < 5600; c++) {
     const painted = c < 3800, p = painted ? at() : arms(), r = Math.hypot(p.x, p.y), push = 120 + 160 * rnd();   // a little outside the dust lane
-    const X = p.x * (1 + push / r), Y = p.y * (1 + push / r); if (r > 50000 || Math.hypot(X - M16[0], Y - M16[1]) < 1600 || Math.hypot(X - SUN[0], Y - SUN[1]) < 900) continue;
+    const X = p.x * (1 + push / r), Y = p.y * (1 + push / r); if (r > 46500 || Math.hypot(X - M16[0], Y - M16[1]) < 1600 || Math.hypot(X - SUN[0], Y - SUN[1]) < 900) continue;
     out.push(X, Y, sech2(90), (painted ? 26 : 18) + 130 * rnd() ** 3, rnd(), (painted ? 0.4 : 0.25) + 0.6 * rnd() ** 2);
   }
   fs.writeFileSync(path.join(OUT, 'neb.bin'), Buffer.from(new Float32Array(out).buffer));

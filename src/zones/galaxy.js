@@ -3,7 +3,7 @@
 // single dark clouds and small nebulae beside the camera's road, and some far galaxies. Unit: one light year, from the centre.
 import * as THREE from 'three';
 import { state, rel as pathRel } from '../core/path.js';
-import { ANCHORS } from '../core/space.js';
+import { ANCHORS, galactic } from '../core/space.js';
 import { LY, DEG, rng, smooth, lerp, sub, mul, norm, quatApply } from '../core/math.js';
 import { SHUTTER } from '../core/look.js';
 import { viewMatrix } from './sky.js';
@@ -14,7 +14,9 @@ const DIR = '/assets/large/galaxy/';
 const bin = async (f, tool = 'galaxy') => { const r = await fetch(f); if (!r.ok) throw Error(`missing ${f} (run node tools/prepare-${tool}.mjs)`); return r.arrayBuffer(); };
 const sunG = mul(sub(ANCHORS.sun, ANCHORS.gc), 1 / LY);
 const SHELL = 13000;                                               // how far off the far band is painted, light years
-const CLOUD = [Math.cos(-3 * DEG) * Math.cos(26 * DEG), Math.cos(-3 * DEG) * Math.sin(26 * DEG), Math.sin(-3 * DEG)];      // the way to the Scutum star cloud
+const RIFT = mul(galactic(28.3, 4.7), SHELL);                       // the Aquila Rift, the blackest cloud of the Great Rift ahead: it belongs to our own arm
+/** How much of the normal shutter time to use: 1 is all of it. */
+const shutter = t => 1 - 0.62 * smooth(80.6, 81.1, t) * (1 - smooth(82.6, 84.2, t)) - 0.5 * smooth(50.8, 51.4, t) * (1 - smooth(52.8, 53.6, t)) - 0.45 * smooth(91.2, 91.5, t) * (1 - smooth(92.1, 92.4, t));
 const mod = (a, b) => ((a % b) + b) % b;
 
 export async function create(engine) {
@@ -37,9 +39,9 @@ export async function create(engine) {
   const quiet = { transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor };
   const additive = { ...quiet, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }, over = { ...quiet, blendDst: THREE.OneMinusSrcAlphaFactor };
 
-  const vol = new THREE.ShaderMaterial({ ...over, vertexShader: VOL_VERT, fragmentShader: VOL_FRAG, uniforms: { ...shared, ...eye, ...sun, pixAng: u(0.001), phase: u(0.5), fade: u(1), gain: u(1), oldK: u(1) } });
+  const vol = new THREE.ShaderMaterial({ ...over, vertexShader: VOL_VERT, fragmentShader: VOL_FRAG, uniforms: { ...shared, ...eye, ...sun, pixAng: u(0.001), phase: u(0.5), fade: u(1), gain: u(1), oldK: u(1), low: u(0), knot: u(0), m16P: u(new THREE.Vector3(...mul(sub(ANCHORS.m16, ANCHORS.gc), 1 / LY))) } });
   const camPrev = u(new THREE.Vector3());
-  const specks = new THREE.ShaderMaterial({ ...additive, vertexShader: VOL_VERT, fragmentShader: DUST_FRAG, uniforms: { ...shared, ...eye, ...move, camPrev, fade: u(1), k: u(1), S: u(S), trail: u(1) } });
+  const specks = new THREE.ShaderMaterial({ ...additive, vertexShader: VOL_VERT, fragmentShader: DUST_FRAG, uniforms: { ...shared, ...eye, ...move, camPrev, fade: u(1), k: u(1), S: u(S), trail: u(1), clump: u(0), cap: u(5), low: vol.uniforms.low } });
   const vec4s = () => u(Array.from({ length: NB }, () => new THREE.Vector4()));
   const cloud = new THREE.ShaderMaterial({ ...over, vertexShader: VOL_VERT, fragmentShader: CLOUD_FRAG, uniforms: { ...eye, noiseTex: shared.noiseTex, toLight: u(new THREE.Vector3(1, 0, 0)), phase: vol.uniforms.phase, pixAng: vol.uniforms.pixAng, fade: u(1), nBlob: u(0), blobP: vec4s(), blobK: vec4s(), blobQ: vec4s() } });
   const back = new THREE.ShaderMaterial({ ...over, vertexShader: VOL_VERT, fragmentShader: BACK_FRAG, uniforms: { ...eye, sky: u(sky), k: u(1), w: u(1), lod: u(0), rich: u(0), shift: u(new THREE.Vector3()),
@@ -51,7 +53,7 @@ export async function create(engine) {
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.InterleavedBufferAttribute(sb, 3, 0));
   starGeo.setAttribute('col', new THREE.InterleavedBufferAttribute(sbytes, 4, 12, true));
-  const starMat = new THREE.ShaderMaterial({ ...additive, vertexShader: STAR_VERT, fragmentShader: STAR_FRAG, uniforms: { ...shared, ...move, ...sun, camPrev, k: u(1), S: u(S), nearFade: u(100), farFade: u(1e9), trail: u(1), fade: u(1) } });
+  const starMat = new THREE.ShaderMaterial({ ...additive, vertexShader: STAR_VERT, fragmentShader: STAR_FRAG, uniforms: { ...shared, ...move, ...sun, camPrev, k: u(1), S: u(S), nearFade: u(100), farFade: u(1e9), trail: u(1), fade: u(1), hi: u(0), cap: u(11) } });
   const starScene = scene(new THREE.Points(starGeo, starMat));
 
   // ---------- the near stars ----------
@@ -61,7 +63,7 @@ export async function create(engine) {
   { const R = rng(2303); for (let i = 0; i < LN; i++) { lp.set([R(), R(), R()], i * 3); lc.set(paint(R, Math.min(50, 0.15 * Math.pow(R() + 1e-9, -0.62))), i * 4); } }
   const quad = new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3), cards = n => { const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', quad); g.setIndex([0, 1, 2, 0, 2, 3]); g.instanceCount = n; return g; };
   const locGeo = cards(LN); locGeo.setAttribute('p', new THREE.InstancedBufferAttribute(lp, 3)); locGeo.setAttribute('col', new THREE.InstancedBufferAttribute(lc, 4, true));
-  const locMat = new THREE.ShaderMaterial({ ...additive, vertexShader: LOCAL_VERT, fragmentShader: LOCAL_FRAG, uniforms: { ...shared, ...move, box: u(BOX), boxOff: u(new THREE.Vector3()), camMove: u(new THREE.Vector3()), k: u(1), S: u(S), fade: u(1), maxLen: u(6), dMin: u(0), dMax: u(1e9) } });
+  const locMat = new THREE.ShaderMaterial({ ...additive, vertexShader: LOCAL_VERT, fragmentShader: LOCAL_FRAG, uniforms: { ...shared, ...move, box: u(BOX), boxOff: u(new THREE.Vector3()), camMove: u(new THREE.Vector3()), k: u(1), S: u(S), fade: u(1), maxLen: u(6), dMin: u(0), dMax: u(1e9), high: u(700), clump: u(0) } });
   const locScene = scene(new THREE.Mesh(locGeo, locMat));
 
   // ---------- stars for the fall home ----------
@@ -77,7 +79,7 @@ export async function create(engine) {
   // ---------- pink gas over the whole disk ----------
   const nib = new THREE.InstancedInterleavedBuffer(new Float32Array(nebBuf), 6), nebGeo = cards(nib.count);
   nebGeo.setAttribute('p', new THREE.InterleavedBufferAttribute(nib, 4, 0)); nebGeo.setAttribute('s', new THREE.InterleavedBufferAttribute(nib, 2, 4));
-  const nebMat = new THREE.ShaderMaterial({ ...additive, vertexShader: NEB_VERT, fragmentShader: NEB_FRAG, uniforms: { ...shared, res: eye.res, S: u(S), k: u(0.5), f: move.f, fade: u(1) } });
+  const nebMat = new THREE.ShaderMaterial({ ...additive, vertexShader: NEB_VERT, fragmentShader: NEB_FRAG, uniforms: { ...shared, res: eye.res, S: u(S), k: u(0.5), big: u(1), f: move.f, fade: u(1) } });
   const nebScene = scene(new THREE.Mesh(nebGeo, nebMat));
 
   // ---------- far galaxies, placed round the edges of the view of the whole Milky Way ----------
@@ -95,46 +97,47 @@ export async function create(engine) {
 
   return {
     render(ctx) {
-      const t = ctx.t, inside = t < 72, falling = t > 90.6, P = mul(ctx.rel('gc'), -1 / LY), height = Math.abs(P[2]);
+      // A shorter shutter while the climb is fastest: its blended moments are drawn closer together, so stars stay points and not hairs.
+      const mid = ctx.frame / 60, shut = shutter(mid), t = mid + (ctx.t - mid) * shut, now = shut < 1 ? state(t) : ctx.state, rel = a => pathRel(now, a);
+      const lens = (near, far) => { const c = ctx.camera(near, far); if (shut < 1) { c.quaternion.set(...now.q); c.updateMatrixWorld(true); } return c; }, draw = s => { r.setRenderTarget(ctx.target); r.render(s, lens(0.5, 4e6)); };
+      const inside = t < 72, falling = t > 90.6, P = mul(rel('gc'), -1 / LY), height = Math.abs(P[2]);
       const shift = mul(sub(P, sunG), 1 / SHELL);                                                      // how far we are from the Sun, for the far band
-      // label: the bright star cloud in the band ahead
-      // (while the camera is still turning toward it, the ring waits beside the title and then settles on it)
-      if (inside) {
-        const p = ctx.project(sub(mul(CLOUD, SHELL * LY), mul(shift, SHELL * LY))), w = smooth(53.15, 53.95, t);
-        ctx.labelPx('orion', lerp(770, p?.[0] ?? 770, p ? w : 0), lerp(372, p?.[1] ?? 372, p ? w : 0));
-      }
+      // The ring sits on the dark cloud of the Great Rift, just as the far band shows it. The whole title waits until the camera has turned that far.
+      if (inside) { const p = ctx.project(mul(sub(RIFT, mul(shift, SHELL)), LY)) ?? [-99, -99]; ctx.labelPx('orion', p[0], p[1], 0, smooth(53.2, 53.55, t)); }
       const arm = inside ? smooth(50.6, 53.0, t) : 1 - smooth(80.8, 82.6, t);                           // things that belong to the view from inside
       const disk = inside ? 0 : smooth(79.7, 81.5, t) * (1 - smooth(91.98, 92.42, t));
       if (arm <= 0 && disk <= 0 && t < 91) return;
-      const c = ctx.camera(0.5, 4e6), tanH = Math.tan(ctx.fov * DEG / 2), v = vol.uniforms, target = ctx.target;
-      const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), Q = camG(prev);
+      const c = lens(0.5, 4e6), tanH = Math.tan(ctx.fov * DEG / 2), v = vol.uniforms, target = ctx.target;
+      const dt = SHUTTER / 60 / ctx.count * shut, prev = state(Math.max(0, t - dt)), Q = camG(prev);
       shared.camP.value.set(...P); eye.invProj.value.copy(c.projectionMatrixInverse); eye.camRot.value.setFromMatrix4(c.matrixWorld);
-      viewMatrix(ctx.state.q, move.view.value); viewMatrix(prev.q, move.viewPrev.value); move.f.value = ctx.height / 2 / tanH; camPrev.value.set(...Q);
+      viewMatrix(now.q, move.view.value); viewMatrix(prev.q, move.viewPrev.value); move.f.value = ctx.height / 2 / tanH; camPrev.value.set(...Q);
       v.pixAng.value = 2 * tanH / ctx.height; v.phase.value = ((ctx.sub + 0.5) / ctx.count + ctx.frame * 0.618034) % 1;
       sun.sunDim.value = 0.55 * smooth(84, 87, t) * (1 - smooth(90.9, 91.5, t));
 
       // the far band: takes over from the sky zone early on, while we have hardly moved
-      const bw = inside ? smooth(51.7, 53.1, t) : 1 - smooth(80.3, 82.0, t);
+      const bw = inside ? smooth(51.3, 52.6, t) : 1 - smooth(80.3, 82.0, t);
       if (bw > 0) {
-        const b = back.uniforms; b.w.value = bw; b.k.value = 1.1 * 1.15; b.shift.value.set(...shift); b.rich.value = inside ? smooth(52.6, 55.2, t) : 1;
+        const b = back.uniforms; b.w.value = bw; b.k.value = 1.1 * 1.15; b.shift.value.set(...shift); b.rich.value = inside ? smooth(51.6, 54.8, t) : 1;
         b.lod.value = Math.max(0, Math.log2(ctx.fov / ctx.height / (360 / 8192)) - 0.2); engine.pass(back, target);
       }
-      if (disk > 0) { v.fade.value = disk; v.gain.value = lerp(0.6, 1.0, smooth(81, 84.8, t)); v.oldK.value = lerp(0.16, 0.9, smooth(1000, 55000, height)); engine.pass(vol, target);
-        specks.uniforms.fade.value = disk; specks.uniforms.k.value = lerp(1.8, 0.9, smooth(600, 12000, height)); specks.uniforms.trail.value = falling ? 0 : 1; engine.pass(specks, target); }
-      if (!inside && t > 82) { const f = farMat.uniforms.fade.value = smooth(83, 86.5, t) * (1 - smooth(90.9, 91.6, t)); if (f > 0) ctx.draw(farScene, 0.5, 4e6); }
+      if (disk > 0) { v.fade.value = disk; v.gain.value = lerp(0.6, 1.0, smooth(81, 84.8, t)) * (1 - 0.4 * smooth(91.78, 92.0, t)); v.oldK.value = lerp(0.16, 0.9, smooth(1000, 55000, height)); v.low.value = 1 - smooth(3500, 15000, height); v.knot.value = falling ? 1 : 0; engine.pass(vol, target);
+        specks.uniforms.fade.value = disk; specks.uniforms.k.value = lerp(2.4, 0.9, smooth(2500, 14000, height)) * smooth(500, 2200, height); specks.uniforms.clump.value = 1 - 0.8 * smooth(3000, 30000, height); specks.uniforms.trail.value = 1; specks.uniforms.cap.value = falling ? 8 : 5; if (specks.uniforms.k.value > 0) engine.pass(specks, target); }
+      if (!inside && t > 82) { const f = farMat.uniforms.fade.value = smooth(83, 86.5, t) * (1 - smooth(90.9, 91.6, t)); if (f > 0) draw(farScene); }
 
       // stars of the whole galaxy; from inside only those within a few thousand light years
       const s = starMat.uniforms, high = smooth(1000, 26000, height), all = inside ? arm : smooth(78.5, 79.5, t) * (1 - smooth(92.0, 92.45, t));
       if (all > 0) {
-        s.fade.value = all; s.k.value = inside ? 1.0 : lerp(1.0, 1.55, high); s.nearFade.value = lerp(420, 90, high); s.farFade.value = inside ? 9000 : lerp(9000, 4e5, smooth(80, 83, t)); s.trail.value = falling ? 0 : 1;
-        ctx.draw(starScene, 0.5, 4e6);
-        if (disk > 0) { nebMat.uniforms.fade.value = disk; nebMat.uniforms.k.value = 0.5 * smooth(1500, 12000, height); if (nebMat.uniforms.k.value > 0) ctx.draw(nebScene, 0.5, 4e6); }
+        s.fade.value = all; s.k.value = inside ? 1.0 : lerp(1.0, 1.2, high); s.hi.value = inside ? 0 : high; s.nearFade.value = inside ? 420 : lerp(150, 90, high); s.farFade.value = inside ? 9000 : lerp(9000, 4e5, smooth(80, 83, t)); s.trail.value = 1; s.cap.value = falling ? 24 : 11;
+        draw(starScene);
+        if (disk > 0) { nebMat.uniforms.fade.value = disk; nebMat.uniforms.big.value = falling ? 0.5 : 1; nebMat.uniforms.k.value = 0.5 * smooth(1500, 12000, height); if (nebMat.uniforms.k.value > 0) draw(nebScene); }
       }
-      const loc = (dMin, dMax) => {
-        const l = locMat.uniforms; if (arm <= 0) return;
-        l.boxOff.value.set(...P.map(x => mod(x, BOX))); l.camMove.value.set(...sub(P, Q)); l.fade.value = arm; l.k.value = 4.2; l.dMin.value = dMin; l.dMax.value = dMax; ctx.draw(locScene, 0.5, 4e6);
+      const loc = (dMin, dMax, box = BOX, fade = arm, high = 700, clump = 0, k = 4.2) => {
+        const l = locMat.uniforms; if (fade <= 0) return;
+        l.box.value = box; l.high.value = high; l.clump.value = clump; l.boxOff.value.set(...P.map(x => mod(x, box))); l.camMove.value.set(...sub(P, Q)); l.fade.value = fade; l.k.value = k; l.dMin.value = dMin; l.dMax.value = dMax; draw(locScene);
       };
-      loc(650, 1e9);
+      // on the climb the same stars fill three boxes, one inside the other, so there are always some near and many far
+      const climb = inside ? 0 : falling ? smooth(91.2, 91.6, t) * (1 - smooth(91.95, 92.3, t)) : smooth(79.6, 80.6, t), near = climb * (1 - smooth(1100, 2600, height)), middle = climb * (1 - smooth(4500, 11000, height));
+      if (inside) loc(650, 1e9); else { loc(near ? 500 : 0, 1e9, BOX, middle, 330, 0.9, 8); loc(0, 1e9, 2000, near, 330, 0.8, 6); loc(0, 1e9, 700, climb * (1 - smooth(420, 1000, height)), 330, 0.6, 5); }
 
       // single clouds, nearest first, over the stars behind them
       const list = clouds(t, P); 
@@ -143,8 +146,8 @@ export async function create(engine) {
         list.forEach((b, i) => { k.blobP.value[i].set(...b.rel, b.r); k.blobK.value[i].set(b.kind, b.k, b.seed, b.long); k.blobQ.value[i].set(...b.axis, b.fade); });
         engine.pass(cloud, target);
       }
-      loc(0, 650);
-      if (t > 91) { const g = smooth(91.35, 91.8, t) * (1 - smooth(92.4, 92.9, t)); if (g > 0) { fallMat.uniforms.fade.value = g; fallMat.uniforms.k.value = 2.6; fallMat.uniforms.sunRel.value.set(...mul(ctx.rel('sun'), 1 / LY)); fallMat.uniforms.sunPrev.value.set(...mul(pathRel(prev, 'sun'), 1 / LY)); ctx.draw(fallScene, 0.5, 4e6); } }
+      if (inside) loc(0, 650);
+      if (t > 91) { const g = smooth(91.35, 91.8, t) * (1 - smooth(92.4, 92.9, t)); if (g > 0) { fallMat.uniforms.fade.value = g; fallMat.uniforms.k.value = 2.6; fallMat.uniforms.sunRel.value.set(...mul(rel('sun'), 1 / LY)); fallMat.uniforms.sunPrev.value.set(...mul(pathRel(prev, 'sun'), 1 / LY)); draw(fallScene); } }
     },
     dispose() { for (const o of [map, base, noiseTex, sky, back, vol, specks, cloud, ...drop]) o.dispose(); },
   };

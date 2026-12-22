@@ -98,9 +98,10 @@ export async function create(engine) {
   }
   // The young cluster that lights the nebula, and stars scattered through it, seen on the way in.
   const cluster = [];
-  for (let i = 0; i < 2600; i++) {
-    const hot = i < 260, g = () => (S() + S() + S() - 1.5) * (hot ? 5 : 24), p = [g() + (hot ? -5 : 0), g() + (hot ? 9 : 0), g() * 0.8 - 8];
-    push(cluster, p, hot || S() < 0.35 ? [0.6, 0.75, 1] : [1, 0.82, 0.62], [hot ? 0.5 + 6 * S() ** 5 : 0.1 + 1.5 * S() ** 6, 0, 2, S()]);
+  // A few bright ones and ever more faint ones, crowded in two uneven knots and thinning outward without an edge.
+  for (let i = 0; i < 1300; i++) {
+    const second = S() < 0.3, reach = Math.min(60, (second ? 4.2 : 5.6) / Math.sqrt((S() * 0.985 + 0.015) ** (-2 / 3) - 1 + 1e-6)), z = 2 * S() - 1, a = 2 * Math.PI * S(), h = Math.sqrt(1 - z * z), f = Math.min(9, 0.04 * (S() + 1e-5) ** -0.80);
+    push(cluster, [reach * h * Math.cos(a) + (second ? 1.5 : -5), reach * h * Math.sin(a) * 0.8 + (second ? 12.5 : 8.5), reach * z - 8], f > 0.8 || S() < 0.4 ? [0.66, 0.79, 1] : [1, 0.84, 0.66], [f, 0, 3, S()]);
   }
   // ---------- the Milky Way behind, for the way out ----------
   // The part of the sky zone's map that lies round the Eagle Nebula (a quarter of it is enough), with its smaller copies.
@@ -121,11 +122,12 @@ export async function create(engine) {
     const m = skyMips[4], x = (((0.5 - Math.atan2(q[1], q[0]) / 2 / Math.PI) % 1 + 1) % 1) * 2 - 1, y = (Math.acos(clamp(q[2], -1, 1)) / Math.PI - 0.25) / 0.75; if (x < 0 || y < 0 || y > 1) return 0;
     const c = m.data[Math.min(m.height - 1, y * m.height | 0) * m.width + Math.min(m.width - 1, x * m.width | 0)], e = 2 ** ((c >>> 27) - 24); return (0.25 * (c & 511) + 0.65 * (c >>> 9 & 511) + 0.1 * (c >>> 18 & 511)) * e;
   };
-  const field = [];
+  const field = [], grid = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), a = x - i, b = y - j, c = z - k, at = (l, m, n) => noise[((k + n & 63) * 64 + (j + m & 63)) * 64 + (i + l & 63)] / 255; let v = 0; for (let q = 0; q < 8; q++) v += at(q & 1, q >> 1 & 1, q >> 2) * (q & 1 ? a : 1 - a) * (q & 2 ? b : 1 - b) * (q & 4 ? c : 1 - c); return v; };
   { const F = rng(6611), hues = [[1, 0.62, 0.36], [1, 0.75, 0.52], [1, 0.88, 0.74], [1, 0.97, 0.93], [0.86, 0.91, 1], [0.68, 0.79, 1]];
-    for (let i = 0; i < 330000; i++) {
-      const s = 45 * (16000 / 45) ** F(), z = -s * (0.25 + 0.75 * F()), wide = (s - z) * 0.75, x = (2 * F() - 1) * wide, y = (2 * F() - 1) * wide * 0.66, g = glowAt(norm([x, y, z]));
-      if (F() > 0.30 + 0.70 * smooth(0.004, 0.05, g)) continue;
+    for (let i = 0; i < 420000; i++) {
+      const s = 45 * (16000 / 45) ** F(), z = -s * (0.25 + 0.75 * F()), wide = (s - z) * 0.75, x = (2 * F() - 1) * wide, y = (2 * F() - 1) * wide * 0.66, way = norm([x, y, z]), g = glowAt(way);
+      const knots = grid(...way.map(v => v * 9 + 20)) * 0.6 + grid(...way.map(v => v * 23 + 7)) * 0.4;                    // real star fields are uneven at every size
+      if (F() > (0.30 + 0.70 * smooth(0.004, 0.05, g)) * (0.22 + 1.1 * smooth(0.36, 0.66, knots))) continue;
       field.push([[x, y, z], hues[F() * 6 | 0], [Math.min(45, 0.12 * (F() + 1e-6) ** -0.76), s, F()]]);
     } }
   const starU = { webb: shared.webb, camPos: shared.camPos, gain: u(1), scale: u(engine.height / 1080), res: u(new THREE.Vector2(engine.width, engine.height)), weightH: u(1), weightW: u(0), title: u(0), thin: u(0), mvPrev: u(new THREE.Matrix4()) };
@@ -193,8 +195,8 @@ export async function create(engine) {
       volume.uniforms.dusk.value = leaving ? smooth(15, 52, dist) : 0; volume.uniforms.away.value = leaving ? smooth(11.5, 22, dist) : 0;
       // our own deep sky: black close in, then the Milky Way behind the nebula, until the galaxy zone's disk takes over
       const cover = leaving ? 1 - smooth(80.8, 82.1, t) : sky.uniforms.enclose.value, B = band.uniforms;
-      B.cover.value = cover * smooth(54, 55.6, t); B.level.value = leaving ? smooth(10.6, 20, dist) * (1 + 0.8 * smooth(26, 60, dist)) : 0; B.lod.value = Math.max(0, Math.log2(ctx.fov / engine.height / (360 / 8192)) - 0.2);
-      const Q = fieldMat.uniforms; Q.gain.value = leaving ? smooth(10.6, 22, dist) * (2.3 - 0.95 * smooth(40, 90, dist)) * cover : 0; Q.dist.value = dist; Q.f.value = engine.height / 2 / Math.tan(ctx.fov * DEG / 2);
+      B.cover.value = cover * smooth(54, 55.6, t); B.level.value = leaving ? smooth(10.6, 20, dist) * (1 + 0.8 * smooth(26, 60, dist)) * Math.max(cover, 0.45 * (1 - smooth(81.7, 82.7, t))) : cover * smooth(15, 42, dist) * smooth(54, 55.6, t);       // its light lingers a little over the dim first view of the disk B.lod.value = Math.max(0, Math.log2(ctx.fov / engine.height / (360 / 8192)) - 0.2);
+      const Q = fieldMat.uniforms; Q.gain.value = leaving ? smooth(10.6, 22, dist) * (3 - 1.6 * smooth(34, 90, dist)) * (1 - smooth(81.3, 82.8, t)) : 1.3 * smooth(15, 30, dist) * (1 - smooth(45, 140, dist)); Q.dist.value = dist; Q.f.value = engine.height / 2 / Math.tan(ctx.fov * DEG / 2);
       const face = Math.max(smooth(20, 45, off), smooth(150, 700, dist));
       const c = ctx.camera(0.02, 2e5);
       shared.invProj.value.copy(c.projectionMatrixInverse);
@@ -215,7 +217,7 @@ export async function create(engine) {
       starU.title.value = smooth(75.6, 76.2, t) * (1 - smooth(79.0, 79.5, t));
       sky.uniforms.backdrop.value = leaving ? 1 - smooth(14, 85, dist) : 1;
       veils.uniforms.banks.value = leaving ? 0 : 1 - smooth(35, 130, dist);
-      clusterMat.uniforms.gain.value = (leaving ? 0 : 1) * smooth(14, 45, dist) * (1 - smooth(250, 1100, dist)) * (1 - smooth(35, 55, off));
+      clusterMat.uniforms.gain.value = (leaving ? 0 : 1) * smooth(14, 45, dist) * (1 - smooth(420, 1100, dist)) * (1 - smooth(35, 55, off));
       glowMat.uniforms.size.value = 26 * engine.height / 1080; glowMat.uniforms.k.value = smooth(1200, 5000, dist);
       if (fade <= 0) return;
       r.setRenderTarget(buf); r.setClearColor(0, 0); r.clear();
@@ -231,7 +233,7 @@ export async function create(engine) {
     },
     render(ctx) {
       if (fade > 0) {
-        if (band.uniforms.cover.value > 0) engine.pass(band, ctx.target);
+        if (band.uniforms.cover.value > 0 || band.uniforms.level.value > 0) engine.pass(band, ctx.target);
         if (fieldMat.uniforms.gain.value > 0) ctx.draw(fieldBehind.scene, 0.5, 2e5);
         develop.uniforms.fade.value = fade; engine.pass(develop, ctx.target);
         if (fieldMat.uniforms.gain.value > 0) ctx.draw(fieldBefore.scene, 0.5, 2e5);

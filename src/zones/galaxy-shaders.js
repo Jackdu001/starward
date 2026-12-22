@@ -44,21 +44,21 @@ vec3 ray(){ vec4 v = invProj * vec4(gl_FragCoord.xy / res * 2.0 - 1.0, 0.0, 1.0)
 // the picture allows and each hiding a little of what lies below. They slide against each other as the camera climbs.
 export const VOL_FRAG = /* glsl */`
 ${COMMON}${RAY}
-uniform float phase, fade, gain, pixAng, sunDim, oldK;
-uniform vec3 sunP;
+uniform float phase, fade, gain, pixAng, sunDim, oldK, low, knot;
+uniform vec3 sunP, m16P;
 const int LEAVES = 7;
 const float CA = 0.6157, SA = -0.7880;                                  // the bar: -52 degrees
 float roll(vec2 p){ return (textureLod(noiseTex, vec3(p / 9000.0, 0.31), 3.0).r - 0.5) * 420.0; }
 /** Light per light year of the smooth parts at a place. */
-vec3 smoothLight(vec3 p){
+vec3 smoothLight(vec3 p, float front){
   float r = length(p.xy); vec3 e = vec3(0.0);
-  if (r < 52000.0) {
+  if (r < 62000.0) {
     vec4 b = broad(p.xy, 0.0);
     float warm = 1.0 - smoothstep(4500.0, 14500.0, r);
-    vec3 oldC = mix(mix(vec3(0.33, 0.44, 0.78), vec3(0.66, 0.58, 0.58), smoothstep(33000.0, 14000.0, r)), vec3(1.0, 0.60, 0.27), warm);
-    float o = pow(b.r * (1.0 - smoothstep(33000.0, 51000.0, r)), 1.5) * 0.95 * mix(oldK, 1.0, warm);
-    o += 0.012 * exp(-max(r - 26000.0, 0.0) / 9000.0) * (1.0 - smoothstep(40000.0, 52000.0, r));
-    e += oldC * o * (1.0 - 0.75 * b.b) * (0.86 * sech2(p.z, 600.0) / 1200.0 + 0.14 * sech2(p.z, 1900.0) / 3800.0);
+    vec3 oldC = mix(mix(vec3(0.40, 0.49, 0.76), vec3(0.66, 0.57, 0.50), smoothstep(33000.0, 14000.0, r)), vec3(1.0, 0.60, 0.27), warm);
+    float o = pow(b.r * (1.0 - smoothstep(33000.0, 51000.0, r)), 1.5) * 0.95 * mix(oldK, 1.0, warm) * (1.0 - 0.32 * smoothstep(8000.0, 11000.0, r) * smoothstep(23000.0, 17000.0, r));
+    o += 0.013 * exp(-max(r - 26000.0, 0.0) / 10000.0) * (1.0 - smoothstep(42000.0, 62000.0, r));
+    e += oldC * o * mix(front, 1.0, warm) * (1.0 - 0.75 * b.b) * (0.86 * sech2(p.z, 600.0) / 1200.0 + 0.14 * sech2(p.z, 1900.0) / 3800.0);
   }
   if (r < 16000.0) {
     vec2 q = vec2(p.x * CA + p.y * SA, -p.x * SA + p.y * CA);
@@ -76,38 +76,40 @@ void leaf(vec3 p, float h, float t, float share, float slant, inout vec3 col, in
   if (open <= 0.0) return;
   vec4 m = layers(p.xy, max(lod, close * 1.2)), b = broad(p.xy, max(lod - 2.0, 0.0));
   vec4 ms = close > 0.0 ? layers(p.xy, max(lod, 2.6)) : m;
-  float rim = 1.0 - smoothstep(41000.0, 52000.0, r);
   float wB = smoothstep(40.0, 10.0, foot), wC = smoothstep(8.0, 2.0, foot), wD = smoothstep(1.7, 0.45, foot);
   vec4 A = textureLod(noiseTex, p / 3300.0, max(0.0, log2(foot / 12.9)));
-  vec3 w = A.rag - 0.5;
-  vec4 B = wB > 0.0 ? textureLod(noiseTex, p / 760.0 + w * 0.55 + 0.37, max(0.0, log2(foot / 3.0))) : vec4(0.5, 0.42, 0.5, 0.5);
+  vec3 w = A.rag - 0.5; float rim = 1.0 - smoothstep(41000.0, 51000.0, r + w.x * 9000.0);
+  vec4 B = wB > 0.0 ? textureLod(noiseTex, p / 760.0 + w * 0.42 + 0.37, max(0.0, log2(foot / 3.0))) : vec4(0.5, 0.42, 0.5, 0.5);
   vec3 w2 = B.rag - 0.5;
-  vec4 C = wC > 0.0 ? textureLod(noiseTex, p / 165.0 + w2 * 0.50 + 0.71, max(0.0, log2(foot / 0.64))) : vec4(0.5, 0.42, 0.5, 0.5);
-  vec4 D = wD > 0.0 ? textureLod(noiseTex, p / 36.0 + (C.rag - 0.5) * 0.5 + 0.13, max(0.0, log2(foot / 0.14))) : vec4(0.5, 0.42, 0.5, 0.5);
-  float n = 0.5 + (A.r - 0.5) * 0.80 + (B.r - 0.5) * 0.75 * wB + (C.r - 0.5) * 0.45 * wC + (D.r - 0.5) * 0.25 * wD;
-  float rg = 0.42 + (A.g - 0.42) * 0.55 + (B.g - 0.42) * 0.62 * wB + (C.g - 0.42) * 0.45 * wC + (D.g - 0.42) * 0.28 * wD;
+  vec4 C = wC > 0.0 ? textureLod(noiseTex, p / 165.0 + w2 * 0.32 + 0.71, max(0.0, log2(foot / 0.64))) : vec4(0.5, 0.42, 0.5, 0.5);
+  vec4 D = wD > 0.0 ? textureLod(noiseTex, p / 36.0 + (C.rag - 0.5) * 0.25 + 0.13, max(0.0, log2(foot / 0.14))) : vec4(0.5, 0.42, 0.5, 0.5);
+  float n = 0.5 + (A.r - 0.5) * 0.80 + (B.r - 0.5) * 0.75 * wB + (C.r - 0.5) * 0.50 * wC + (D.r - 0.5) * 0.35 * wD;
+  float rg = 0.42 + (A.g - 0.42) * 0.55 + (B.g - 0.42) * 0.62 * wB + (C.g - 0.42) * 0.36 * wC + (D.g - 0.42) * 0.16 * wD;
 
   // every cluster and every thread of the map lives at its own height: this leaf gets only its own
   vec4 H = textureLod(noiseTex, vec3(p.xy / 1900.0, 0.83), max(0.0, log2(foot / 7.4)));
-  vec2 dh = (clamp((H.ra - 0.5) * 900.0, -165.0, 165.0) - h) / 42.0; vec2 own = exp(-0.5 * dh * dh) * 3.67;
+  vec2 dh = (clamp((H.ra - 0.5) * 900.0 + vec2(0.0, 60.0 * (1.0 - low)), -165.0, 165.0) - h) / 42.0; vec2 own = exp(-0.5 * dh * dh) * 3.67;
 
   // dust: the map holds the lanes; up close every border is torn into threads by the noise
   float cover = clamp(0.20 * rim + sqrt(ms.g) * 0.95 + 0.18 * sqrt(ms.r) + 0.10 * b.g, 0.0, 1.0);
   float body = smoothstep(0.0, 0.20, n * 0.62 + rg * 0.55 - (1.06 - 0.80 * cover)), web = smoothstep(0.46, 0.92, rg) * smoothstep(0.32, 0.60, A.r * 0.6 + B.a * 0.4);
   float wide = close < 1.0 ? layers(p.xy, max(lod, 0.0) + 2.4).g : 0.0;                                  // the soft body of each lane, under its threads
-  float c = mix(m.g * 1.6 * own.y + wide * 1.5, body * (0.30 + 0.95 * smoothstep(0.30, 0.75, rg)) * (0.35 + 0.65 * cover) + web * (0.38 + 0.50 * cover) * rim, close);
+  float c = mix(m.g * 2.4 * own.y + wide * 1.7, body * (0.30 + 0.95 * smoothstep(0.30, 0.75, rg)) * (0.35 + 0.65 * cover) + web * (0.38 + 0.50 * cover) * rim, close);
+  c *= mix(1.0, 2.1, close * low);
   vec3 a = exp(-c * open * share * 7.0 * EXT / max(slant, 0.35));
 
   // young light, broken into clouds and folds; pink gas
-  float billow = pow(smoothstep(0.32, 0.92, n * 0.62 + rg * 0.42), 1.7) * 2.5 + 0.12;
+  float billow = pow(smoothstep(mix(0.32, 0.42, knot), mix(0.92, 0.86, knot), n * 0.62 + rg * 0.42), 1.7) * 2.5 + mix(0.12, 0.04, knot);
   float y = mix(m.r * own.x, ms.r * 1.15 * billow, close);
-  float near = sunDim > 0.0 ? 1.0 - sunDim * smoothstep(1500.0, 500.0, distance(p.xy, sunP.xy)) : 1.0;
+  float near = sunDim > 0.0 ? 1.0 - sunDim * smoothstep(2200.0, 700.0, distance(p.xy, sunP.xy)) : 1.0;
   vec3 e = mix(vec3(0.17, 0.37, 1.0), vec3(0.52, 0.70, 1.0), smoothstep(0.10, 0.55, mix(m.r, y, close))) * y * 3.5;
+  e += vec3(1.0, 0.87, 0.74) * b.r * 0.30 * rim * (0.55 * billow + 0.40 * billow * billow) * close * low;                              // close by, the old stars gather in cream-coloured clouds
   e += vec3(0.17, 0.32, 0.80) * b.g * 0.18 * rim * mix(1.0, billow, close * 0.8);
-  float pk = mix(m.b * own.x, ms.b * 1.5 * (0.25 + 1.6 * smoothstep(0.35, 0.8, rg)) * smoothstep(0.42, 0.62, n), close);
+  float torn = mix(1.0, smoothstep(0.36, 0.66, n * 0.55 + rg * 0.55) * 1.9, wB * 0.92);                      // the painted blobs are round and blunt: tear them once their shape can be seen
+  float pk = mix(m.b * own.x * torn, ms.b * 1.5 * (0.25 + 1.6 * smoothstep(0.35, 0.8, rg)) * smoothstep(0.42, 0.62, n), close) * (1.0 - low * smoothstep(1700.0, 900.0, distance(p.xy, m16P.xy)));      // the Pillars zone draws that one itself
   e += mix(vec3(1.0, 0.18, 0.32), vec3(1.0, 0.42, 0.46), smoothstep(0.25, 0.7, mix(m.b, pk, close))) * pk * 2.5;
-  e *= near * share * open * exp(-c * 0.8) * mix(0.20, 1.0, smoothstep(300.0, 7000.0, t));      // close by, the haze breaks up into single stars
-  e += (1.0 - a) * vec3(0.30, 0.185, 0.115) * (0.015 + b.r * 0.18 + ms.r * mix(0.12, 0.05, close));      // the brown glow of starlight caught in the dust
+  e *= near * share * open * exp(-c * 0.8) * mix(mix(0.14, 0.36, smoothstep(250.0, 1500.0, t)), 1.0, smoothstep(700.0, 7000.0, t));      // close by, the haze breaks up into single stars
+  e += (1.0 - a) * mix(vec3(0.33, 0.185, 0.095), vec3(0.21, 0.108, 0.055), close * low) * mix((0.010 + b.r * 0.40 + ms.r * 0.20) * exp(-c * 0.65), 0.015 + b.r * 0.18 + ms.r * 0.05, close);      // the brown glow of starlight caught in the dust
   col += T * e; T *= a;
 }
 void main(){
@@ -120,11 +122,11 @@ void main(){
     tk = (h + roll(camP.xy + rd.xy * tk) - camP.z) / dz; tk = (h + roll(camP.xy + rd.xy * tk) - camP.z) / dz;
     if (tk <= t) continue;
     int steps = k == 0 || t == tIn ? 16 : 1; float span = tk - t;
-    for (int i = 0; i < steps; i++) { float u0 = float(i) / float(steps), u = u0 + j / float(steps), s = steps == 1 ? u : 1.0 - (1.0 - u) * (1.0 - u); vec3 p = camP + rd * (t + span * s); col += T * smoothLight(p) * span / float(steps) * (steps == 1 ? 1.0 : 2.0 * (1.0 - u)); }
+    for (int i = 0; i < steps; i++) { float u0 = float(i) / float(steps), u = u0 + j / float(steps), s = steps == 1 ? u : 1.0 - (1.0 - u) * (1.0 - u); vec3 p = camP + rd * (t + span * s); col += T * smoothLight(p, t == tIn ? mix(0.6, 1.0, low) : 1.2) * span / float(steps) * (steps == 1 ? 1.0 : 2.0 * (1.0 - u)); }
     t = tk;
     leaf(camP + rd * tk, h, tk, 1.0 / float(LEAVES), slant, col, T);
   }
-  for (int i = 0; i < 14; i++) { float u = (float(i) + j) / 14.0, span = tOut - t; if (span <= 0.0) break; col += T * smoothLight(camP + rd * (t + span * u * u)) * span / 14.0 * 2.0 * u; }
+  for (int i = 0; i < 14; i++) { float u = (float(i) + j) / 14.0, span = tOut - t; if (span <= 0.0) break; col += T * smoothLight(camP + rd * (t + span * u * u), 1.2) * span / 14.0 * 2.0 * u; }
   col *= gain;
   col += (hash(gl_FragCoord.xy + 17.3) - 0.5) * 0.03 * col;
   gl_FragColor = vec4(col * fade, (1.0 - dot(T, vec3(0.3, 0.55, 0.15))) * fade);
@@ -135,7 +137,7 @@ void main(){
 // each time the camera halves its distance. They lie on three levels of the disk, so they shift against each other.
 export const DUST_FRAG = /* glsl */`
 ${COMMON}${RAY}
-uniform mat3 view, viewPrev; uniform vec3 camPrev; uniform float f, fade, k, S, trail;
+uniform mat3 view, viewPrev; uniform vec3 camPrev; uniform float f, fade, k, S, trail, clump, low, cap;
 vec3 rnd(ivec2 c, int s){ uvec3 v = uvec3(uint(c.x + 1048576), uint(c.y + 1048576), uint(s)); v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return vec3(v) / 4294967295.0; }
 void main(){
   vec3 rd = ray(), col = vec3(0.0);
@@ -148,11 +150,13 @@ void main(){
     // light years on this level -> pixels
     vec3 vx = view[0], vy = view[1]; vec2 h = v.xy / -v.z;
     vec2 jx = (vx.xy + h * vx.z) * px, jy = (vy.xy + h * vy.z) * px;
-    vec3 o = viewPrev * (p - camPrev); vec2 m = (o.xy / -o.z - h) * f * trail; float mm = dot(m, m), ml = sqrt(mm); if (ml > 14.0 * S) { m *= 14.0 * S / ml; ml = 14.0 * S; mm = ml * ml; }
+    vec3 o = viewPrev * (p - camPrev); vec2 m = (o.xy / -o.z - h) * f * trail; float mm = dot(m, m), ml = sqrt(mm); if (ml > cap * S) { m *= cap * S / ml; ml = cap * S; mm = ml * ml; }
     float lod = log2(max(1.0, 1.0 / (px * 23.2))); vec4 g = layers(p.xy, max(lod, 1.5)), b = broad(p.xy, 0.0);
     float amount = b.r * 0.55 * (1.0 - smoothstep(38000.0, 51000.0, r)) + g.r * 1.8 + b.g * 0.12; if (amount < 0.002) continue;
-    vec3 tint = mix(mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.72, 0.44), smoothstep(14000.0, 6000.0, r)), vec3(0.45, 0.66, 1.0), clamp(g.r * 4.0, 0.0, 0.8));
+    vec3 tint = mix(mix(mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.88, 0.76), low), vec3(1.0, 0.72, 0.44), smoothstep(14000.0, 6000.0, r)), vec3(0.45, 0.66, 1.0), clamp(g.r * 4.0, 0.0, 0.8));
     float hide = s == 0 ? exp(-g.g * 0.5) : exp(-g.g * 3.0), sum = 0.0;
+    vec4 c1 = textureLod(noiseTex, vec3(p.xy / 2600.0, 0.13 + z / 2600.0), 1.0), c2 = textureLod(noiseTex, vec3(p.xy / 640.0 + (c1.ra - 0.5) * 0.5, 0.57 + z / 640.0), max(0.0, log2(1.0 / (px * 2.5))));
+    float cl = smoothstep(0.30, 0.85, c1.r * 0.45 + c2.r * 0.55); amount *= mix(1.0, 0.12 + 3.0 * cl * cl, clump);
     float L = log2(max(5.5 * S / px, 0.02)), fl = floor(L), fr = L - fl;
     for (int q = 0; q < 2; q++) {
       float size = exp2(fl + float(q)), w = q == 0 ? 1.0 - fr : fr; vec2 c = floor(p.xy / size);
@@ -160,7 +164,7 @@ void main(){
         vec2 id = c + vec2(x, y); vec3 a = rnd(ivec2(id), s * 64 + int(fl) + q + 20);
         vec2 e = (id + a.xy) * size - p.xy, u = jx * e.x + jy * e.y;
         if (mm > 0.01) u -= m * clamp(dot(u, m) / mm, 0.0, 1.0);
-        float l = a.z * a.z; l *= l; sum += w * (0.12 * a.z + 0.9 * l * l) * exp(-dot(u, u) * i2);
+        sum += w * 0.043 * pow(1.004 - a.z, -0.85) * exp(-dot(u, u) * i2);
       }
     }
     col += tint * (amount * hide * sum / (1.0 + 0.4 * ml / sg)) * smoothstep(20.0, 420.0, t);      // a level fades as the camera passes through it
@@ -221,6 +225,7 @@ void main(){
         vec3 off = q - ax * 0.22; float core = exp(-dot(off, off) * 13.0);
         vec3 hue = mix(vec3(1.0, 0.19, 0.24), vec3(0.95, 0.24, 0.44), fract(seed * 3.1));
         vec3 em = hue * (0.22 + 1.5 * wall * wall) + (vec3(1.0, 0.62, 0.52) * wall * 2.6 + vec3(0.25, 0.42, 0.62) * 0.5) * core;
+        if (kind > 1.5) em = mix(vec3(0.20, 0.36, 0.80), vec3(0.62, 0.74, 1.0), core) * (0.25 + 1.1 * wall) * (0.35 + 1.4 * core);      // or the blue haze of a young star cloud
         float dk = dens * smoothstep(0.50, 0.66, f.a * 0.35 + n.a * 0.40 + g.r * 0.25);
         vec3 a = exp(-dk * K * k * 6.0 * EXT);
         col += T * em * dens * K * k * 1.25;
@@ -240,7 +245,7 @@ uniform mat3 view, viewPrev; uniform vec2 res; uniform float f;
 export const STAR_VERT = /* glsl */`
 ${COMMON}${TRAIL}
 attribute vec4 col;
-uniform vec3 camPrev; uniform float k, S, nearFade, farFade, trail, sunDim; uniform vec3 sunP;
+uniform vec3 camPrev; uniform float k, S, nearFade, farFade, trail, sunDim, hi, cap; uniform vec3 sunP;
 varying vec3 vCol; varying float vSig, vSize; varying vec2 vSeg;
 void main(){
   vec3 rel = position - camP; vec3 v = view * rel;
@@ -252,9 +257,10 @@ void main(){
   float F = L * 2.6e8 / (d * d + 1.0e4) * S * S;
   F = F / (1.0 + F / (0.55 * L + 0.05));
   F *= k * smoothstep(nearFade * 0.3, nearFade, d) * smoothstep(farFade, farFade * 0.35, d);
-  if (sunDim > 0.0) F *= 1.0 - sunDim * smoothstep(1300.0, 400.0, distance(position.xy, sunP.xy));
+  if (hi > 0.0) F *= mix(1.0, mix(0.28, 1.0, smoothstep(0.015, 0.14, layers(position.xy, 2.5).r)) * clamp(pow(L / 2.2, 0.45), 0.3, 2.0), hi);      // from far away only the arms sparkle, and few stars stand out
+  if (sunDim > 0.0) F *= 1.0 - sunDim * smoothstep(2200.0, 700.0, distance(position.xy, sunP.xy));
   vec2 seg = vec2(0.0);
-  if (trail > 0.0) { vec3 w = viewPrev * (position - camPrev); if (w.z < -1.0) seg = (w.xy / -w.z - v.xy / -v.z) * f * trail; float l = length(seg), cap = 11.0 * S; if (l > cap) seg *= cap / l; }
+  if (trail > 0.0) { vec3 w = viewPrev * (position - camPrev); if (w.z < -1.0) seg = (w.xy / -w.z - v.xy / -v.z) * f * trail; float l = length(seg); if (l > cap * S) seg *= cap * S / l; }
   float len = length(seg);
   vSig = max(0.52, 0.56 * S) * (1.0 + 0.40 * smoothstep(2.0, 14.0, F));
   float peak = F / (6.2832 * vSig * vSig + 2.5066 * vSig * len);
@@ -278,7 +284,7 @@ void main(){
 export const LOCAL_VERT = /* glsl */`
 ${COMMON}${TRAIL}
 attribute vec3 p; attribute vec4 col;
-uniform vec3 boxOff, camMove; uniform float box, k, S, maxLen, dMin, dMax;
+uniform vec3 boxOff, camMove; uniform float box, k, S, maxLen, dMin, dMax, high, clump;
 varying vec3 vCol; varying vec2 q; varying float len, sig;
 void main(){
   vec3 rel = mod(p * box - boxOff, box) - 0.5 * box;
@@ -287,10 +293,15 @@ void main(){
   if (d < dMin || d >= dMax) return;
   vec3 a = view * rel, b = viewPrev * (rel + camMove);
   float L = col.a * col.a * 60.0;
-  float F = L * 2.4e5 / (d * d + 6.0e3);
+  float sc = box / 7200.0, F = L * 2.4e5 * sc * sc / (d * d + 6.0e3 * sc * sc);                  // the same picture at every box size
   F = F / (1.0 + F / (2.0 * L + 0.1));
-  F *= k * smoothstep(0.5 * box, 0.30 * box, d) * smoothstep(110.0, 480.0, d) * (0.12 + 0.88 * sech2(camP.z + rel.z, 700.0));
+  F *= k * smoothstep(0.5 * box, 0.30 * box, d) * smoothstep(110.0 * sc, 480.0 * sc, d) * (0.12 * high / 700.0 + (1.0 - 0.12 * high / 700.0) * sech2(camP.z + rel.z, high));
   if (a.z > -1.0 || F < 0.004) return;
+  if (clump > 0.0) {                                          // they gather in clouds, thickest in the arms, and dust lanes run between them
+    vec3 w = camP + rel; float n = textureLod(noiseTex, w / 2900.0, 1.0).r * 0.45 + textureLod(noiseTex, w / 830.0 + 0.4, 1.0).r * 0.55, arm = smoothstep(0.0, 0.12, layers(w.xy, 3.0).r);
+    F *= mix(1.0, (0.10 + 3.2 * pow(smoothstep(0.36, 0.80, n), 1.5)) * (0.55 + 0.9 * arm), clump);
+    if (F < 0.004) return;
+  }
   vec2 jit = vec2(projectionMatrix[2][0], projectionMatrix[2][1]) * res * 0.5;
   vec2 s1 = res * 0.5 + a.xy / -a.z * f - jit;
   vec2 s0 = b.z < -1.0 ? res * 0.5 + b.xy / -b.z * f - jit : s1;
@@ -341,7 +352,7 @@ void main(){
 export const NEB_VERT = /* glsl */`
 ${COMMON}
 attribute vec4 p; attribute vec2 s;
-uniform float S, k, f; uniform vec2 res;
+uniform float S, k, f, big; uniform vec2 res;
 varying vec2 q; varying vec3 vCol; varying float vSeed, vFine;
 void main(){
   vec3 rel = p.xyz - camP; vec3 v = mat3(viewMatrix) * rel; float d = length(rel);
@@ -349,7 +360,7 @@ void main(){
   if (v.z > -p.w) return;
   float px = p.w * f / -v.z;                                  // radius on screen
   float shown = max(px, 1.25 * S);
-  float amp = s.y * k * pow(px / shown, 2.0) * (1.0 - smoothstep(12.0 * S, 42.0 * S, px));
+  float amp = s.y * k * pow(px / shown, 2.0) * (1.0 - smoothstep(12.0 * S * big, 42.0 * S * big, px));
   if (amp < 0.004) return;
   float tau = dustTo(p.xyz);
   vec3 hue = mix(vec3(1.0, 0.20, 0.30), vec3(0.95, 0.26, 0.58), fract(s.x * 7.3));
@@ -370,6 +381,7 @@ void main(){
   vec4 n = textureLod(noiseTex, vec3(q * 0.21 + vSeed * 7.0, vSeed * 3.0), 0.0);
   vec4 n2 = textureLod(noiseTex, vec3(q * 0.7 + (n.ra - 0.5) * 0.4 + vSeed * 13.0, vSeed), 1.0);
   float shape = 1.0 - smoothstep(0.10, 1.0, r + (n.r - 0.5) * 1.7 * vFine);
+  shape *= 1.0 - smoothstep(0.55, 0.97, r);                    // never reaches the edge of its card
   float tex = mix(0.6, smoothstep(0.3, 0.9, n2.g) * 1.9 + 0.12, vFine);
   vec3 c = vCol * shape * tex;
   c += vec3(0.55, 0.62, 0.85) * dot(vCol, vec3(0.8)) * exp(-r * r * 30.0) * 0.8;       // the young stars in the middle

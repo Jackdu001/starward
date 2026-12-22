@@ -195,7 +195,7 @@ void main(){
 export const BAND_FRAG = /* glsl */`
 precision highp float; precision highp sampler3D;
 ${RAY}
-uniform sampler2D sky; uniform mat3 toSky; uniform vec3 shift; uniform float cover, level, lod;
+uniform sampler2D sky; uniform mat3 toSky; uniform vec3 shift; uniform float cover, level, lod;             // cover: how much of what lies behind it hides; level: how bright the band is
 vec3 at(vec2 uv, float l){ return textureLod(sky, vec2(uv.x*2.0 - 1.0, (uv.y - 0.25)/0.75), l).rgb; }       // the piece of the map round the Eagle Nebula
 void main(){
   vec3 c = vec3(0.0);
@@ -213,7 +213,7 @@ void main(){
     c += mix(b, vec3(bl), 0.05)*0.55*(0.055/(bl + 0.022))*mix(0.6, 1.2, smoothstep(0.01, 0.06, bl))*smoothstep(0.0025, 0.012, bl);
     float s = dot(c, vec3(0.3, 0.6, 0.1)); c *= clamp(pow(s/0.055, 0.45), 0.35, 2.4)*1.25;
   }
-  gl_FragColor = vec4(max(c, 0.0)*1.265*level*cover, cover);
+  gl_FragColor = vec4(max(c, 0.0)*1.265*level, cover);
 }`;
 
 /** The stars of the Milky Way round and behind the nebula, near and far: scene light, drawn like the galaxy zone's own stars. */
@@ -387,7 +387,9 @@ void main(){
       vec2 cr = ref + wob*2.6*C + steep*(vec2(-nrm.x, nrm.y)*22.0 + wob2*16.0);
       // thin gas in infrared: one colour per ray, so a feature of the photo cannot smear along it
       if (lit) cr = mix(cr, ref0, max(max(webb, G), oblique*(1.0 - mid)));
-      float lodc = lod + max(2.6*wall, 1.7*mid);                           // a steep wall seen from the side: its few photo pixels would show as lines
+      float brow = oblique*C*(1.0 - smoothstep(0.015, 0.075, sdf));                        // the turned edge: rows of pixels drawn out along the line of sight, which looks like fur
+      cr += brow*(vec2(fbm3(np*13.0 + 71.0), fbm3(np*13.0 + 83.0)) - 0.5)*44.0;
+      float lodc = lod + max(max(2.6*wall, 0.7*mid), 2.6*brow);                           // a steep wall seen from the side: its few photo pixels would show as lines
       vec3 H = hubbleAt(cr, G, lodc);
       vec3 c = H; float thin = 1.0;
       // fine grain of the gas, following the photo's own colour
@@ -430,6 +432,8 @@ void main(){
         float kk = fbm3(q3*170.0 + g1*3.0) - 0.5;
         s *= 1.0 + fine*(1.0 - webb*0.6)*(kk*0.75 - 0.26*smoothstep(0.82, 0.98, th1) + 0.1*smoothstep(0.62, 0.8, fbm3(q3*105.0 + 40.0)));
       }
+      // the flank turned to us shows no glow of its own: rust, not the teal of the sky beside it
+      if (mid > 0.0) { float cool = smoothstep(-0.02, 0.07, max(c.g, c.b) - c.r)*mid*smoothstep(0.004, 0.03, sdf); s = mix(s, dot(s, vec3(0.3, 0.6, 0.1))*vec3(1.50, 0.80, 0.55)*0.80, cool*0.85*(1.0 - webb)); }
       float green = sat((c.g - max(c.r*0.9, c.b*1.05))*7.0)*(1.0 - webb);
       s = mix(s, dot(s, vec3(0.3, 0.6, 0.1))*vec3(1.2, 0.95, 0.68), green*0.65) * (1.0 + green*(fbm3(p*24.0) - 0.56)*1.3);
       // deep inside, the cores are dense and dark
@@ -548,6 +552,8 @@ void main(){
     float keep = 1.0 - smoothstep(1.2, 7.5, length(q*vec2(0.75, 1.0)) + 1.8*lobes);
     peak *= smoothstep(-0.15, 0.15, keep*1.15 - fract(info.w*7.31) + 0.05);
   }
+  // the young cluster: from far off only its few brightest stars are left
+  if (set > 2.5) peak = min(2.6, 1.9*f*pow(min(1.0, 50.0/dist), 1.0))*gain;
   peak *= 1.0 - thin*(1.0 - smoothstep(0.35, 1.3, peak));
   // pulling away, Webb's crowd would gather into a glittering ball: it goes while the pillars are still large
   if (set > 0.5 && set < 1.5) peak *= 1.0 - smoothstep(10.5, 26.0, length(camPos) + (info.w - 0.5)*4.0);

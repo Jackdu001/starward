@@ -23,14 +23,14 @@ vec3 earth(vec2 p){                                     // sunrise over the curv
   if (r < R) { vec3 n = vec3(q/R, sqrt(max(1.-r*r/(R*R),0.))); float a = -.62; vec3 m = vec3(n.x, n.y*cos(a)-n.z*sin(a), n.y*sin(a)+n.z*cos(a));
     vec2 uv = vec2(atan(m.x, m.z)/6.28318 + .86 + uT*.004, .5 - asin(clamp(m.y,-1.,1.))/3.14159);
     vec3 day = textureLod(uDay, uv, 0.5).rgb; float cl = textureLod(uCloud, uv + vec2(uT*.0012,0.), .5).r; day = mix(day*vec3(.75,1.,1.35), vec3(1.), cl*.85);
-    float sun = smoothstep(-.10,.75, dot(n, normalize(vec3(.35,.78,.38)))); c = day*(sun*1.55 + .012); float rim = pow(1.-n.z, 3.); c += vec3(.16,.48,1.3)*rim*(.15+1.3*sun); }
+    float sun = smoothstep(-.10,.75, dot(n, normalize(vec3(.35,.78,.38)))); c = pow(day, vec3(1.22))*(sun*1.30 + .010); float rim = pow(1.-n.z, 3.); c += vec3(.16,.48,1.3)*rim*(.15+1.3*sun); }
   else { float k = exp(-(r-R)*13.); float s = smoothstep(-.6,1., dot(normalize(q), normalize(vec2(.42,.9)))); c += vec3(.12,.42,1.25)*k*(.25+1.25*s); c += vec3(1.6,1.25,.8)*exp(-length(p - vec2(.60,.13))*7.)*1.3 + vec3(6.,5.,3.6)*smoothstep(.05,.0,length(p - vec2(.60,.13))); }
   return c;
 }
 vec3 art(int id, vec2 uv){
   vec2 sz = uSize[id]; float asp = sz.x/sz.y; vec2 p = (uv-.5)*vec2(asp,1.); float t = uT; vec3 c;
-  if (id < 2) { float whole = (uSize[0].x + uSize[1].x)/sz.y; p.x = uv.x*asp + (id==1 ? uSize[0].x/sz.y : 0.) - whole*.5; c = earth(p)*4.2;
-    c = mix(c, vec3(5.2,5.4,5.8), word((p - vec2(-whole*.46, .26))/vec2(.62,.16), 0., 0.)); c = mix(c, vec3(2.6,3.4,4.6), word((p - vec2(-whole*.46+.03,.175))/vec2(.46,.075), 0., 1.)); }
+  if (id < 2) { float whole = (uSize[0].x + uSize[1].x)/sz.y; p.x = uv.x*asp + (id==1 ? uSize[0].x/sz.y : 0.) - whole*.5; c = earth(p)*3.0;
+    c = mix(c, vec3(4.4,4.6,5.), word((p - vec2(-whole*.46, .26))/vec2(.62,.16), 0., 0.)); c = mix(c, vec3(2.6,3.4,4.6), word((p - vec2(-whole*.46+.03,.175))/vec2(.46,.075), 0., 1.)); }
   else if (id == 2) {   // sound waves
     c = mix(vec3(.10,.0,.22), vec3(.32,.0,.26), uv.y)*.9; for (int i=0;i<7;i++){ float f = float(i); float y = .30*sin(p.x*(2.2+f*.35) + t*(.7+f*.13) + f*1.7)*sin(p.x*1.1+f) + .08*sin(p.x*7.-t*1.3+f);
       vec3 col = mix(vec3(1.,.08,.75), vec3(.10,.55,1.), fract(f*.37+.1*t)); float d = abs(p.y-y); c += col*(.016/(d+.010))*.9 + col*exp(-d*9.)*.35; }
@@ -69,7 +69,7 @@ export async function screens(engine, U) {
   const measure = () => {
     draw(); const o = new THREE.WebGLRenderTarget(8, 16, { type: THREE.FloatType, depthBuffer: false }), c = new THREE.ShaderMaterial({ uniforms: { a: { value: rt.texture } }, vertexShader: m.vertexShader, fragmentShader: 'uniform sampler2D a; varying vec2 vUv; void main(){ vec3 c = vec3(0.); for (int i=0;i<4;i++) for (int j=0;j<4;j++) c += textureLod(a, vUv + (vec2(i,j)-1.5)/vec2(32.,64.), 4.).rgb; gl_FragColor = vec4(c/16., 1.); }', depthTest: false, depthWrite: false });
     engine.pass(c, o); const px = new Float32Array(8 * 16 * 4); engine.renderer.readRenderTargetPixels(o, 0, 0, 8, 16, px); o.dispose(); c.dispose();
-    return (id, i, j) => { const k = ((Math.floor(id / 2) * 4 + j) * 8 + (id % 2) * 4 + i) * 4; return [px[k], px[k + 1], px[k + 2]]; };
+    return (id, i, j) => { const k = ((Math.floor(id / 2) * 4 + j) * 8 + (id % 2) * 4 + i) * 4; const g = id < 2 ? 1.9 : 1.6; return [px[k] * g, px[k + 1] * g, px[k + 2] * g]; };
   };
   return { size, draw, measure, dispose() { rt.dispose(); m.dispose(); day.dispose(); cloud.dispose(); text.dispose(); } };
 }

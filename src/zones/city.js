@@ -21,17 +21,17 @@ export async function create(engine) {
   const env = await new HDRLoader().loadAsync('/assets/raw/street/shanghai_bund_4k.hdr');
   env.mapping = THREE.UVMapping; env.wrapS = THREE.RepeatWrapping; env.generateMipmaps = true; env.minFilter = THREE.LinearMipmapLinearFilter; env.magFilter = THREE.LinearFilter; env.needsUpdate = true; U.uEnv.value = env;
   const grid = new Float32Array(await fetch('/assets/large/city/height.bin').then(q => q.arrayBuffer())), cam0 = [52, 44, 48];
-  const A = atlas(), show = await screens(engine, U), B = await buildings(U), G = await ground(engine, U), word = chooser(rng(29));
+  const A = await atlas(), show = await screens(engine, U), B = await buildings(U), G = await ground(engine, U), word = chooser(rng(29));
   const S = signs(U, B.walls, grid, A, cam0, show, word), F = shops(U, B.walls, S, word), P = crowd(U, grid), T = street(U, grid, B.walls), D = detail(U, B, grid, cam0, F.boxes);
   const L = bake(engine, U, grid, [...S.lights, ...F.lights, ...T.lights, ...D.lights]);
   const scene = new THREE.Scene(), world = new THREE.Group(); scene.add(world);
-  const roofReds = [...D.beacons, ...B.walls.filter((w, i) => w.y1 > 38 && w.y1 > B.meta.buildings[w.b][0] - 3 && w.w > 6 && Math.hypot(w.x, w.z) > 60 && i % 13 === 0).map(w => [w.x - w.nx * 0.6, w.y1 + 1.4, w.z - w.nz * 0.6])];
-  const X = air(U, H, T.lampHeads, roofReds);
+  const roofReds = [...D.beacons, ...B.walls.filter((w, i) => w.y1 > 38 && w.y1 > B.meta.buildings[w.b][0] - 3 && w.w > 6 && Math.hypot(w.x, w.z) > 60 && i % 13 === 0).map(w => [w.x - w.nx * 0.6, w.y1 + 1.4, w.z - w.nz * 0.6])].filter((p, i, all) => !all.slice(0, i).some(q => Math.hypot(q[0] - p[0], q[2] - p[2]) < 24));
+  const X = air(U, H, T.lampHeads, roofReds, T.spots);
   // the board shapes are made last by signs(), after the shops have hung theirs
   world.add(G.mesh, B.group, S.build(), F.mesh, D.mesh, P.group, T.group, X.group);
 
   const target = (w, h, o = {}) => new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, ...o });
-  const main = target(W, H, { depthTexture: new THREE.DepthTexture(W, H, THREE.FloatType) }), refl = target(W >> 1, H >> 1, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), out = target(W, H, { depthBuffer: false });
+  const main = target(W, H, { depthTexture: new THREE.DepthTexture(W, H, THREE.FloatType), generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), refl = target(W >> 1, H >> 1, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), out = target(W, H, { depthBuffer: false });
   G.own.uRefl.value = refl.texture; G.own.uRes.value.set(W, H);
   const C = clouds(engine), acc = averager(engine, W, H), fog = haze(U, main.texture, main.depthTexture);
   const comp = new THREE.ShaderMaterial({ uniforms: { a: { value: null }, k: { value: 1 } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: 'uniform sampler2D a; uniform float k; varying vec2 vUv; void main(){ gl_FragColor = texture2D(a, vUv)*k; }', transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });

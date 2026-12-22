@@ -4,16 +4,17 @@
 import * as THREE from 'three';
 import { state, rel as pathRel } from '../core/path.js';
 import { ANCHORS } from '../core/space.js';
-import { LY, DEG, rng, smooth, lerp, add, sub, mul, dot, len, norm, cross, quatApply } from '../core/math.js';
+import { LY, DEG, rng, smooth, lerp, sub, mul, norm, quatApply } from '../core/math.js';
 import { SHUTTER } from '../core/look.js';
 import { viewMatrix } from './sky.js';
 import { makeClouds, NB } from './galaxy-clouds.js';
-import { VOL_VERT, VOL_FRAG, CLOUD_FRAG, STAR_VERT, STAR_FRAG, LOCAL_VERT, LOCAL_FRAG, FALL_VERT, NEB_VERT, NEB_FRAG, FAR_VERT, FAR_FRAG, BACK_FRAG } from './galaxy-shaders.js';
+import { VOL_VERT, VOL_FRAG, DUST_FRAG, CLOUD_FRAG, STAR_VERT, STAR_FRAG, LOCAL_VERT, LOCAL_FRAG, FALL_VERT, NEB_VERT, NEB_FRAG, FAR_VERT, FAR_FRAG, BACK_FRAG } from './galaxy-shaders.js';
 
 const DIR = '/assets/large/galaxy/';
 const bin = async (f, tool = 'galaxy') => { const r = await fetch(f); if (!r.ok) throw Error(`missing ${f} (run node tools/prepare-${tool}.mjs)`); return r.arrayBuffer(); };
 const sunG = mul(sub(ANCHORS.sun, ANCHORS.gc), 1 / LY);
 const SHELL = 13000;                                               // how far off the far band is painted, light years
+const CLOUD = [Math.cos(-3 * DEG) * Math.cos(26 * DEG), Math.cos(-3 * DEG) * Math.sin(26 * DEG), Math.sin(-3 * DEG)];      // the way to the Scutum star cloud
 const mod = (a, b) => ((a % b) + b) % b;
 
 export async function create(engine) {
@@ -36,7 +37,9 @@ export async function create(engine) {
   const quiet = { transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor };
   const additive = { ...quiet, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }, over = { ...quiet, blendDst: THREE.OneMinusSrcAlphaFactor };
 
-  const vol = new THREE.ShaderMaterial({ ...over, vertexShader: VOL_VERT, fragmentShader: VOL_FRAG, uniforms: { ...shared, ...eye, ...sun, pixAng: u(0.001), phase: u(0.5), fade: u(1), gain: u(1) } });
+  const vol = new THREE.ShaderMaterial({ ...over, vertexShader: VOL_VERT, fragmentShader: VOL_FRAG, uniforms: { ...shared, ...eye, ...sun, pixAng: u(0.001), phase: u(0.5), fade: u(1), gain: u(1), oldK: u(1) } });
+  const camPrev = u(new THREE.Vector3());
+  const specks = new THREE.ShaderMaterial({ ...additive, vertexShader: VOL_VERT, fragmentShader: DUST_FRAG, uniforms: { ...shared, ...eye, ...move, camPrev, fade: u(1), k: u(1), S: u(S), trail: u(1) } });
   const vec4s = () => u(Array.from({ length: NB }, () => new THREE.Vector4()));
   const cloud = new THREE.ShaderMaterial({ ...over, vertexShader: VOL_VERT, fragmentShader: CLOUD_FRAG, uniforms: { ...eye, noiseTex: shared.noiseTex, toLight: u(new THREE.Vector3(1, 0, 0)), phase: vol.uniforms.phase, pixAng: vol.uniforms.pixAng, fade: u(1), nBlob: u(0), blobP: vec4s(), blobK: vec4s(), blobQ: vec4s() } });
   const back = new THREE.ShaderMaterial({ ...over, vertexShader: VOL_VERT, fragmentShader: BACK_FRAG, uniforms: { ...eye, sky: u(sky), k: u(1), w: u(1), lod: u(0), rich: u(0), shift: u(new THREE.Vector3()),
@@ -48,7 +51,7 @@ export async function create(engine) {
   const starGeo = new THREE.BufferGeometry();
   starGeo.setAttribute('position', new THREE.InterleavedBufferAttribute(sb, 3, 0));
   starGeo.setAttribute('col', new THREE.InterleavedBufferAttribute(sbytes, 4, 12, true));
-  const starMat = new THREE.ShaderMaterial({ ...additive, vertexShader: STAR_VERT, fragmentShader: STAR_FRAG, uniforms: { ...shared, ...move, ...sun, camPrev: u(new THREE.Vector3()), k: u(1), S: u(S), nearFade: u(100), farFade: u(1e9), trail: u(1), fade: u(1) } });
+  const starMat = new THREE.ShaderMaterial({ ...additive, vertexShader: STAR_VERT, fragmentShader: STAR_FRAG, uniforms: { ...shared, ...move, ...sun, camPrev, k: u(1), S: u(S), nearFade: u(100), farFade: u(1e9), trail: u(1), fade: u(1) } });
   const starScene = scene(new THREE.Points(starGeo, starMat));
 
   // ---------- the near stars ----------
@@ -62,13 +65,13 @@ export async function create(engine) {
   const locScene = scene(new THREE.Mesh(locGeo, locMat));
 
   // ---------- stars for the fall home ----------
-  const FN = 170000, fp = new Float32Array(FN * 3), fc = new Uint8Array(FN * 4);
+  const FN = 260000, fp = new Float32Array(FN * 3), fc = new Uint8Array(FN * 4);
   { const R = rng(9107); for (let i = 0; i < FN; i++) {
     const d = 1.5 * Math.pow(26000, R()), z = 2 * R() - 1, a = 2 * Math.PI * R(), s = Math.sqrt(1 - z * z);
     fp.set([d * s * Math.cos(a), d * s * Math.sin(a), d * z * Math.min(1, 420 / d)], i * 3); fc.set(paint(R, Math.min(50, 0.13 * Math.pow(R() + 1e-9, -0.62))), i * 4);
   } }
   const fallGeo = new THREE.BufferGeometry(); fallGeo.setAttribute('position', new THREE.BufferAttribute(fp, 3)); fallGeo.setAttribute('col', new THREE.BufferAttribute(fc, 4, true));
-  const fallMat = new THREE.ShaderMaterial({ ...additive, vertexShader: FALL_VERT, fragmentShader: STAR_FRAG, uniforms: { sunRel: u(new THREE.Vector3()), view: move.view, k: u(1), S: u(S), fade: u(1) } });
+  const fallMat = new THREE.ShaderMaterial({ ...additive, vertexShader: FALL_VERT, fragmentShader: STAR_FRAG, uniforms: { ...move, sunRel: u(new THREE.Vector3()), sunPrev: u(new THREE.Vector3()), k: u(1), S: u(S), fade: u(1) } });
   const fallScene = scene(new THREE.Points(fallGeo, fallMat));
 
   // ---------- pink gas over the whole disk ----------
@@ -95,14 +98,18 @@ export async function create(engine) {
       const t = ctx.t, inside = t < 72, falling = t > 90.6, P = mul(ctx.rel('gc'), -1 / LY), height = Math.abs(P[2]);
       const shift = mul(sub(P, sunG), 1 / SHELL);                                                      // how far we are from the Sun, for the far band
       // label: the bright star cloud in the band ahead
-      ctx.label('orion', sub(mul([Math.cos(-2.4 * DEG) * Math.cos(26.5 * DEG), Math.cos(-2.4 * DEG) * Math.sin(26.5 * DEG), Math.sin(-2.4 * DEG)], SHELL * LY), mul(shift, SHELL * LY)));
+      // (while the camera is still turning toward it, the ring waits beside the title and then settles on it)
+      if (inside) {
+        const p = ctx.project(sub(mul(CLOUD, SHELL * LY), mul(shift, SHELL * LY))), w = smooth(53.15, 53.95, t);
+        ctx.labelPx('orion', lerp(770, p?.[0] ?? 770, p ? w : 0), lerp(372, p?.[1] ?? 372, p ? w : 0));
+      }
       const arm = inside ? smooth(50.6, 53.0, t) : 1 - smooth(80.8, 82.6, t);                           // things that belong to the view from inside
       const disk = inside ? 0 : smooth(79.7, 81.5, t) * (1 - smooth(91.98, 92.42, t));
       if (arm <= 0 && disk <= 0 && t < 91) return;
       const c = ctx.camera(0.5, 4e6), tanH = Math.tan(ctx.fov * DEG / 2), v = vol.uniforms, target = ctx.target;
       const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), Q = camG(prev);
       shared.camP.value.set(...P); eye.invProj.value.copy(c.projectionMatrixInverse); eye.camRot.value.setFromMatrix4(c.matrixWorld);
-      viewMatrix(ctx.state.q, move.view.value); viewMatrix(prev.q, move.viewPrev.value); move.f.value = ctx.height / 2 / tanH;
+      viewMatrix(ctx.state.q, move.view.value); viewMatrix(prev.q, move.viewPrev.value); move.f.value = ctx.height / 2 / tanH; camPrev.value.set(...Q);
       v.pixAng.value = 2 * tanH / ctx.height; v.phase.value = ((ctx.sub + 0.5) / ctx.count + ctx.frame * 0.618034) % 1;
       sun.sunDim.value = 0.55 * smooth(84, 87, t) * (1 - smooth(90.9, 91.5, t));
 
@@ -112,13 +119,14 @@ export async function create(engine) {
         const b = back.uniforms; b.w.value = bw; b.k.value = 1.1 * 1.15; b.shift.value.set(...shift); b.rich.value = inside ? smooth(52.6, 55.2, t) : 1;
         b.lod.value = Math.max(0, Math.log2(ctx.fov / ctx.height / (360 / 8192)) - 0.2); engine.pass(back, target);
       }
-      if (disk > 0) { v.fade.value = disk; v.gain.value = lerp(0.6, 1.0, smooth(80.8, 84.5, t)); engine.pass(vol, target); }
+      if (disk > 0) { v.fade.value = disk; v.gain.value = lerp(0.6, 1.0, smooth(81, 84.8, t)); v.oldK.value = lerp(0.16, 0.9, smooth(1000, 55000, height)); engine.pass(vol, target);
+        specks.uniforms.fade.value = disk; specks.uniforms.k.value = lerp(1.8, 0.9, smooth(600, 12000, height)); specks.uniforms.trail.value = falling ? 0 : 1; engine.pass(specks, target); }
       if (!inside && t > 82) { const f = farMat.uniforms.fade.value = smooth(83, 86.5, t) * (1 - smooth(90.9, 91.6, t)); if (f > 0) ctx.draw(farScene, 0.5, 4e6); }
 
       // stars of the whole galaxy; from inside only those within a few thousand light years
       const s = starMat.uniforms, high = smooth(1000, 26000, height), all = inside ? arm : smooth(78.5, 79.5, t) * (1 - smooth(92.0, 92.45, t));
       if (all > 0) {
-        s.fade.value = all; s.camPrev.value.set(...Q); s.k.value = inside ? 1.0 : lerp(1.0, 2.0, high); s.nearFade.value = lerp(420, 90, high); s.farFade.value = inside ? 9000 : lerp(9000, 4e5, smooth(80, 83, t)); s.trail.value = falling ? 0 : 1;
+        s.fade.value = all; s.k.value = inside ? 1.0 : lerp(1.0, 1.55, high); s.nearFade.value = lerp(420, 90, high); s.farFade.value = inside ? 9000 : lerp(9000, 4e5, smooth(80, 83, t)); s.trail.value = falling ? 0 : 1;
         ctx.draw(starScene, 0.5, 4e6);
         if (disk > 0) { nebMat.uniforms.fade.value = disk; nebMat.uniforms.k.value = 0.5 * smooth(1500, 12000, height); if (nebMat.uniforms.k.value > 0) ctx.draw(nebScene, 0.5, 4e6); }
       }
@@ -136,8 +144,8 @@ export async function create(engine) {
         engine.pass(cloud, target);
       }
       loc(0, 650);
-      if (t > 91) { const g = smooth(91.45, 91.85, t) * (1 - smooth(92.4, 92.9, t)); if (g > 0) { fallMat.uniforms.fade.value = g; fallMat.uniforms.k.value = 1.5; fallMat.uniforms.sunRel.value.set(...mul(ctx.rel('sun'), 1 / LY)); ctx.draw(fallScene, 0.5, 4e6); } }
+      if (t > 91) { const g = smooth(91.35, 91.8, t) * (1 - smooth(92.4, 92.9, t)); if (g > 0) { fallMat.uniforms.fade.value = g; fallMat.uniforms.k.value = 2.6; fallMat.uniforms.sunRel.value.set(...mul(ctx.rel('sun'), 1 / LY)); fallMat.uniforms.sunPrev.value.set(...mul(pathRel(prev, 'sun'), 1 / LY)); ctx.draw(fallScene, 0.5, 4e6); } }
     },
-    dispose() { for (const o of [map, base, noiseTex, sky, back, vol, cloud, ...drop]) o.dispose(); },
+    dispose() { for (const o of [map, base, noiseTex, sky, back, vol, specks, cloud, ...drop]) o.dispose(); },
   };
 }

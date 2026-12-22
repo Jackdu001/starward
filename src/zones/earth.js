@@ -25,7 +25,7 @@ void main(){ vec2 uv = gl_FragCoord.xy / vec2(256.,64.); float m = uv.x*2.-1., m
 
 const EARTH = `${ATMOS}${NOISE}
 uniform sampler2D lut, japan, world, day, water, clouds;
-uniform vec3 uO, uSun; uniform float uPix, uAlt, uFade, uDot, uCloudVis, uLampBlur, uZoom;
+uniform vec3 uO, uSun, uSmear; uniform float uPix, uAlt, uFade, uDot, uCloudVis, uLampBlur, uZoom;
 const float LAT0 = ${(LAT * DEG).toFixed(9)}, LON0 = ${(LON * DEG).toFixed(9)}, HC = 7.0;
 mat3 toEcef(){ return mat3(vec3(-sin(LON0), cos(LON0), 0.), vec3(-sin(LAT0)*cos(LON0), -sin(LAT0)*sin(LON0), cos(LAT0)), vec3(cos(LAT0)*cos(LON0), cos(LAT0)*sin(LON0), sin(LAT0))); }
 vec3 sunT(float h, float mu){ float m = sign(mu)*sqrt(abs(mu)); vec3 od = textureLod(lut, vec2(m*.5+.5, sqrt(clamp(h/TOP,0.,1.))), 0.).rgb; return extinct(od); }
@@ -68,10 +68,10 @@ float cloudAt(Geo g, float fp, float blur){
   float clear = mix(.3, 1., smoothstep(5., 16., length(dj)));   // Japan kept mostly open so its lights read
   return clamp((c*1.25 - .06 + n*1.1*smoothstep(.02,.35,c))*clear, 0., 1.); }
 
-void main(){
-  vec3 d = normalize(vRay), o = uO; float b = dot(o,d); vec3 perp = o - d*b; float pp = length(perp);
-  if (uDot > 0.) { float a = length(cross(d, -normalize(o)))/uPix; float k = dot(d, -normalize(o)) > 0. ? exp(-a*a*1.2) : 0.; frag = vec4(vec3(.35,.55,.95)*uDot*k, k*.5)*uFade; return; }
-  float outer = R + TOP; if (pp > outer + 30.*uPix*abs(b) || (b > 0. && length(o) > outer)) { frag = vec4(0.); return; }
+vec4 picture(vec3 d){
+  vec3 o = uO; float b = dot(o,d); vec3 perp = o - d*b; float pp = length(perp);
+  if (uDot > 0.) { float a = length(cross(d, -normalize(o)))/uPix; float k = dot(d, -normalize(o)) > 0. ? exp(-a*a*1.2) : 0.; return vec4(vec3(.35,.55,.95)*uDot*k, k*.5); }
+  float outer = R + TOP; if (pp > outer + 30.*uPix*abs(b) || (b > 0. && length(o) > outer)) return vec4(0.);
   float tc = -b;                                                   // distance to the closest point of the ray
   float disc = R*R - pp*pp; bool hit = disc > 0. && tc > 0.;
   float tg = hit ? tc - sqrt(disc) : 1e9;
@@ -101,7 +101,9 @@ void main(){
     // Ground at night: faint blue light on land, nearly black sea.
     vec3 land = vec3(.0075,.0125,.026) + dot(alb,vec3(.3,.6,.1))*vec3(.085,.12,.2);
     vec3 moonlit = mix(land, vec3(.0021,.0048,.0135), wet);
-    ground += moonlit*(1. - dayF*.8)*(1. + .6*smoothstep(3000., 30000., uAlt));
+    // Close to Tokyo the picture is exposed for its bright lamps, so unlit land sinks to the darkness of the city scene (wide and gradual: no edge where that scene ends).
+    float dusk = 1. - (1. - smoothstep(420., 1300., uAlt))*(1. - smoothstep(60., 420., length(p - vec3(0.,0.,R)) + 60.*(vnoise(g.e*R/70.) - .5)));
+    ground += moonlit*mix(.13, 1., dusk)*(1. - dayF*.8)*(1. + .6*smoothstep(3000., 30000., uAlt));
     // City lamps, warm white. The thinner the cloud above, the sharper they show.
     float street = 1.;
     if (fp < 2.) {                                               // finer than the data: broad districts only (dots read as static)
@@ -162,7 +164,13 @@ void main(){
     float uneven = .45 + 1.1*vnoise(normalize(q)*5.5 + 2.);
     col += vec3(.20,1.,.52)*(path*1.6e-5 + wide*1.3e-5)*uneven*night*(hit ? .35 : 1.);
   }
-  frag = vec4(col, alpha)*uFade;
+  return vec4(col, alpha);
+}
+void main(){
+  vec3 d = normalize(vRay); float n = clamp(ceil(length(uSmear)/uPix*2.), 1., 9.), w = 0.; vec4 sum = vec4(0.);
+  if (n < 2.) { frag = picture(d)*uFade; return; }
+  for (float k=0.; k<n; k++) { float x = ((k + .5)/n)*2. - 1., a = 1. - abs(x) + 1e-3; sum += picture(normalize(d + uSmear*x*1.1))*a; w += a; }     // on the move: melted into the neighbouring moments, like the Moon
+  frag = sum/w*uFade;
 }`;
 
 const MOON = `
@@ -184,13 +192,14 @@ vec4 moon(vec3 d){
   float lod = max(0., log2(fp/5.3));
   vec3 alb = textureLod(map, uv, lod).rgb;
   float mu0 = max(dot(nb, uSun), 0.)*smoothstep(-.04,.08,dot(n,uSun)), mv = max(dot(n,-d), .05);
-  vec3 col = alb*3.2*(1.6*mu0/(mu0+mv+1e-4) + .9*mu0)*.55 + alb*vec3(.012,.02,.038);
+  vec3 col = alb*3.2*(1.6*mu0/(mu0+mv+1e-4) + .9*mu0)*.55 + alb*vec3(.009,.010,.012);
   return vec4(col*uGain*cov, cov);
 }
 void main(){
-  vec3 d = normalize(vRay); float n = clamp(ceil(length(uSmear)/uPix*1.5), 1., 24.); vec4 sum = vec4(0.);
-  for (float k=0.; k<n; k++) sum += moon(normalize(d + uSmear*((k + .5)/n - .5)));
-  frag = sum/n;
+  // Drawn out along its movement over the steps to both neighbouring moments, fading toward the ends, so the moments melt together.
+  vec3 d = normalize(vRay); float n = clamp(ceil(length(uSmear)/uPix*3.), 1., 40.), w = 0.; vec4 sum = vec4(0.);
+  for (float k=0.; k<n; k++) { float x = ((k + .5)/n)*2. - 1., a = 1. - abs(x) + 1e-3; sum += moon(normalize(d + uSmear*x*1.1))*a; w += a; }
+  frag = sum/w;
 }`;
 
 /** Lunar heights: raw 16-bit, half-metre steps above 1727.4 km, rows from north to south. */
@@ -209,7 +218,7 @@ export async function create(engine) {
   const lutMat = rayMaterial(LUT, {}); lutMat.blending = THREE.NoBlending; engine.pass(lutMat, lut);
   const u = v => ({ value: v }), V = () => new THREE.Vector3();
   const sunE = enuOf(norm(sub(ANCHORS.sun, ANCHORS.earth)));
-  const earth = rayMaterial(EARTH, { lut: u(lut.texture), japan: u(japan), world: u(world), day: u(day), water: u(water), clouds: u(clouds), uO: u(V()), uSun: u(V().set(...sunE)), uAlt: u(1), uFade: u(1), uDot: u(0), uCloudVis: u(1), uLampBlur: u(1), uZoom: u(0) });
+  const earth = rayMaterial(EARTH, { lut: u(lut.texture), japan: u(japan), world: u(world), day: u(day), water: u(water), clouds: u(clouds), uO: u(V()), uSun: u(V().set(...sunE)), uAlt: u(1), uFade: u(1), uDot: u(0), uCloudVis: u(1), uLampBlur: u(1), uZoom: u(0), uSmear: u(V()) });
   // The Moon keeps one face to the Earth.
   const mx = norm(sub(ANCHORS.earth, ANCHORS.moon)), mz = norm(sub(ECL_NORTH, mul(mx, dot(ECL_NORTH, mx)))), my = cross(mz, mx);
   const moon = rayMaterial(MOON, { map: u(moonMap), height: u(height), uC: u(V()), uX: u(V().set(...mx)), uY: u(V().set(...my)), uZ: u(V().set(...mz)), uSun: u(V().set(...norm(sub(ANCHORS.sun, ANCHORS.moon)))), uSmear: u(V()), uGain: u(1) });
@@ -223,7 +232,9 @@ export async function create(engine) {
     const a = leave(9.25, x => rel(x, 'moon'), 1737.4e3, [[t, p[0], p[1], moon0[2] * k], [t + 1, p[0], p[1], moon0[2] * k]])(s);
     return { m: a.seen, q: a.q, at: a.v };
   };
-  const inCamera = t => { const s = state(t); return quatApply(quatInv(s.q), norm(moonAt(s).at)); };
+  const inCamera = (t, at) => { const s = state(t); return quatApply(quatInv(s.q), norm(at(s))); };
+  /** How far something moves over the screen from one blended moment to the next, as a change of ray direction. at(state) = where it appears. */
+  const smear = (ctx, at, q) => { const h = SHUTTER / 120 / ctx.count, a = inCamera(ctx.t - h, at), b = inCamera(ctx.t + h, at), d = quatApply(ctx.state.q, sub(b, a)); return q ? quatApply(q, d) : d; };
   return {
     render(ctx) {
       const t = ctx.t, fade = t < 50 ? smooth(5.0, 5.5, t) : 1 - smooth(95.05, 95.38, t);
@@ -234,11 +245,11 @@ export async function create(engine) {
       // not when it is behind the Earth: the globe fades out near the ground and the Moon would show through
       const hidden = len(m) > dist && Math.acos(clamp(dot(norm(mq ? mAt : m), norm(c)), -1, 1)) < Math.asin(Math.min(R_EARTH / dist, 1));
       if (mpx > 0.6 && !hidden) { aim(moon, ctx, null, mq);
-        const h = SHUTTER / 120 / ctx.count, a = inCamera(t - h), b = inCamera(t + h); let d = quatApply(ctx.state.q, [b[0] - a[0], b[1] - a[1], b[2] - a[2]]); if (mq) d = quatApply(mq, d);
-        moon.uniforms.uSmear.value.set(...d); moon.uniforms.uGain.value = 1 + 1.6 * (1 - smooth(9, 30, mpx)); moon.uniforms.uC.value.set(m[0] / 1e3, m[1] / 1e3, m[2] / 1e3); engine.pass(moon, ctx.target); }
+        moon.uniforms.uSmear.value.set(...smear(ctx, s => moonAt(s).at, mq)); moon.uniforms.uGain.value = 1 + 1.6 * (1 - smooth(9, 30, mpx)); moon.uniforms.uC.value.set(m[0] / 1e3, m[1] / 1e3, m[2] / 1e3); engine.pass(moon, ctx.target); }
       const e = earth.uniforms, o = enuOf(c);
       aim(earth, ctx, [EAST, NORTH, UP], st?.q); e.uO.value.set(-o[0] / 1e3, -o[1] / 1e3, -o[2] / 1e3); e.uAlt.value = alt; e.uLampBlur.value = 1 + 2.2 * smooth(92.6, 93.0, t) * (1 - smooth(93.9, 94.4, t)); e.uFade.value = fade;
       e.uDot.value = rpx < 1.6 ? clamp(rpx * rpx * 0.5, 0.12, 0.6) * smooth(0, 0.05, rpx) : 0;
+      e.uSmear.value.set(...(gone && rpx > 3 ? enuOf(smear(ctx, s => away(s).v, st.q)) : [0, 0, 0]));
       const h = SHUTTER / 120, d0 = len(rel(state(Math.max(t - h, 0)), 'earth')), d1 = len(rel(state(Math.min(t + h, 96.99)), 'earth'));
       e.uZoom.value = gone ? 0 : Math.abs(Math.log(d1 / d0)) / ctx.count;          // how much the picture grows or shrinks between two blended moments
       if (fade > 0 && (rpx >= 1.6 || rpx > 0.001)) engine.pass(earth, ctx.target);

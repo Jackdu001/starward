@@ -16,14 +16,21 @@ vec4 craters(vec3 p, float seed){
   for (int z=0; z<2; z++) for (int y=0; y<2; y++) for (int x=0; x<2; x++){
     vec3 c = i + vec3(x,y,z); float h = hash13(c + seed); if (h < .35) continue;
     vec3 o = c + .5 + (vec3(hash13(c+seed+1.7), hash13(c+seed+9.2), hash13(c+seed+4.4)) - .5)*.6;
-    float rad = .14 + .34*pow(hash13(c+seed+2.9), 2.); vec3 d = p - o; float l = length(d), q = l/rad; if (q > 1.6) continue;
-    float bowl = q < 1. ? q*q - 1. : 0., rim = .45*exp(-pow((q-1.)/.22, 2.));
-    float dh = (q < 1. ? 2.*q : 0.) - rim*2.*(q-1.)/.0484;
-    sum += vec4((bowl + rim)*rad, dh * d/max(l,1e-4));
+    // many small, few large; most are old and worn, with hardly any rim left
+    float rad = .10 + .38*pow(hash13(c+seed+2.9), 4.), age = pow(hash13(c+seed+6.3), 1.6); vec3 d = p - o; float l = length(d), q = l/rad*(1. + .22*(vnoise(p*2.6/rad*.35 + seed) - .5)); if (q > 1.6) continue;
+    float deep = .22 + .78*age, bowl = q < 1. ? q*q - 1. : 0., rim = .42*age*exp(-pow((q-1.)/.24, 2.));
+    float dh = (q < 1. ? 2.*q : 0.) - rim*2.*(q-1.)/.0576;
+    sum += vec4((bowl + rim)*rad, dh * d/max(l,1e-4))*deep;
   }
   return sum; }
 
-float shell(float h, float at, float w, float fp){ float s = max(w, fp*.9); return exp(-pow((h - at)/s, 2.))*w/s; }
+// Pluto's haze, seen edge-on: one smooth glow that thins with height. Inside it lie many faint layers, unevenly spaced, that
+// strengthen, thin out and merge along the edge. h = height in radii, up = the place on the globe below.
+float haze(float h, vec3 up, float fp){
+  float lift = .010*(vnoise(up*2.3 + 5.) - .5), z = h + lift, soft = smoothstep(.011, .004, fp);
+  float a = vnoise(vec3(z*58., up.xy*1.3)) - .5, b = vnoise(vec3(z*131. + 9., up.yz*2.1)) - .5, here = .35 + 1.1*vnoise(up*3.1 + 20.);
+  float layers = 1. + (a*.62*here + b*.42*(1.3 - .8*here))*soft*smoothstep(0., .012, h)*smoothstep(.17, .07, h);
+  return (.85*exp(-h/.038) + .15*exp(-h/.085))*layers*smoothstep(.30, .16, h); }
 
 float ringAlpha(float r, out vec3 colour){
   float u = (r*60268. - 74050.)/66450.; colour = vec3(0.);
@@ -54,15 +61,17 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     vec3 alb = pow(tex, vec3(2.2));
     float g = dot(textureGrad(map, uv + vec2(.0006,0.), dx, dy).rgb - textureGrad(map, uv - vec2(.0006,0.), dx, dy).rgb, vec3(.33));
     float h = dot(textureGrad(map, uv + vec2(0.,.0012), dx, dy).rgb - textureGrad(map, uv - vec2(0.,.0012), dx, dy).rgb, vec3(.33));
-    vec4 cr = craters(p*26., 3.), cr2 = craters(p*71., 8.);
-    vec3 g3 = cr.yzw*.085 + cr2.yzw*.035*smoothstep(.006, .002, fp);
+    float ice = smoothstep(1.23, 1.33, lat + (vnoise(p*14.)-.5)*.22 + (vnoise(p*50.)-.5)*.09);
+    vec4 cr = craters(p*21., 3.), cr2 = craters(p*58., 8.);
+    float rough = (1. - ice)*(.25 + .75*smoothstep(.35, .62, vnoise(p*3.1 + 2.)*.7 + vnoise(p*8.)*.3))*mix(.45, 1., smoothstep(.02, .32, mu0));      // old cratered highlands, smooth plains
+    vec3 g3 = (cr.yzw*.085 + cr2.yzw*.045*smoothstep(.006, .002, fp))*rough;
+    float broad = dot(textureGrad(map, uv, dx*7., dy*7.).rgb, vec3(.33)); alb *= pow(clamp(dot(tex, vec3(.33))/max(broad, .05), .75, 1.3), .55);          // crisper dust streaks
     vec3 nb = normalize(n - (east*g + north*h)*2.2 - (g3 - n*dot(g3,n))*1.4);
     float fine = mix(.5, vnoise(p*140.), smoothstep(.007,.003,fp))*.7 + mix(.5, vnoise(p*300.), smoothstep(.003,.0012,fp))*.3;
     alb *= (.84 + .32*fine) * vec3(1.02, 1.0, .86);
     alb = mix(vec3(dot(alb, vec3(.3,.6,.1))), alb, .72)*vec3(.88,1.19,.74);
     alb *= pow(dot(alb, vec3(.3,.6,.1))/.19, .28);                                  // a little more contrast
     alb *= .80 + .40*smoothstep(.25,.75, vnoise(p*7. + vnoise(p*19.))*.65 + vnoise(p*31.)*.35);
-    float ice = smoothstep(1.23, 1.33, lat + (vnoise(p*14.)-.5)*.22 + (vnoise(p*50.)-.5)*.09);
     alb = mix(alb, vec3(.58,.54,.5)*(.7 + .6*vnoise(p*38.))*(.85 + .3*fine), ice*.93);
     float l = max(dot(nb,L), 0.)*smoothstep(-.08,.12,mu0);
     vec3 col = alb*pow(max(l,0.), .9)*pow(mu+.05, -.08)*1.75;
@@ -82,13 +91,13 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     res = alb*pow(soft, 1.1)*(.34 + .70*pow(mu,.6))*1.3 + vec3(.2,.19,.16)*pow(1.-mu,4.)*smoothstep(-.15,.4,mu0); }
   else if (uKind == 2 || uKind == 3) {
     vec3 alb = pow(tex, vec3(2.2));
-    if (uKind == 2) { float l = dot(alb, vec3(.3,.6,.1)); alb = max(mix(vec3(l), alb, 1.18), 0.)*vec3(1.04,.99,.92);
+    if (uKind == 2) { float l = dot(alb, vec3(.3,.6,.1)); alb = max(mix(vec3(l), alb, .92), 0.)*vec3(1.05,.99,.91);
       vec2 spot = (uv - SPOT)/vec2(.022,.030); spot.x -= floor(spot.x*.022 + .5)/.022;
       alb *= mix(vec3(1.), vec3(.95,.66,.55), exp(-pow(dot(spot,spot), 2.))); }
     else { float l = dot(alb, vec3(.3,.6,.1)); alb = mix(vec3(l), alb, .85)*vec3(1.06,1.,.86); }
     alb *= .93 + .14*vnoise(vec3(p.xy*9., p.z*70.) + vnoise(p*14.)*1.5);
     vec3 col = alb*lambert*limb*2.3;
-    res = col + vec3(.05,.07,.1)*pow(1.-mu,3.)*smoothstep(0.,.5,mu0)*.5 + alb*vec3(.016,.022,.036)*(1. - smoothstep(-.1,.25,mu0)); }
+    res = col + vec3(.05,.07,.1)*pow(1.-mu,3.)*smoothstep(0.,.5,mu0)*.5 + alb*vec3(.011,.012,.014)*(1. - smoothstep(-.1,.25,mu0)); }
   else if (uKind == 4 || uKind == 5) {                       // ice giants: both pale; Neptune only a shade bluer
     float t = dot(tex, vec3(.3,.6,.1));
     float bands = vnoise(vec3(p.z*11., 2., 3.))*.6 + vnoise(vec3(p.z*29., 7., 1.) + p*2.)*.4;
@@ -96,9 +105,10 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     if (uKind == 5) alb *= 1. + .5*(t - dot(textureLod(map, uv, 6.).rgb, vec3(.3,.6,.1)));
     alb = mix(alb, vec3(.62,.74,.76), smoothstep(.7, 1.25, abs(lat))*(uKind == 4 ? .55 : .15));
     vec3 col = alb*lambert*pow(max(mu,0.), .45)*1.6;
-    res = col + vec3(.12,.2,.3)*pow(1.-mu,3.)*smoothstep(0.,.4,mu0)*.5 + alb*vec3(.016,.022,.036)*(1. - smoothstep(-.1,.25,mu0)); }
+    res = col + vec3(.12,.2,.3)*pow(1.-mu,3.)*smoothstep(0.,.4,mu0)*.5 + alb*vec3(.012,.014,.018)*(1. - smoothstep(-.1,.25,mu0)); }
   else if (uKind == 6) {                               // Pluto: New Horizons colour, with relief
-    vec3 alb = pow(tex, vec3(2.2))*1.35;
+    vec3 alb = pow(tex, vec3(2.2))*1.35;                                          // the map's colours are strengthened: bring them back to what an eye would see
+    float grey = dot(alb, vec3(.3,.6,.1)); alb = max(mix(vec3(grey), alb, .47), 0.); alb *= mix(vec3(1.02,1.,.90), vec3(1.), smoothstep(.10, .42, grey));
     vec2 e = vec2(1./4096., 0.)*max(1., fp/.0016);
     float g = dot(textureGrad(map, uv + e, dx, dy).rgb - textureGrad(map, uv - e, dx, dy).rgb, vec3(.33));
     float h = dot(textureGrad(map, uv + e.yx*2., dx, dy).rgb - textureGrad(map, uv - e.yx*2., dx, dy).rgb, vec3(.33));
@@ -109,8 +119,8 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     float l = max(dot(nb,L), 0.)*smoothstep(-.05,.1,mu0);
     alb *= .94 + .12*vnoise(p*230.);
     vec3 col = alb*(1.3*l/(l+mu+.05) + .55*l)*.95;
-    col += vec3(.10,.17,.34)*pow(1.-mu, 3.)*smoothstep(-.1,.5,mu0)*.45;
-    res = col + alb*.028*vec3(.8,.9,1.15) + alb*vec3(.046,.066,.108)*(.3 + .7*mu)*(1. - smoothstep(-.1,.2,mu0)); }
+    col += vec3(.10,.15,.26)*pow(1.-mu, 4.)*smoothstep(-.1,.5,mu0)*.20;
+    res = col + alb*vec3(.024,.030,.042)*(.35 + .65*mu)*(1. - .7*smoothstep(-.35,.35,mu0)); }
   else {                                               // Charon: grey, cratered, with a dull reddish cap on the pole and a long rift.
   vec4 c1 = craters(p*5., 21.), c2 = craters(p*13., 31.), c3 = craters(p*34., 41.);
   vec3 g3 = c1.yzw*.16 + c2.yzw*.11 + c3.yzw*.07*smoothstep(.02,.006,fp);
@@ -145,16 +155,16 @@ void main(){
     vec3 hz = vec3(0.);
     if (uKind == 0) hz = vec3(.4,.3,.2)*exp(-h/.009)*sunUp*.28;
     if (uKind == 1) hz = vec3(.55,.5,.38)*exp(-h/.012)*sunUp*.6;
-    if (uKind == 6) {                                  // thin separate haze layers, brightest toward the hidden Sun
-      float layers = .07*exp(-h/.035) + shell(h,.006,.0055,fp) + .72*shell(h,.032,.0050,fp) + .50*shell(h,.060,.0055,fp) + .30*shell(h,.092,.0075,fp);
+    if (uKind == 6) {                                  // brightest toward the Sun, bluer away from it
       vec3 across = L - rd*dot(L, rd)/dot(rd, rd);
       float side = length(across) > 1e-4 ? .5 + .5*dot(normalize(q), normalize(squash(across))) : .5;
-      float back = pow(fwd, 2.5);
-      hz = mix(vec3(.20,.38,.80), vec3(.62,.70,.86), pow(side, 6.)*back)*layers*(.04*sunUp + back*(.22 + 9.5*pow(side, 4.))); }
+      float back = pow(fwd, 2.);
+      hz = mix(vec3(.17,.33,.72), vec3(.50,.63,.86), pow(side, 5.))*haze(h, up, fp)*(.035*sunUp + back*(.28 + 2.5*pow(side, 4.))); }
     col += hz*(1. - alpha);
   } else if (uKind == 6 && cov > 0.) {
     vec3 across = L - rd*dot(L, rd)/dot(rd, rd);
-    col += vec3(.14,.26,.55)*pow(max(dot(normalize(rd),normalize(L)),0.), 3.)*smoothstep(.93, 1., pp)*(.08 + .5*pow(max(dot(normalize(q), normalize(squash(across))), 0.), 3.));
+    float side = length(across) > 1e-4 ? .5 + .5*dot(normalize(q), normalize(squash(across))) : .5, back = pow(max(dot(normalize(rd),normalize(L)),0.), 2.);
+    col += mix(vec3(.17,.33,.72), vec3(.50,.63,.86), pow(side, 5.))*back*(.28 + 2.5*pow(side, 4.))*(.42*exp(-(1. - pp)/.018) + .05*exp(-(1. - pp)/.10))*cov;      // the same air in front of the globe
   }
   // Rings: in front of or behind the globe.
   if (uRing > 0. && abs(rd.z) > 1e-5) {

@@ -15,18 +15,17 @@ float hash(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33
 // How much of the thin dust layer lies between the camera and the point p: returns the optical depth.
 float dustTo(vec3 p){
   vec3 d = camP - p; float len = length(d); d /= max(len, 1e-3);
-  const float H = 90.0;
+  const float H = 90.0; float tau = 0.0;
   if (abs(d.z) > 0.15) {
     float part = 0.5 * abs(tanh(camP.z / H) - tanh(p.z / H));
-    if (part < 0.002) return 0.0;
-    vec4 m = layers(p.xy + d.xy * clamp(-p.z / d.z, 0.0, len), 1.0);
-    return m.g * 3.4 * part / abs(d.z);
-  }
-  float tau = 0.0, L = min(len, 14000.0);
-  for (int i = 0; i < 6; i++) {
-    float a = (float(i) + 0.5) / 6.0, s = L * a * a;
-    vec3 q = p + d * (len - s);
-    tau += (layers(q.xy, 3.0).g + 0.05) * 3.0 * sech2(q.z, 200.0) / 400.0 * (L * 2.0 * a / 6.0) * smoothstep(250.0, 1500.0, s);
+    if (part >= 0.002) tau = layers(p.xy + d.xy * clamp(-p.z / d.z, 0.0, len), 1.0).g * 3.4 * part / abs(d.z);
+  } else {
+    float L = min(len, 14000.0);
+    for (int i = 0; i < 6; i++) {
+      float a = (float(i) + 0.5) / 6.0, s = L * a * a;
+      vec3 q = p + d * (len - s);
+      tau += (layers(q.xy, 3.0).g + 0.05) * 3.0 * sech2(q.z, 200.0) / 400.0 * (L * 2.0 * a / 6.0) * smoothstep(250.0, 1500.0, s);
+    }
   }
   return tau;
 }
@@ -40,96 +39,133 @@ vec3 ray(){ vec4 v = invProj * vec4(gl_FragCoord.xy / res * 2.0 - 1.0, 0.0, 1.0)
 `;
 
 // ---------- the disk, bulge and bar ----------
+// The old stars, the bulge and the bar are smooth, so they are added up along the ray. The young stars, the pink gas and
+// the dust lie in a thin, gently rolling layer: that one is drawn as seven leaves, one above the other, each as sharp as
+// the picture allows and each hiding a little of what lies below. They slide against each other as the camera climbs.
 export const VOL_FRAG = /* glsl */`
 ${COMMON}${RAY}
-uniform float pixAng, phase, fade, gain, sunDim;
+uniform float phase, fade, gain, pixAng, sunDim, oldK;
 uniform vec3 sunP;
-
-void main(){
-  vec3 rd = ray();
-  vec3 col = vec3(0.0), T = vec3(1.0);
-  // the part of the ray inside the slab and the outer circle
-  float dz = abs(rd.z) < 1e-5 ? 1e-5 : rd.z;
-  float za = (-7000.0 - camP.z) / dz, zb = (7000.0 - camP.z) / dz;
-  float tIn = max(min(za, zb), 0.0), tOut = max(za, zb);
-  float A = dot(rd.xy, rd.xy), B = dot(camP.xy, rd.xy), C = dot(camP.xy, camP.xy) - 58000.0 * 58000.0;
-  float D = B * B - A * C;
-  if (D > 0.0 && A > 1e-9) { D = sqrt(D); tIn = max(tIn, (-B - D) / A); tOut = min(tOut, (-B + D) / A); } else if (C > 0.0) tOut = -1.0;
-  float j = fract(hash(gl_FragCoord.xy) + phase);
-  float t = tIn, ca = cos(-0.908), sa = sin(-0.908);                   // the bar: -52 degrees
-  for (int i = 0; i < 200; i++) {
-    if (t >= tOut || max(T.r, T.g) < 0.012) break;
-    float z = camP.z + rd.z * t;
-    float dt = min(max(min(26.0, 9.0 + 0.016 * t), (abs(z) - 260.0) * 0.2) / max(abs(rd.z), 0.10), 14.0 + 0.045 * t + 0.25 * max(abs(camP.z) - 300.0, 0.0));
-    dt = min(dt, tOut - t + 1.0);
-    float ts = t + dt * j;
-    vec3 p = camP + rd * ts;
-    t += dt;
-    float r = length(p.xy), az = abs(p.z), foot = max(ts * pixAng, 0.3), res3 = max(foot, dt * 0.12);
-    float lod = log2(foot / 23.2);
-    vec4 b = broad(p.xy, max(lod - 2.0, 0.0));
-    vec3 e = vec3(0.0); float dust = 0.0;
-
-    // the thin layer: young stars, pink gas and dust
-    if (az < 1100.0 && r < 57000.0) {
-      float close = smoothstep(26.0, 7.0, foot);                         // the map runs out of detail here: real 3D texture takes over
-      vec4 m = layers(p.xy, max(lod, close * 0.8)), ms = layers(p.xy, max(lod, close * 3.2));
-      vec4 nA = textureLod(noiseTex, p / vec3(3300.0, 3300.0, 2200.0), max(0.0, log2(res3 / 12.9)));
-      vec3 wp = (nA.rag - 0.5);
-      float wB = smoothstep(42.0, 12.0, res3), wC = smoothstep(9.0, 2.6, res3);
-      vec4 nB = wB > 0.0 ? textureLod(noiseTex, p / 720.0 + wp * 0.42 + 0.37, max(0.0, log2(res3 / 2.8))) : vec4(0.5);
-      vec4 nC = wC > 0.0 ? textureLod(noiseTex, p / 150.0 + (nB.rag - 0.5) * 0.35 + 0.71, max(0.0, log2(res3 / 0.6))) : vec4(0.5);
-      float z0 = (nA.a - 0.5) * 330.0 * (1.0 - 0.6 * close);             // the layer is not flat: it rolls
-      float n = 0.5 + (nA.r - 0.5) * 0.75 + (nB.r - 0.5) * 0.75 * wB + (nC.r - 0.5) * 0.45 * wC;
-      float rg = nA.g * 0.55 + nB.g * 0.45 * wB + 0.19 * (1.0 - wB) + (nC.g - 0.42) * 0.30 * wC;
-      float bl = nA.b * 0.35 + nB.b * 0.65 * wB + 0.32 * (1.0 - wB) + (nC.b - 0.5) * 0.4 * wC;
-
-      // dust: what the map holds, then eaten into by the noise up close so that every edge is torn
-      float c = m.g, cover = clamp(sqrt(ms.g) * 1.25 + 0.16 * ms.r + 0.10, 0.0, 1.0);
-      float torn = smoothstep(0.0, 0.26, n * 0.55 + rg * 0.60 - (0.98 - 0.72 * cover)) * (0.35 + 1.1 * smoothstep(0.35, 0.8, rg));
-      c = mix(c, torn * (0.25 + 0.95 * cover), close);
-      float hD = mix(60.0, 105.0, close);
-      dust = (c * 3.6 + 0.03 * (1.0 - smoothstep(40000.0, 52000.0, r))) * sech2(p.z - z0, hD) / (2.0 * hD);
-
-      // young light: clusters and glowing clouds
-      float y = mix(m.r, ms.r * 1.25 * (0.18 + 2.1 * pow(smoothstep(0.30, 0.85, n * 0.7 + bl * 0.3), 1.6)) * (0.55 + 0.9 * smoothstep(0.3, 0.85, rg)), close);
-      float shade = exp(-c * 1.5);
-      float near = sunDim > 0.0 ? 1.0 - sunDim * smoothstep(1500.0, 500.0, distance(p.xy, sunP.xy)) : 1.0;
-      float yz = sech2(p.z - z0 * 0.7, 120.0) / 240.0;
-      e += mix(vec3(0.28, 0.50, 1.0), vec3(0.62, 0.76, 1.0), smoothstep(0.12, 0.5, y)) * y * 3.0 * shade * near * yz;
-      e += vec3(0.24, 0.36, 0.66) * b.g * 0.20 * (0.6 + 0.8 * n) * shade * near * yz;
-      float pk = mix(m.b, ms.b * 1.4 * smoothstep(0.5, 0.75, n * 0.6 + rg * 0.5), close);
-      e += vec3(1.0, 0.20, 0.36) * pk * 2.6 * near * sech2(p.z - z0 * 0.5, 80.0) / 160.0;
-      // the brown glow of starlight caught in the dust
-      e += vec3(0.34, 0.225, 0.15) * dust * (0.05 + b.r * 0.55 + m.r * 0.10);
-    }
-
-    // old stars: smooth, thicker, golden inside and cool outside
-    float warm = 1.0 - smoothstep(4500.0, 13500.0, r);
-    vec3 oldC = mix(mix(vec3(0.34, 0.46, 0.80), vec3(0.60, 0.56, 0.60), smoothstep(34000.0, 13000.0, r)), vec3(1.0, 0.60, 0.27), warm);
-    float o = b.r * (1.0 - smoothstep(38000.0, 54000.0, r));
-    o = pow(o, 1.25) * 1.75;                                              // deepen the gaps between the arms
+const int LEAVES = 7;
+const float CA = 0.6157, SA = -0.7880;                                  // the bar: -52 degrees
+float roll(vec2 p){ return (textureLod(noiseTex, vec3(p / 9000.0, 0.31), 3.0).r - 0.5) * 420.0; }
+/** Light per light year of the smooth parts at a place. */
+vec3 smoothLight(vec3 p){
+  float r = length(p.xy); vec3 e = vec3(0.0);
+  if (r < 52000.0) {
+    vec4 b = broad(p.xy, 0.0);
+    float warm = 1.0 - smoothstep(4500.0, 14500.0, r);
+    vec3 oldC = mix(mix(vec3(0.33, 0.44, 0.78), vec3(0.66, 0.58, 0.58), smoothstep(33000.0, 14000.0, r)), vec3(1.0, 0.60, 0.27), warm);
+    float o = pow(b.r * (1.0 - smoothstep(33000.0, 51000.0, r)), 1.5) * 0.95 * mix(oldK, 1.0, warm);
+    o += 0.012 * exp(-max(r - 26000.0, 0.0) / 9000.0) * (1.0 - smoothstep(40000.0, 52000.0, r));
     e += oldC * o * (1.0 - 0.75 * b.b) * (0.86 * sech2(p.z, 600.0) / 1200.0 + 0.14 * sech2(p.z, 1900.0) / 3800.0);
-
-    // the bar and bulge, a real three-dimensional body with a small bright heart
-    if (r < 16000.0) {
-      vec2 bq = vec2(p.x * ca + p.y * sa, -p.x * sa + p.y * ca);
-      float e2 = length(vec3(bq.x / 6900.0, bq.y / 2350.0, p.z / 1250.0));
-      float barL = exp(-pow(e2, 1.55) * 1.55) / 2900.0 * 0.62;
-      float ck = length(vec3(p.xy / 1500.0, p.z / 1050.0));
-      float coreL = exp(-pow(ck, 0.8) * 2.3) / 1500.0 * 4.6;
-      float vein = layers(p.xy, max(lod, 0.0)).g;
-      e += (vec3(1.0, 0.55, 0.20) * barL + vec3(1.0, 0.74, 0.44) * coreL) * exp(-vein * 2.2);
-    }
-
-    vec3 a = exp(-dust * dt * EXT);
-    col += T * e * dt * sqrt(a);
-    T *= a;
   }
-  float Ta = dot(T, vec3(0.3, 0.55, 0.15));
+  if (r < 16000.0) {
+    vec2 q = vec2(p.x * CA + p.y * SA, -p.x * SA + p.y * CA);
+    float e2 = length(vec3(q.x / 6900.0, q.y / 2350.0, p.z / 1250.0)), ck = length(vec3(p.xy / 1500.0, p.z / 1050.0));
+    float vein = layers(p.xy, 0.5).g;
+    e += (vec3(1.0, 0.51, 0.15) * exp(-pow(e2, 1.55) * 1.55) / 2900.0 * 0.70 + vec3(1.0, 0.74, 0.44) * exp(-pow(ck, 0.8) * 2.3) / 1500.0 * 4.4 + vec3(1.0, 0.86, 0.66) * exp(-ck * ck * 22.0) / 500.0 * 3.0) * exp(-vein * 3.4);
+  }
+  return e;
+}
+/** One leaf of the thin layer: what it lets through (a) and what it adds. */
+void leaf(vec3 p, float h, float t, float share, float slant, inout vec3 col, inout vec3 T){
+  float r = length(p.xy); if (r > 53000.0) return;
+  float foot = max(t * pixAng, 0.05) / sqrt(slant), lod = log2(foot / 23.2);
+  float close = smoothstep(30.0, 9.0, foot), open = smoothstep(25.0, 260.0, t);          // close: the map runs out, real texture takes over
+  if (open <= 0.0) return;
+  vec4 m = layers(p.xy, max(lod, close * 1.2)), b = broad(p.xy, max(lod - 2.0, 0.0));
+  vec4 ms = close > 0.0 ? layers(p.xy, max(lod, 2.6)) : m;
+  float rim = 1.0 - smoothstep(41000.0, 52000.0, r);
+  float wB = smoothstep(40.0, 10.0, foot), wC = smoothstep(8.0, 2.0, foot), wD = smoothstep(1.7, 0.45, foot);
+  vec4 A = textureLod(noiseTex, p / 3300.0, max(0.0, log2(foot / 12.9)));
+  vec3 w = A.rag - 0.5;
+  vec4 B = wB > 0.0 ? textureLod(noiseTex, p / 760.0 + w * 0.55 + 0.37, max(0.0, log2(foot / 3.0))) : vec4(0.5, 0.42, 0.5, 0.5);
+  vec3 w2 = B.rag - 0.5;
+  vec4 C = wC > 0.0 ? textureLod(noiseTex, p / 165.0 + w2 * 0.50 + 0.71, max(0.0, log2(foot / 0.64))) : vec4(0.5, 0.42, 0.5, 0.5);
+  vec4 D = wD > 0.0 ? textureLod(noiseTex, p / 36.0 + (C.rag - 0.5) * 0.5 + 0.13, max(0.0, log2(foot / 0.14))) : vec4(0.5, 0.42, 0.5, 0.5);
+  float n = 0.5 + (A.r - 0.5) * 0.80 + (B.r - 0.5) * 0.75 * wB + (C.r - 0.5) * 0.45 * wC + (D.r - 0.5) * 0.25 * wD;
+  float rg = 0.42 + (A.g - 0.42) * 0.55 + (B.g - 0.42) * 0.62 * wB + (C.g - 0.42) * 0.45 * wC + (D.g - 0.42) * 0.28 * wD;
+
+  // every cluster and every thread of the map lives at its own height: this leaf gets only its own
+  vec4 H = textureLod(noiseTex, vec3(p.xy / 1900.0, 0.83), max(0.0, log2(foot / 7.4)));
+  vec2 dh = (clamp((H.ra - 0.5) * 900.0, -165.0, 165.0) - h) / 42.0; vec2 own = exp(-0.5 * dh * dh) * 3.67;
+
+  // dust: the map holds the lanes; up close every border is torn into threads by the noise
+  float cover = clamp(0.20 * rim + sqrt(ms.g) * 0.95 + 0.18 * sqrt(ms.r) + 0.10 * b.g, 0.0, 1.0);
+  float body = smoothstep(0.0, 0.20, n * 0.62 + rg * 0.55 - (1.06 - 0.80 * cover)), web = smoothstep(0.46, 0.92, rg) * smoothstep(0.32, 0.60, A.r * 0.6 + B.a * 0.4);
+  float wide = close < 1.0 ? layers(p.xy, max(lod, 0.0) + 2.4).g : 0.0;                                  // the soft body of each lane, under its threads
+  float c = mix(m.g * 1.6 * own.y + wide * 1.5, body * (0.30 + 0.95 * smoothstep(0.30, 0.75, rg)) * (0.35 + 0.65 * cover) + web * (0.38 + 0.50 * cover) * rim, close);
+  vec3 a = exp(-c * open * share * 7.0 * EXT / max(slant, 0.35));
+
+  // young light, broken into clouds and folds; pink gas
+  float billow = pow(smoothstep(0.32, 0.92, n * 0.62 + rg * 0.42), 1.7) * 2.5 + 0.12;
+  float y = mix(m.r * own.x, ms.r * 1.15 * billow, close);
+  float near = sunDim > 0.0 ? 1.0 - sunDim * smoothstep(1500.0, 500.0, distance(p.xy, sunP.xy)) : 1.0;
+  vec3 e = mix(vec3(0.17, 0.37, 1.0), vec3(0.52, 0.70, 1.0), smoothstep(0.10, 0.55, mix(m.r, y, close))) * y * 3.5;
+  e += vec3(0.17, 0.32, 0.80) * b.g * 0.18 * rim * mix(1.0, billow, close * 0.8);
+  float pk = mix(m.b * own.x, ms.b * 1.5 * (0.25 + 1.6 * smoothstep(0.35, 0.8, rg)) * smoothstep(0.42, 0.62, n), close);
+  e += mix(vec3(1.0, 0.18, 0.32), vec3(1.0, 0.42, 0.46), smoothstep(0.25, 0.7, mix(m.b, pk, close))) * pk * 2.5;
+  e *= near * share * open * exp(-c * 0.8) * mix(0.20, 1.0, smoothstep(300.0, 7000.0, t));      // close by, the haze breaks up into single stars
+  e += (1.0 - a) * vec3(0.30, 0.185, 0.115) * (0.015 + b.r * 0.18 + ms.r * mix(0.12, 0.05, close));      // the brown glow of starlight caught in the dust
+  col += T * e; T *= a;
+}
+void main(){
+  vec3 rd = ray(), col = vec3(0.0), T = vec3(1.0);
+  float dz = abs(rd.z) < 1e-4 ? -1e-4 : rd.z, slant = abs(rd.z);
+  float ta = (6000.0 - camP.z) / dz, tb = (-6000.0 - camP.z) / dz, tIn = max(min(ta, tb), 0.0), tOut = min(max(ta, tb), 2.6e5);
+  float j = fract(hash(gl_FragCoord.xy) + phase), t = tIn;
+  if (dz < 0.0) for (int k = 0; k < LEAVES; k++) {                     // the camera looks down through them, top one first
+    float h = 165.0 - 55.0 * float(k), tk = (h - camP.z) / dz;
+    tk = (h + roll(camP.xy + rd.xy * tk) - camP.z) / dz; tk = (h + roll(camP.xy + rd.xy * tk) - camP.z) / dz;
+    if (tk <= t) continue;
+    int steps = k == 0 || t == tIn ? 16 : 1; float span = tk - t;
+    for (int i = 0; i < steps; i++) { float u0 = float(i) / float(steps), u = u0 + j / float(steps), s = steps == 1 ? u : 1.0 - (1.0 - u) * (1.0 - u); vec3 p = camP + rd * (t + span * s); col += T * smoothLight(p) * span / float(steps) * (steps == 1 ? 1.0 : 2.0 * (1.0 - u)); }
+    t = tk;
+    leaf(camP + rd * tk, h, tk, 1.0 / float(LEAVES), slant, col, T);
+  }
+  for (int i = 0; i < 14; i++) { float u = (float(i) + j) / 14.0, span = tOut - t; if (span <= 0.0) break; col += T * smoothLight(camP + rd * (t + span * u * u)) * span / 14.0 * 2.0 * u; }
   col *= gain;
   col += (hash(gl_FragCoord.xy + 17.3) - 0.5) * 0.03 * col;
-  gl_FragColor = vec4(col * fade, (1.0 - Ta) * fade);
+  gl_FragColor = vec4(col * fade, (1.0 - dot(T, vec3(0.3, 0.55, 0.15))) * fade);
+}`;
+
+// ---------- star dust ----------
+// The countless faint stars of the disk, as crisp specks a few pixels apart at any height: a new, finer set fades in
+// each time the camera halves its distance. They lie on three levels of the disk, so they shift against each other.
+export const DUST_FRAG = /* glsl */`
+${COMMON}${RAY}
+uniform mat3 view, viewPrev; uniform vec3 camPrev; uniform float f, fade, k, S, trail;
+vec3 rnd(ivec2 c, int s){ uvec3 v = uvec3(uint(c.x + 1048576), uint(c.y + 1048576), uint(s)); v = v * 1664525u + 1013904223u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> 16u; v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return vec3(v) / 4294967295.0; }
+void main(){
+  vec3 rd = ray(), col = vec3(0.0);
+  float sg = max(0.52, 0.55 * S), i2 = 0.5 / (sg * sg);
+  for (int s = 0; s < 3; s++) {
+    float z = s == 0 ? 230.0 : s == 1 ? 20.0 : -210.0, t = (z - camP.z) / rd.z;
+    if (t <= 1.0) continue;
+    vec3 p = camP + rd * t; float r = length(p.xy); if (r > 52000.0) continue;
+    vec3 v = view * rd * t; float px = f / -v.z;                       // pixels per light year, face on
+    // light years on this level -> pixels
+    vec3 vx = view[0], vy = view[1]; vec2 h = v.xy / -v.z;
+    vec2 jx = (vx.xy + h * vx.z) * px, jy = (vy.xy + h * vy.z) * px;
+    vec3 o = viewPrev * (p - camPrev); vec2 m = (o.xy / -o.z - h) * f * trail; float mm = dot(m, m), ml = sqrt(mm); if (ml > 14.0 * S) { m *= 14.0 * S / ml; ml = 14.0 * S; mm = ml * ml; }
+    float lod = log2(max(1.0, 1.0 / (px * 23.2))); vec4 g = layers(p.xy, max(lod, 1.5)), b = broad(p.xy, 0.0);
+    float amount = b.r * 0.55 * (1.0 - smoothstep(38000.0, 51000.0, r)) + g.r * 1.8 + b.g * 0.12; if (amount < 0.002) continue;
+    vec3 tint = mix(mix(vec3(0.75, 0.82, 1.0), vec3(1.0, 0.72, 0.44), smoothstep(14000.0, 6000.0, r)), vec3(0.45, 0.66, 1.0), clamp(g.r * 4.0, 0.0, 0.8));
+    float hide = s == 0 ? exp(-g.g * 0.5) : exp(-g.g * 3.0), sum = 0.0;
+    float L = log2(max(5.5 * S / px, 0.02)), fl = floor(L), fr = L - fl;
+    for (int q = 0; q < 2; q++) {
+      float size = exp2(fl + float(q)), w = q == 0 ? 1.0 - fr : fr; vec2 c = floor(p.xy / size);
+      for (int y = -1; y < 2; y++) for (int x = -1; x < 2; x++) {
+        vec2 id = c + vec2(x, y); vec3 a = rnd(ivec2(id), s * 64 + int(fl) + q + 20);
+        vec2 e = (id + a.xy) * size - p.xy, u = jx * e.x + jy * e.y;
+        if (mm > 0.01) u -= m * clamp(dot(u, m) / mm, 0.0, 1.0);
+        float l = a.z * a.z; l *= l; sum += w * (0.12 * a.z + 0.9 * l * l) * exp(-dot(u, u) * i2);
+      }
+    }
+    col += tint * (amount * hide * sum / (1.0 + 0.4 * ml / sg)) * smoothstep(20.0, 420.0, t);      // a level fades as the camera passes through it
+  }
+  gl_FragColor = vec4(col * k * fade, 0.0);
 }`;
 
 // ---------- single clouds near the road: dark dust and small glowing nebulae ----------
@@ -159,32 +195,35 @@ void main(){
     for (int s = 0; s < STEPS; s++) {
       float t = t0 + (float(s) + j) * dt;
       vec3 q = (rd * t - c) / R; float l = length(q); if (l > 1.0) continue;
-      vec3 al = ax * dot(q, ax), e = al + (q - al) * st;                    // long and narrow along its own axis
       vec4 n = textureLod(noiseTex, q * 0.34 + seed * vec3(3.7, 7.1, 1.3), max(0.0, lod - 1.6));
       vec4 f = textureLod(noiseTex, q * 1.35 + (n.rab - 0.5) * 0.30 + seed * 5.0, max(0.0, lod + 0.4));
-      float fall = 1.0 - smoothstep(0.0, 1.0, length(e) * 0.95 + (n.r - 0.5) * 1.1);
-      fall *= 1.0 - smoothstep(0.80, 1.0, l);
+      vec3 qw = q + (n.rab - 0.5) * vec3(1.5) + (f.rab - 0.5) * 0.42, al = ax * dot(qw, ax), e = al + (qw - al) * st;      // long and narrow along its own axis, bent and torn
+      float fall = 1.0 - smoothstep(0.05, 1.0, length(e) * 0.92 + (n.r - 0.5) * 0.7);
+      fall *= 1.0 - smoothstep(0.55, 1.0, l);
       float open = smoothstep(18.0, 110.0, t);
       if (fall <= 0.01) continue;
       vec4 g = textureLod(noiseTex, q * 5.2 + (f.rab - 0.5) * 0.45 + seed, max(0.0, lod + 2.4));
-      float body = fall * 0.85 + (n.g - 0.42) * 0.55 + (f.g - 0.42) * 0.55 + (f.r - 0.5) * 0.35 + (g.g - 0.42) * 0.20 + (g.r - 0.5) * 0.12;
+      float body = fall * 0.80 + (n.g - 0.42) * 0.60 + (f.g - 0.42) * 0.75 + (f.r - 0.5) * 0.45 + (g.g - 0.42) * 0.34 + (g.r - 0.5) * 0.18;
       if (kind < 0.5) {
-        float dens = smoothstep(0.40, 0.72, body) * open;
+        float dens = pow(smoothstep(0.32, 0.95, body), 1.5) * smoothstep(0.0, 0.25, fall) * open;
         if (dens <= 0.0) continue;
         // light from the galaxy's centre and from the band around, dimmed by the cloud itself
         vec3 lq = q + toLight * 0.11;
         float over = textureLod(noiseTex, lq * 0.34 + seed * vec3(3.7, 7.1, 1.3), 1.0).g * 0.55 + textureLod(noiseTex, lq * 1.35 + (n.rab - 0.5) * 0.30 + seed * 5.0, 1.0).g * 0.55;
         float lit = smoothstep(0.16, -0.10, over - (n.g + f.g) * 0.55 + 0.02) ;
-        vec3 a = exp(-dens * K * k * 7.5 * EXT);
-        col += T * (1.0 - a) * (vec3(0.0060, 0.0042, 0.0034) + vec3(0.050, 0.030, 0.017) * lit * (1.25 - dens) + vec3(0.010, 0.012, 0.018) * (1.0 - fall)) * 1.15;
+        vec3 a = exp(-dens * K * k * 6.5 * EXT);
+        col += T * (1.0 - a) * (vec3(0.0016, 0.0012, 0.0011) + vec3(0.034, 0.019, 0.010) * lit * (1.2 - dens));
         T *= a;
       } else {
-        float dens = smoothstep(0.42, 0.80, body) * open, wall = smoothstep(0.55, 0.95, f.g * 0.6 + n.g * 0.3 + g.g * 0.25), core = exp(-l * l * 9.0);
-        vec3 hue = mix(vec3(1.0, 0.20, 0.27), vec3(0.95, 0.28, 0.55), fract(seed * 3.1));
-        vec3 em = hue * (0.10 + 1.5 * wall * wall) + vec3(0.95, 0.62, 0.50) * wall * core * 1.6 + vec3(0.30, 0.52, 0.85) * core * 0.9;
-        float dk = fall * smoothstep(0.52, 0.72, f.r * 0.6 + g.r * 0.2 + n.a * 0.3) * open;
+        // a small nebula: pink gas in folds, a pale heart off to one side, dark lanes across it
+        float lump = fall * 0.75 + (n.r - 0.5) * 1.5 + (n.g - 0.42) * 0.55 + (f.r - 0.5) * 0.5 + (f.g - 0.42) * 0.35 + (g.g - 0.42) * 0.22;
+        float dens = smoothstep(0.30, 1.05, lump) * fall * open, wall = smoothstep(0.35, 0.95, f.g * 0.55 + g.g * 0.35 + n.g * 0.2);
+        vec3 off = q - ax * 0.22; float core = exp(-dot(off, off) * 13.0);
+        vec3 hue = mix(vec3(1.0, 0.19, 0.24), vec3(0.95, 0.24, 0.44), fract(seed * 3.1));
+        vec3 em = hue * (0.22 + 1.5 * wall * wall) + (vec3(1.0, 0.62, 0.52) * wall * 2.6 + vec3(0.25, 0.42, 0.62) * 0.5) * core;
+        float dk = dens * smoothstep(0.50, 0.66, f.a * 0.35 + n.a * 0.40 + g.r * 0.25);
         vec3 a = exp(-dk * K * k * 6.0 * EXT);
-        col += T * em * dens * K * k * 1.35;
+        col += T * em * dens * K * k * 1.25;
         T *= a;
       }
     }
@@ -250,7 +289,7 @@ void main(){
   float L = col.a * col.a * 60.0;
   float F = L * 2.4e5 / (d * d + 6.0e3);
   F = F / (1.0 + F / (2.0 * L + 0.1));
-  F *= k * smoothstep(0.5 * box, 0.30 * box, d) * smoothstep(70.0, 330.0, d) * (0.12 + 0.88 * sech2(camP.z + rel.z, 700.0));
+  F *= k * smoothstep(0.5 * box, 0.30 * box, d) * smoothstep(110.0, 480.0, d) * (0.12 + 0.88 * sech2(camP.z + rel.z, 700.0));
   if (a.z > -1.0 || F < 0.004) return;
   vec2 jit = vec2(projectionMatrix[2][0], projectionMatrix[2][1]) * res * 0.5;
   vec2 s1 = res * 0.5 + a.xy / -a.z * f - jit;
@@ -260,7 +299,7 @@ void main(){
   float cap = maxLen * S;
   if (len > cap) { dir *= cap / len; len = cap; }
   dir = len > 1e-3 ? dir / len : vec2(1.0, 0.0);
-  sig = max(0.55, 0.60 * S) * (1.0 + 0.55 * smoothstep(1.0, 9.0, F));
+  sig = max(0.55, 0.60 * S) * (1.0 + 0.35 * smoothstep(1.0, 9.0, F));
   float peak = F / (6.2832 * sig * sig + 2.5 * sig * len);
   vCol = col.rgb * peak;
   float r = sig * 3.2;
@@ -282,7 +321,7 @@ void main(){
 export const FALL_VERT = /* glsl */`
 precision highp float;
 attribute vec4 col;                        // position: place from the Sun
-uniform vec3 sunRel; uniform mat3 view; uniform float k, S;
+uniform vec3 sunRel, sunPrev; uniform mat3 view, viewPrev; uniform vec2 res; uniform float k, S, f;
 varying vec3 vCol; varying float vSig, vSize; varying vec2 vSeg;
 void main(){
   vec3 rel = position + sunRel, v = view * rel; float d = length(rel), R = length(position);
@@ -291,9 +330,11 @@ void main(){
   float L = col.a * col.a * 60.0, F = L * R * R / (d * d + 0.02 * R * R);
   F = F / (1.0 + F / (6.0 * L + 0.4)) * k * S * S * smoothstep(0.02, 0.3, d / R);
   vSig = max(0.55, 0.6 * S) * (1.0 + 0.5 * smoothstep(1.0, 9.0, F));
-  float peak = F / (6.2832 * vSig * vSig); if (peak < 0.002) return;
-  vCol = col.rgb * peak; vSize = ceil(vSig * 5.5) + 1.0; gl_PointSize = vSize;
-  gl_Position = projectionMatrix * vec4(v / max(-v.z, 1e-3) * 10.0, 1.0);
+  vec3 w = viewPrev * (position + sunPrev); vec2 seg = w.z < -1e-3 ? (w.xy / -w.z - v.xy / -v.z) * f : vec2(0.0);
+  float l = length(seg), cap = 34.0 * S; if (l > cap) { seg *= cap / l; l = cap; }
+  float peak = F / (6.2832 * vSig * vSig + 1.6 * vSig * l); if (peak < 0.002) return;
+  vCol = col.rgb * peak; vSeg = seg * 0.5; vSize = ceil(vSig * 5.5 + max(abs(seg.x), abs(seg.y))) + 1.0; gl_PointSize = vSize;
+  gl_Position = projectionMatrix * vec4(v / max(-v.z, 1e-3) * 10.0, 1.0); gl_Position.xy += seg / res * gl_Position.w;
 }`;
 
 // ---------- pink star-forming clouds, one small billboard each ----------

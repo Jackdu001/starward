@@ -29,10 +29,10 @@ void main(){
   bool inner = Y0 > 6. && Y1 - Y0 < 5.5;                          // the back of a parapet or a plant screen: plain wall
   // ---- make of the building
   float fh=3.6, bw=1.8, sill=.95, head=2.85, side=.06, litP=.40, grp=5., kind=0., power=1., glassy=0.; vec3 wall=vec3(.30,.29,.28);
-  if (make==0.) { fh=3.7; bw=1.7; litP=.44; grp=3.+floor(s3*4.); wall=mix(vec3(.34,.33,.31), vec3(.20,.21,.23), step(.5,s2)); }                            // office, strip windows
-  else if (make==1.) { fh=3.9; bw=1.5; sill=.12; head=3.55; side=.035; litP=.36; grp=6.; glassy=1.; wall=vec3(.045,.055,.065); }                         // curtain wall
+  if (make==0.) { fh=3.7; bw=1.7; litP=.52; grp=3.+floor(s3*4.); wall=mix(vec3(.34,.33,.31), vec3(.20,.21,.23), step(.5,s2)); }                            // office, strip windows
+  else if (make==1.) { fh=3.9; bw=1.5; sill=.12; head=3.55; side=.035; litP=.46; grp=6.; glassy=1.; wall=vec3(.045,.055,.065); }                         // curtain wall
   else if (make==2.) { fh=3.15; bw=2.7; sill=.9; head=2.35; side=.55; litP=.34; grp=1.; kind=3.; wall=mix(vec3(.24,.15,.10), vec3(.30,.27,.22), s2); }    // tiled flats and hotels
-  else if (make==3.) { fh=3.5; bw=3.1; sill=.8; head=2.7; side=.38; litP=.40; grp=2.; wall=vec3(.46,.45,.43)*(.8+.4*s2); }                                 // pale panels
+  else if (make==3.) { fh=3.5; bw=3.1; sill=.8; head=2.7; side=.38; litP=.46; grp=2.; wall=vec3(.46,.45,.43)*(.8+.4*s2); }                                 // pale panels
   else if (make==4.) { fh=3.6; bw=max(3.2, W/max(1.,floor(W/6.5))); sill=.35; head=3.0; side=.30; litP=.80; grp=1.; kind=1.; wall=mix(vec3(.17,.11,.085), vec3(.16,.16,.17), s2); }     // small bars and shops stacked up
   else if (make==5.) { fh=4.7; bw=6.; sill=1.; head=2.6; side=2.1; litP=.5; grp=1.; kind=2.; wall=vec3(.42,.40,.38); }                                      // department store
   else if (make==6.) { fh=4.15; bw=1.42; sill=.10; head=3.70; side=.03; litP=.74; grp=60.; kind=0.; glassy=1.; power=1.25; wall=vec3(.05,.058,.068); }     // landmark
@@ -47,23 +47,23 @@ void main(){
   if (make==5.||make==0.) { float f = fract(u/.62); L = mix(L, light(vP, normalize(n + t*(f<.5?-.8:.8))), .55*close); }     // ribbed cladding takes light on one side
   c = alb*L; c += mirror(vP, normalize(refl + vec3(0.,.02,0.)), 1.)*(.012+.10*fres)*(1.-.6*glassy);           // rain on the wall
   float G = 4.7, base = Y0 > 6. ? Y0 : G; float top = Y1 - (glassy>.5 ? .5 : 1.25);
-  bool blind = (!inner && make!=6. && make!=8. && W < 26. && h11(s*31.+floor(W*7.)) < (vFace.w > .5 ? .06 : .30));                         // a side wall with no windows
+  bool blind = (!inner && make!=6. && make!=8. && W < 17. && h11(s*31.+floor(W*7.)) < (vFace.w > .5 ? .02 : .13));                         // a side wall with no windows
   if (!inner && !blind && y > base && y < top && W > 2.) {
     float m = make==1.||make==6. ? .05 : .28, nb = max(1., floor((W-2.*m)/bw + .5)), cw = (W-2.*m)/nb; float bx = (u-m)/cw, fl = (y-base)/fh; float i = floor(bx), j = floor(fl); vec2 cell = vec2(fract(bx)*cw, fract(fl)*fh);
     float inside = step(0.,bx)*step(bx,nb)*step((j+1.)*fh+base, top+fh*.35);
     float k0 = floor(j*1.0+s*91.), hf = h11(j*7.31+s*97.), g = floor(i/grp); vec2 key = vec2(g+s*311., j+s*127.); float kd = kind;
-    float p = litP*(.35+1.2*hf); if (make==6.) { p = hf > .30 ? 1. : 0.; kd = hf > .78 ? 1. : hf > .55 ? 2. : 0.; } if (make==7.) p = hf>.72 ? .95 : hf>.3 ? .5 : .12; if (make==8.) { kd = hf<.45 ? 1. : hf<.75 ? 2. : 0.; p = .30 + .65*step(.32,h11(j*3.1+s)); } if (make==4.) kd = hf<.6 ? 1. : hf<.85 ? 2. : 0.;
+    float p = litP*(.35+1.2*hf); if (make==6.) { p = hf > .30 ? 1. : 0.; kd = hf > .78 ? 1. : hf > .55 ? 2. : 0.; } if (make==7.) p = hf>.72 ? .95 : hf>.3 ? .5 : .12; if (make==8.) { kd = hf<.45 ? 1. : hf<.75 ? 2. : 0.; p = .52 + .43*step(.32,h11(j*3.1+s)); } if (make==4.) kd = hf<.6 ? 1. : hf<.85 ? 2. : 0.;
     if (h11(j*3.77+s*53.) > .92 && kind<.5) p = .92;
     float on = step(h21(key), p); vec3 lc = kd==1. ? mix(vec3(1.,.62,.32), vec3(1.,.78,.5), h21(key+3.)) : kd==2. ? vec3(1.,.95,.88) : lampCol(make==6.||make==7. ? h11(j+s*7.) : h21(key+3.1));
     if (make==4. && h21(key+8.) > .84) lc = h21(key+9.)<.5 ? vec3(1.,.25,.55) : vec3(.35,.75,1.);
-    float pw = power*(kd==1.? .85 : kd==2.? 1.15 : .75)*(.45+.95*h21(key+5.7));
+    float pw = power*(kd==1.? .85 : kd==2.? 1.15 : .75)*(.26+1.45*pow(h21(key+5.7),1.5));
     vec2 a = vec2(side, sill), b = vec2(cw-side, min(head, fh-.12)); float w1 = gate(cell.x,a.x,b.x,fu*.6)*gate(cell.y,a.y,b.y,fy*.6)*inside; float far = smoothstep(.30,.85,max(fu/cw, fy/fh)*1.6);
     if (w1 > .001) {
       vec3 mir = dist < 330. ? mirror(vP, refl, .0) : glowAt(vP+refl*12.); vec3 glass = mir*((glassy>.5?.17:.075) + .9*fres) + vec3(.0012,.0015,.002);
       if (on > .5) { float span = min(grp, nb)*cw; vec2 rp = vec2(u-m-g*grp*cw, cell.y); vec3 r = room(rp, vec2(min(span, W-2.*m-g*grp*cw), fh-.12), rd, kd==0.?8.:6., h21(key+17.), kd, lc, max(fu,fy))*pw;
         vec3 even = lc*pw*(kd==1.?.42:.55); r = mix(r, even, smoothstep(.10,.32,max(fu,fy)));
         float bl = h21(vec2(i,j)*3.1+s); if (kd<.5||kd>2.5) { float drop = bl<.35 ? .25+bl*1.9 : 0.; float cover = step(b.y-(b.y-a.y)*drop, cell.y); r = mix(r, lc*pw*(.34+.08*step(.4,fract(cell.y*12.))*close), cover); if (kd>2.5 && bl>.5) r = mix(r, lc*pw*vec3(.55,.42,.30)*(.6+.35*sin(cell.x*21.)), step(cell.x-a.x,(b.x-a.x)*(.3+.6*step(.75,bl)))); }
-        if (make==4. && bl>.45) { float st = step(cell.y, sill+.75); r = mix(r, lc*pw*.55*(.4+.9*step(.35,h21(floor(vec2(cell.x*2.6,cell.y*4.))+s))), st*.8); }          // film and lettering along the foot of the window
+        if (make==4. && bl>.45) { float st = step(cell.y, sill+.75)*step(sill+.06, cell.y); vec3 film = mix(lc*pw*.34, lc*pw*vec3(.30,.12,.10), step(.75,bl)); film *= .8+.4*smoothstep(sill,sill+.75,cell.y); float line = step(abs(cell.y-sill-.40),.09)*step(.25*cw,cell.x)*step(cell.x,.75*cw)*step(.3,h11(floor(cell.x/.16)+bl*31.)); r = mix(r, film + lc*pw*.45*line*close, st*.85); }          // frosted film with a line of lettering along the foot of the window
         glass = r*(1.-fres*.8) + mir*(.05+.8*fres); }
       float bars = 0.; if (make==2.||make==3.) bars = 1.-smoothstep(.03,.03+fu,abs(cell.x-cw*.5)); else if (make==4.||make==8.) bars = 1.-smoothstep(.035,.035+fu,abs(fract(cell.x/cw*3.)-.5+.5*step(.5,abs(fract(cell.x/cw*3.)-.5)))*cw/3.); if (make==6.||make==1.) bars = max(bars, 1.-smoothstep(.03,.03+fy,abs(cell.y-1.0)));
       float rim = 1.-gate(cell.x,a.x+.05,b.x-.05,fu)*gate(cell.y,a.y+.05,b.y-.05,fy); glass = mix(glass, vec3(.05)*L, max(bars*.9,rim)*close);
@@ -74,10 +74,14 @@ void main(){
     c += alb*L*(1.-smoothstep(0.,.10+fy,abs(cell.y-sill+.07)))*inside*step(glassy,.5)*close*.9;                       // sill
     c *= 1. - .55*(1.-smoothstep(0.,.16+fy,cell.y-head))*step(head,cell.y)*inside*step(glassy,.5)*close;              // shade under the lintel
   }
+  if (blind && !inner && y > base && y < top) {       // a side wall still has its stair window, small bathroom windows, and light creeping up from the street
+    float col = floor(u/3.3), row = floor((y-base)/3.4); vec2 q = vec2(fract(u/3.3)*3.3 - 1.65, fract((y-base)/3.4)*3.4 - 1.9); float h = h21(vec2(col, row + s*200.)), stair = step(h11(col*3.3+s*17.), .22);
+    float win = stair > .5 ? gate(q.x,-.55,.55,fu)*gate(q.y,-1.1,1.1,fy) : gate(q.x,-.36,.36,fu)*gate(q.y,-.32,.42,fy)*step(.55,h); vec3 lc = stair > .5 ? vec3(.80,1.,.88)*.42 : lampCol(fract(h*7.))*.40*step(.74,h);
+    c = mix(c, lc + mirror(vP, refl, .5)*.05, win*step(1.6,u)*step(u,W-1.6)); }
   if (make==6.) {                                                  // the landmark: a line of light at each lit corner and round its crown
     float crown = gate(y, Y1-1.05, Y1-.80, fy); c += vec3(3.2,3.6,4.4)*crown*step(20.,Y1-Y0); float edge = (1.-smoothstep(.07,.07+fu,u)) + smoothstep(W-.07-fu,W-.07,u); c += vec3(1.4,1.9,3.)*edge*step(28.,y)*step(20.,Y1-Y0);
   }
-  if (make==5. || (make==7. && Y1 > 40.)) { float foot = y-(make==5.?G+.3:Y1-7.); if (foot>0.) c += alb*vec3(2.6,1.9,1.15)*exp(-foot*.32)*exp(-pow((fract(u/4.2)-.5)*2.4,2.)*2.)*step(10.,Y1-Y0); }     // wall washers
+  if (make==5.) { float foot = y-(G+.3); if (foot>0.) c += alb*vec3(2.6,1.9,1.15)*exp(-foot*.32)*exp(-pow((fract(u/4.2)-.5)*2.4,2.)*2.)*step(10.,Y1-Y0); }     // wall washers
   gl_FragColor = vec4(c, 1.);
 }`;
 const VS = 'attribute vec4 face; attribute float seed; attribute vec2 span; varying vec3 vP; varying vec2 vUv, vSpan; varying vec4 vFace; varying float vSeed; void main(){ vP = position; vUv = uv; vFace = face; vSpan = span; vSeed = seed; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }';

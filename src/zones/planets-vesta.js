@@ -53,7 +53,7 @@ void main(){
   #define CUBIC(t) (g0.y*(g0.x*textureLod(t,h0,0.).r + g1.x*textureLod(t,vec2(h1.x,h0.y),0.).r) + g1.y*(g0.x*textureLod(t,vec2(h0.x,h1.y),0.).r + g1.x*textureLod(t,h1,0.).r))
   float real = CUBIC(relief), tn = CUBIC(tone)*2.;
   float known = smoothstep(.93, .70, lat)*smoothstep(-1.44, -1.26, lat);          // where Dawn's picture gives relief
-  float fresh = 0., h = s.x + real*1.5; vec3 q = d;
+  float fresh = 0., h = s.x + real*mix(.55, 1.5, smoothstep(-1.05, -.55, lat)); vec3 q = d;
   float wide = mix(1., .35, known);                                              // the large ones are only invented where the map is blank
   float dummy = 0.;
   h += pits(q, 34., 3., .55, .07, .24, dummy)*(1.-known);
@@ -66,6 +66,7 @@ void main(){
   // Lumpy ground: gentle at every size.
   vec3 k = d*${MEAN}.; h += (vnoise(k/11.)-.5)*.55 + (vnoise(TILT*k/4.3)-.5)*.24 + (vnoise(k/1.7)-.5)*.115 + (vnoise(TILT*k/.75)-.5)*.055;
   float t = tn*(.86 + .28*vnoise(k/60. + 3.))*(.90 + .20*vnoise(TILT*k/19.))*(.93 + .14*vnoise(k/3.1))*(.94 + .12*vnoise(TILT*k/.8))*(1. + .55*min(fresh, 1.2));
+  t *= mix(1., .76, smoothstep(.50, .70, vnoise(k/38. + 11.)*.5 + vnoise(TILT*k/13.)*.28 + vnoise(k/4.5)*.22)) * mix(1., 1.16, smoothstep(.55, .75, vnoise(TILT*k/46. + 5.)*.6 + vnoise(k/12.)*.4));   // dark and pale ground, as Dawn saw
   frag = vec4(h, t, fresh, 1.);
 }`;
 
@@ -97,6 +98,7 @@ void main(){
   if (dot(up, uSun) < -.55) lit = 0.; else
   for (int i=0;i<72;i++){ vec3 x = s + uSun*r; float a = alt(x); lit = min(lit, .5 + a/(.10*fp + .012*r + .05)); if (lit <= 0. || length(x) > ${TOP}.) break; step_ *= 1.055; r += max(step_, a*.6); }
   lit = clamp(lit, 0., 1.); lit *= lit*(3. - 2.*lit);
+  lit *= smoothstep(-.05, .17, dot(normalize(textureLod(slope, p, 6.5).xyz), uSun));      // where the ground as a whole faces away, no stray lit scraps
   float mu0 = max(dot(n, uSun), 0.), mv = max(dot(n, V), 0.);
   // Dark dusty ground, as the Moon reflects light: hardly any fall-off toward the outline, fast fall-off toward the shadow edge.
   float shade = .95*mu0/(mu0 + mv + .06) + 1.05*mu0; shade *= mix(1., .86, ragged);

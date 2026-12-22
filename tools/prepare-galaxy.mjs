@@ -140,7 +140,7 @@ if (want('map')) {
     const th = Math.atan2(Y, X), lr = Math.log(Math.max(r, 600)), x4 = (x + 0.5) / 4 - 0.5, y4 = (y + 0.5) / 4 - 0.5;
     const R = LIN[raw[3 * i]], G = LIN[raw[3 * i + 1]], B = LIN[raw[3 * i + 2]], L = 0.25 * R + 0.6 * G + 0.15 * B;
     const lo = at2(low, M, x4, y4), ar = at2(arm, M, x4, y4), ye = ss(0.2, 0.7, at2(yellow, M, x4, y4));
-    const ux = X / Math.max(r, 1), uy = Y / Math.max(r, 1), rim = 1 - ss(44000, 56000, r + 2500 * n2(X / 9000, Y / 9000, 3));
+    const ux = X / Math.max(r, 1), uy = Y / Math.max(r, 1), rim = 1 - ss(41000, 52000, r + 2500 * n2(X / 9000, Y / 9000, 3));
         // wander: how far the threads are pushed about, so that nothing is a clean curve
     const w1 = n2(X / 2600, Y / 2600, 1), w2 = n2(X / 2600, Y / 2600, 2), w3 = n2(X / 620, Y / 620, 4), w4 = n2(X / 620, Y / 620, 5), w5 = n2(X / 170, Y / 170, 6);
     const lrw = lr + (w1 * 520 + w3 * 170 + w5 * 45) / Math.max(r, 2500), thw = th + (w2 * 700 + w4 * 190) / Math.max(r, 2500);
@@ -150,9 +150,11 @@ if (want('map')) {
     const d = 330 + r * 0.013, edge = c01((arAt(d) - arAt(-d * 1.1)) * 2.6 + 0.12 * ar), lane = threads(lrw, thw, PITCH, 108, 44, 10, 0, 0, 4), spur = threads(lrw, thw, 0.95, 60, 120, 40, 0, 0, 4), web = threads(lrw, thw, 0.42, 128, 160, 70, 0, 0, 3);
     const body = drift(lrw, thw, PITCH, 64, 56, 150, 5), fine = 0.5 + 0.5 * (n2(X / 240, Y / 240, 31) * 0.6 + n2(X / 110, Y / 110, 32) * 0.5 + n2(X / 55, Y / 55, 33) * 0.4);
     const disk = ss(2600, 7000, r) * (1 - ss(40000, 53000, r)), mass = body * 0.62 + lane * 0.22 + fine * 0.22;
-    const E = c01(ss(0.06, 0.62, edge) * 1.9 - (1.05 - mass) * 1.25);          // eaten into by the noise, so that its border is ragged
+    const E = c01(ss(0.02, 0.40, edge) * 1.95 - (1.05 - mass) * 1.30);          // eaten into by the noise, so that its border is ragged
     let dust = E * (0.70 * ss(0.36, 0.72, mass) + 0.55 * ss(0.48, 0.95, lane) * (0.4 + 0.9 * patch)) * (0.6 + 0.7 * fine) + edge * 0.35 * ss(0.5, 0.95, lane) * patch;
-    dust += ss(0.36, 0.9, spur) * (0.08 + 0.5 * ar) * ss(0.35, 0.8, patch2) * 0.7 + ss(0.48, 0.95, web) * (0.08 + 0.2 * ar) * ss(0.3, 0.8, patch) * 0.7;
+    // feathers: brown threads that leave the lanes and wander through the disk
+    const feather = threads(lrw, thw, 0.50, 40, 50, 170, 0, 0, 5), veil = 0.35 + 0.65 * Math.min(1, ar * 2.5 + edge * 2);
+    dust += ss(0.30, 0.80, feather) * ss(0.18, 0.65, patch) * 0.55 * veil + ss(0.34, 0.9, spur) * (0.12 + 0.5 * ar) * ss(0.3, 0.8, patch2) * 0.6 + ss(0.45, 0.95, web) * (0.10 + 0.2 * ar) * ss(0.3, 0.8, patch) * 0.6;
     dust *= disk;
     // what the painting itself shows as brown or darker than its surroundings, in the bar above all
     const Rs = at2(rs, M, x4, y4), Gs = at2(gs, M, x4, y4), Bs = at2(bs, M, x4, y4), Ls = 0.25 * Rs + 0.6 * Gs + 0.15 * Bs, nearL = at2(near, M, x4, y4), brown = c01((Rs - Bs * 0.72) / (Ls + 0.012) * 1.7) * (1 - ye) * ss(0.3, 0.62, fine * 0.7 + lane * 0.4), dark = c01((nearL - L) / (nearL + 0.01) * 2.4);
@@ -162,7 +164,8 @@ if (want('map')) {
     // young light: what the painting has above its smooth disk, broken up further along the arms
     const pink = c01((Rs - Gs * 1.2) / (Ls + 0.02) * 2.2) * c01((Bs - Gs * 0.72) / (Ls + 0.02) * 2.5) * (1 - ye) * ss(0.25, 0.6, fine * 0.8 + 0.12);
     const cloud = 0.5 + 0.5 * (n2(X / 900, Y / 900, 21) * 0.6 + n2(X / 380, Y / 380, 22) * 0.45 + n2(X / 160, Y / 160, 23) * 0.35 + n2(X / 70, Y / 70, 24) * 0.25), fl = threads(lrw + 0.02, thw + 0.03, 0.3, 90, 74, 120, 0, 0, 3);
-    let young = Math.max(0, Math.min(L, 0.55 * L + 0.45 * G) - lo * 1.04) * 1.9 * (1 - 0.7 * pink);
+    const calm = L > nearL ? nearL + (L - nearL) * 0.55 : L;          // the painting's single bright dots come back as real points of light
+    let young = Math.max(0, calm - lo * 1.04) * 2.1 * (1 - 0.7 * pink);
     young = young * (0.55 + 0.9 * ss(0.3, 0.75, cloud)) + ar * 0.075 * ss(0.42, 0.85, cloud) + (0.010 + 0.05 * ar) * ss(0.25, 0.7, fl) * ss(0.35, 0.7, cloud) * disk;
     young *= (1 - 0.85 * ye) * rim;
     map[4 * i] = Math.sqrt(c01(young)) * 255; map[4 * i + 1] = Math.sqrt(dust) * 255; map[4 * i + 2] = Math.sqrt(c01(pink * L * 1.8) * rim) * 255;
@@ -223,8 +226,8 @@ const WARM = [[255, 176, 96], [255, 200, 128], [255, 220, 165], [255, 150, 80]],
   for (let y = 3; y < N - 3; y++) for (let x = 3; x < N - 3; x++) {
     const i = y * N + x, v = map[4 * i + 3]; if (v < 70) continue;
     let top = true; for (let k = -2; k < 3 && top; k++) for (let j = -2; j < 3; j++) { const q = map[4 * (i + k * N + j) + 3]; if (q > v || (q === v && k * N + j < 0)) { top = false; break; } } if (!top) continue;
-    const s = sq(v), X = (N / 2 - y - rnd()) * TEXEL, Y = (N / 2 - x - rnd()) * TEXEL, m = 4 + Math.floor(30 * s + 5 * rnd()), size = 8 + 26 * rnd() ** 2 + 20 * s, z = sech2(140), col = rnd() < 0.86 ? pick(BLUE) : pick(FIELD); c++;
-    for (let k = 0; k < m; k++) star(X + gauss() * size, Y + gauss() * size, z + gauss() * size * 0.7, rnd() < 0.8 ? col : pick(BLUE), bright(1.5 + 5 * s, 0.55, 40));
+    const s = sq(v), X = (N / 2 - y - rnd()) * TEXEL, Y = (N / 2 - x - rnd()) * TEXEL, m = 6 + Math.floor(55 * s + 10 * rnd()), size = 6 + 34 * rnd() ** 2 + 26 * s, z = sech2(140), col = rnd() < 0.86 ? pick(BLUE) : pick(FIELD); c++;
+    for (let k = 0; k < m; k++) star(X + gauss() * size, Y + gauss() * size, z + gauss() * size * 0.7, rnd() < 0.8 ? col : pick(BLUE), bright(0.7 + 2.6 * s, 0.8, 40));
   }
   say(`clusters ${c}, stars ${n}`);
 }

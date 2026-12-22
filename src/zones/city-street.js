@@ -46,29 +46,30 @@ const FS = /* glsl */`
 varying vec3 vN, vCol, vO; varying float vPart;
 void main(){
   vec3 n = normalize(vN); vec3 V = normalize(uCam - vP); if (dot(n,V)<0.) n = -n;
-  int p = int(vPart+.5); vec3 c;
-  if (p==3) { gl_FragColor = vec4(vec3(34.,31.,25.)*(.12 + .88*pow(max(dot(n,V),0.),2.)), 1.); return; }
-  if (p==4) { gl_FragColor = vec4(vec3(5.5,.10,.04)*(.4+.6*max(dot(n,V),0.)), 1.); return; }
+  int p = int(vPart+.5); vec3 c; float fz = fwidth(vO.z), fx = fwidth(vP.x);
+  if (p==3) { gl_FragColor = vec4(vec3(34.,31.,25.)*(.10 + .90*pow(max(dot(n,V),0.),2.))*(1.-.92*smoothstep(50.,74.,uCam.y)), 1.); return; }
+  if (p==4) { gl_FragColor = vec4(vec3(5.5,.10,.04)*(.4+.6*max(dot(n,V),0.))*(1.-.92*smoothstep(50.,74.,uCam.y)), 1.); return; }
   if (p==5) { gl_FragColor = vec4(vec3(4.2,2.9,1.1), 1.); return; }
   if (p==10) { gl_FragColor = vec4(12.,.30,.10,1.); return; }
   if (p==11) { gl_FragColor = vec4(.15,5.,3.4,1.); return; }
   if (p==12) { gl_FragColor = vec4(vec3(34.,28.,20.)*(.15+.85*max(-n.y,0.)) + .6, 1.); return; }
   Lit F = field(vP + n*.7); vec3 L = facing(F, n) + skyLight(n)*(.25+.75*F.sky); vec3 refl = reflect(-V, n); float fr = .04 + .96*pow(1.-clamp(dot(n,V),0.,1.), 5.);
-  vec3 env = refl.y > -.05 ? mirror(vP, refl, .5) : glowAt(vP + refl*3.)*.6; float ao = .35+.65*smoothstep(.15,1.0,vO.y);
-  if (p==0) { c = vCol*L*ao*.8 + env*(fr*.9+.06)*ao + shine(F, refl, 60.)*.10; float d = step(.94, h21(floor(vP.xz*29.) + floor(vP.y*29.))); c += d*L*.05*step(.5,n.y); }      // wet paint, beaded with rain
+  vec3 env = refl.y > -.05 ? mirror(vP, refl, 1.1) : glowAt(vP + refl*3.)*.34; float ao = .35+.65*smoothstep(.15,1.0,vO.y);
+  if (p==0) { float seam = 0.; for (int k=0;k<3;k++) seam = max(seam, 1.-smoothstep(.006,.006+fz, abs(vO.z - (float(k)-1.)*1.02 + .15))); seam *= step(.45,vO.y)*step(abs(n.y),.6)*(1.-smoothstep(.02,.05,fz));
+    c = vCol*L*ao*.62*(1.-.7*seam) + env*(fr*.95+.085)*ao + shine(F, refl, 90.)*.16; float d = step(.93, h21(floor(vP.xz*37.) + floor(vP.y*37.)))*(1.-smoothstep(.02,.05,fx)); c += d*(L*.05 + env*.12)*step(.4,n.y); }      // clear coat beaded with rain, door gaps
   else if (p==1) { c = vec3(.004,.005,.007) + env*(fr*.95+.05) + shine(F, refl, 90.)*.05; }
   else if (p==2) c = vec3(.012)*L*ao + env*fr*.05;
   else if (p==6) c = vec3(.6,.62,.6)*(L+.10);
   else if (p==7) { float bay = fract(vO.z*.8), id = floor(vO.z*.8)+floor(vCol.x*99.); float seat = step(vO.y, 1.62+.1*step(.5,bay)); float head = 1.-smoothstep(.15,.18,length(vec2(bay-.5, (vO.y-1.80)*1.1))); vec3 inn = vec3(.95,1.,.92)*(.55+.75*smoothstep(1.7,2.4,vO.y)); c = mix(inn, vec3(.09,.09,.12), seat*.8); c = mix(c, vec3(.05,.045,.045), head*step(.35,h11(id*1.7))); c = c*1.25 + env*fr; }
   else if (p==8) c = vec3(.022,.023,.025)*L + env*fr*.35;
-  else if (p==9) { float h = h21(floor(vO.xy*13.)+floor(vO.z*13.)); vec3 back = facing(F, -n); c = mix(vec3(.045,.085,.026), vec3(.085,.10,.03), h)*(L*.75 + back*.55)*(.35+.65*smoothstep(2.6,5.4,vO.y+h)) + shine(F, refl, 20.)*.012; }
+  else if (p==9) { float h = h21(floor(vO.xy*13.)+floor(vO.z*13.)); vec3 back = facing(F, -n); vec3 thru = pow(max(back, vec3(0.)), vec3(1.))*vec3(.75,1.,.35); float inner = smoothstep(.2,2.2, length((vO-vec3(0.,4.7,0.))*vec3(1.,1.15,1.))); c = mix(vec3(.020,.036,.014), vec3(.060,.062,.018), h*h)*(L*.8 + thru*.7)*(.20+.80*inner) + shine(F, refl, 20.)*.012; }
   else if (p==13) { float face = step(.33,vO.z); vec2 q = vec2(vO.x/.95+.5, vO.y/1.85); float shelf = step(.36,q.y)*step(q.y,.90)*step(.08,q.x)*step(q.x,.92); vec2 g = vec2(q.x*8., q.y*9.5); vec3 can = h23(floor(g)+floor(vCol.x*50.)); vec3 lit = mix(vec3(1.0), can, step(abs(fract(g.x)-.5),.32)*step(abs(fract(g.y)-.45),.36)); c = vCol*L*.7; c = mix(c, vCol*.8+.15, face*step(.12,q.y)); c = mix(c, lit*3.0, face*shelf); }
   else c = vCol*L*ao + env*fr*.4 + shine(F, refl, 30.)*.06;
   gl_FragColor = vec4(c, 1.);
 }`;
 
 export function street(U, grid, walls) {
-  const R = rng(61), group = new THREE.Group(), lights = [], beams = [], d = new THREE.Object3D();
+  const R = rng(61), group = new THREE.Group(), lights = [], beams = [], spots = [], d = new THREE.Object3D();
   const material = mat(U, VS, FS);
   const place = (geo, list) => {
     if (!list.length) return;
@@ -85,9 +86,9 @@ export function street(U, grid, walls) {
 
   // ---- vehicles
   const kinds = ['taxi', 'sedan', 'van', 'bus'], geo = Object.fromEntries(kinds.map(k => [k, car(k)])), cars = Object.fromEntries(kinds.map(k => [k, []]));
-  const PAINT = { taxi: ['#e8a313', '#101114', '#1f5c3a', '#e9e7e0', '#101114'], sedan: ['#c9ccd2', '#0d0e11', '#f1f1ee', '#3b4048', '#6e1417', '#14284a'], van: ['#eceae4', '#15171b', '#8b919a', '#f4f4f2'], bus: ['#d9dcd2', '#2a6a4c'] };
+  const PAINT = { taxi: ['#0c0f1c', '#101114', '#0e1426', '#c98f1a', '#10131f', '#1b4636'], sedan: ['#8f949c', '#0d0e11', '#c9c9c6', '#2b2f36', '#3e0d10', '#101d36', '#0b0c0e'], van: ['#c2c1bc', '#101215', '#5b6068', '#17191e'], bus: ['#d9dcd2', '#2a6a4c'] };
   const put = (kind, x, z, h, v) => { cars[kind].push({ x, z, a: yaw(h), c: PAINT[kind][Math.floor(R() * PAINT[kind].length)], v }); const l = geo[kind].l / 2;
-    beams.push({ x: x + h[0] * l, z: z + h[1] * l, a: yaw(h), v }); if (v) return;                    // moving cars carry their beam, but not baked light
+    beams.push({ x: x + h[0] * l, z: z + h[1] * l, a: yaw(h), v }); for (const s of [-0.58, 0.58]) spots.push({ p: [x + h[0] * l - h[1] * s, 0.72, z + h[1] * l + h[0] * s], h, v, head: 1 }, { p: [x - h[0] * l - h[1] * s, 0.84, z - h[1] * l + h[0] * s], h: [-h[0], -h[1]], v, head: 0 }); if (v) return;                    // moving cars carry their beam, but not baked light
     lights.push({ p: [x + h[0] * (l + 1.6), 0.7, z + h[1] * (l + 1.6)], n: null, c: [2.3, 2.15, 1.75], r: 1.3 }, { p: [x + h[0] * (l + 5), 0.8, z + h[1] * (l + 5)], n: null, c: [1.6, 1.5, 1.2], r: 2.2 }, { p: [x - h[0] * (l + 0.5), 0.8, z - h[1] * (l + 0.5)], n: null, c: [0.75, 0.012, 0.005], r: 0.7 }); };
   ROADS.slice(0, 4).forEach(r => {
     for (const lane of [0.27, 0.74]) {
@@ -111,7 +112,7 @@ export function street(U, grid, walls) {
     if (r.hw <= 5 && side < 0) continue;
     const q = along(r, s + side * 4), n = [-q.d[1] * side, q.d[0] * side], x = q.p[0] + n[0] * (r.hw + 0.7), z = q.p[1] + n[1] * (r.hw + 0.7);
     if (solid(x, z) || kerb(x, z) < 0.3 || onWalk(x, z, 1.5)) continue;
-    lamps.push({ x, z, a: yaw([-n[0], -n[1]]), c: '#2a2d33' }); const c = R() < 0.6 ? [1, 0.70, 0.42] : [0.80, 0.90, 1]; lamps.at(-1).col = c; lights.push({ p: [x - n[0] * 1.8, 7.9, z - n[1] * 1.8], n: [0, -1, 0], k: 1.7, c: c.map(v => v * 46), r: 1 });
+    lamps.push({ x, z, a: yaw([-n[0], -n[1]]), c: '#2a2d33' }); const c = R() < 0.6 ? [1, 0.70, 0.42] : [0.80, 0.90, 1]; lamps.at(-1).col = c; lights.push({ p: [x - n[0] * 1.8, 7.9, z - n[1] * 1.8], n: [0, -1, 0], k: 1.7, c: c.map(v => v * 33), r: 1 });
   } });
   // the lanes between the blocks have smaller lamps, one every twenty metres or so, close to a wall
   const lane = [];
@@ -123,7 +124,7 @@ export function street(U, grid, walls) {
   // ---- tall floodlight masts at the corners of the crossing: they make it the brightest patch of road in the district
   const mp = new THREE.CylinderGeometry(0.13, 0.24, 15, 8); mp.translate(0, 7.5, 0);
   const mast = mergeGeometries([tag(mp, 8), box(2.6, 0.12, 0.12, 0, 14.9, 0, 8), ...[-1.05, -0.35, 0.35, 1.05].flatMap(x => [box(0.52, 0.34, 0.3, x, 14.8, 0.18, 8), box(0.44, 0.26, 0.05, x, 14.76, 0.35, 12)])]), masts = [];
-  for (const [e, n] of [[-33, 17], [26, 20], [31, -20], [-24, -23]]) { const [x, z] = en(e, n), l = Math.hypot(x, z); if (solid(x, z)) continue; masts.push({ x, z, a: yaw([-x / l, -z / l]), c: '#30333a' }); lights.push({ p: [x - x / l, 14.3, z - z / l], n: [-x / l * 0.72, -0.7, -z / l * 0.72], k: 1.2, c: [118, 112, 100], r: 1.6 }); }
+  for (const [e, n] of [[-33, 17], [26, 20], [31, -20], [-24, -23]]) { const [x, z] = en(e, n), l = Math.hypot(x, z); if (solid(x, z)) continue; masts.push({ x, z, a: yaw([-x / l, -z / l]), c: '#30333a' }); lights.push({ p: [x - x / l, 14.3, z - z / l], n: [-x / l * 0.72, -0.7, -z / l * 0.72], k: 1.2, c: [64, 60, 52], r: 1.6 }); }
   place(mast, masts);
 
   // ---- traffic signals: red to the waiting cars, green walking lights to the crowd
@@ -145,17 +146,18 @@ export function street(U, grid, walls) {
     if (solid(x, z) || kerb(x, z) < 0.15 || onWalk(x, z, 2.2) || (r.hw <= 5)) continue; rails.push({ x, z, a: yaw(q.d), c: '#b9bec6' }); } });
   place(rail, rails);
 
-  // ---- trees: a trunk and a cloud of small leaf clumps
-  const leafR = rng(8), clumps = [tag(new THREE.CylinderGeometry(0.09, 0.17, 3.4, 7).translate(0, 1.7, 0), 8)];
-  // some thirty twig clusters of small flat leaves, with gaps of dark between them
-  for (let c = 0; c < 34; c++) { let x, y, z; do { x = leafR() * 2 - 1; y = leafR() * 2 - 1; z = leafR() * 2 - 1; } while (x * x + y * y + z * z > 1);
-    for (let i = 0; i < 46; i++) { const g = new THREE.CircleGeometry(0.085 + leafR() * 0.065, 6); g.scale(1, 0.42, 1); g.rotateX(leafR() * 3.14 - 1.57); g.rotateY(leafR() * 6.28); g.rotateZ(leafR() * 2 - 1);
-      g.translate(x * 1.75 + (leafR() - 0.5) * 0.85, 4.35 + y * 1.3 + (leafR() - 0.5) * 0.55, z * 1.75 + (leafR() - 0.5) * 0.85); clumps.push(tag(g, 9)); }
-    const br = new THREE.CylinderGeometry(0.02, 0.05, 1, 4), v = new THREE.Vector3(x * 1.75, 1.35 + y * 1.3, z * 1.75), l = v.length(); br.translate(0, 0.5, 0); br.scale(1, l, 1); br.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize())); br.translate(0, 3, 0); clumps.push(tag(br, 8)); }
+  // ---- trees: a trunk that forks into a fan of limbs, each limb ending in sprays of small leaves, open sky between them
+  const grow = seed => { const Q = rng(seed), out = [], limb = (a, b, r0, r1) => { const v = new THREE.Vector3().subVectors(b, a), l = v.length(), g = new THREE.CylinderGeometry(r1, r0, l, 5, 1, true); g.translate(0, l / 2, 0); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize())); g.translate(a.x, a.y, a.z); out.push(tag(g, 8)); };
+    const V3 = (x, y, z) => new THREE.Vector3(x, y, z), fork = V3((Q() - 0.5) * 0.3, 2.3, (Q() - 0.5) * 0.3); limb(V3(0, 0, 0), fork, 0.15, 0.11);
+    const leaf = (c, n, sx, sy) => { for (let i = 0; i < n; i++) { const w = 0.055 + Q() * 0.05, g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, w, 0, w * 1.1, 0, 0.02, w * 3.0, 0, 0, 0, 0, 0.02, w * 3.0, -w, 0, w * 1.1], 3)); g.computeVertexNormals(); g.rotateX(Q() * 1.6 - 0.4); g.rotateY(Q() * 6.28); g.rotateZ(Q() * 1.2 - 0.6);
+      const r = Math.cbrt(Q()), a = Q() * 6.28, h = Q() * 2 - 1, k = Math.sqrt(1 - h * h); g.translate(c.x + Math.cos(a) * k * r * sx, c.y + h * r * sy, c.z + Math.sin(a) * k * r * sx); g.setAttribute('part', new THREE.Float32BufferAttribute(new Array(6).fill(9), 1)); out.push(g); } };
+    const n = 5 + Math.floor(Q() * 3); for (let i = 0; i < n; i++) { const a = i / n * 6.28 + Q() * 0.7, s = 0.8 + Q() * 0.8, m = V3(fork.x + Math.cos(a) * s * 0.55, 3.5 + Q() * 0.5, fork.z + Math.sin(a) * s * 0.55); limb(fork, m, 0.075, 0.05);
+      for (let j = 0; j < 4; j++) { const b = a + (Q() - 0.5) * 1.5, e = V3(m.x + Math.cos(b) * (0.35 + Q() * 1.0), m.y + 0.3 + Q() * 1.7, m.z + Math.sin(b) * (0.35 + Q() * 1.0)); limb(m, e, 0.035, 0.012); leaf(e, 62 + Math.floor(Q() * 40), 0.42 + Q() * 0.34, 0.26 + Q() * 0.2); leaf(V3((m.x + e.x) / 2, (m.y + e.y) / 2, (m.z + e.z) / 2), 26, 0.34, 0.24); } }
+    return mergeGeometries(out); }, leafR = rng(8);
   const trees = [], spot = (x, z, k = 1) => { if (!solid(x, z) && kerb(x, z) > 1.2 && !onWalk(x, z, 2)) { trees.push({ x, z, a: leafR() * 6, s: [k, k * (0.85 + leafR() * 0.35), k] }); } };
   for (const [e, n] of [[10, -31], [16, -35], [24, -34], [31, -29], [36, -38], [20, -44], [-27, -30], [40, -24], [34, 13], [44, 15], [56, 14], [-44, 18], [-54, 17], [-64, 16]]) spot(...en(e, n), 1.05);
   ROADS.slice(1, 4).forEach(r => { for (let s = 22; s < 150; s += 11) for (const side of [-1, 1]) { const q = along(r, s), n = [-q.d[1] * side, q.d[0] * side]; spot(q.p[0] + n[0] * (r.hw + 2.2), q.p[1] + n[1] * (r.hw + 2.2), 0.8); } });
-  place(mergeGeometries(clumps), trees);
+  [11, 23, 37].forEach((seed, k) => place(grow(seed), trees.filter((_, i) => i % 3 === k)));
 
   // ---- drink machines against walls
   const machines = [];
@@ -177,9 +179,9 @@ export function street(U, grid, walls) {
   { const q = new THREE.PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2); q.translate(0, 0, 0.5); const g = new THREE.BufferGeometry(); for (const k in q.attributes) g.setAttribute(k, q.attributes[k]); g.setIndex(q.index);
     g.setAttribute('aMove', new THREE.InstancedBufferAttribute(new Float32Array(beams.flatMap(b => [...(b.v ?? [0, 0]), 0, 0])), 4));
     const m = new THREE.InstancedMesh(g, mat(U, 'uniform float uT; attribute vec4 aMove; varying vec3 vP; varying vec2 vQ; void main(){ vec4 w = instanceMatrix*vec4(position,1.); w.xz += aMove.xy*uT; vP = w.xyz; vQ = vec2(position.x, position.z); gl_Position = projectionMatrix*modelViewMatrix*vec4(vP,1.); }',
-      'varying vec2 vQ; void main(){ float z = vQ.y*13.; float x = vQ.x*7.; float w = .32 + z*.13; float lobe = exp(-pow((x-.62)/w,2.)) + exp(-pow((x+.62)/w,2.)); float a = lobe*smoothstep(0.,.8,z)*exp(-z*.27)*(1.-smoothstep(.75,1.,vQ.y)); vec3 V = normalize(uCam-vP); float grit = .55 + .9*vn(vP.xz*5.)*vn(vP.xz*1.3); gl_FragColor = vec4(vec3(1.,.93,.78)*a*grit*.42, 1.); }',
+      'varying vec2 vQ; void main(){ float z = vQ.y*13.; float x = vQ.x*7.; float w = .32 + z*.13; float lobe = exp(-pow((x-.62)/w,2.)) + exp(-pow((x+.62)/w,2.)); float a = lobe*smoothstep(0.,.8,z)*exp(-z*.27)*(1.-smoothstep(.75,1.,vQ.y)); vec3 V = normalize(uCam-vP); float grit = .74 + .12*vn(vP.xz*2.); gl_FragColor = vec4(vec3(1.,.93,.78)*a*grit*.42, 1.); }',
       { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), beams.length);
     beams.forEach((b, i) => { d.position.set(b.x, 0.015, b.z); d.rotation.set(0, b.a, 0); d.scale.set(7, 1, 13); d.updateMatrix(); m.setMatrixAt(i, d.matrix); }); m.frustumCulled = false; m.renderOrder = 1; group.add(m); group.userData.beams = m; }
 
-  return { group, lights, beams: group.userData.beams, lampHeads: [...lamps, ...lane].map(l => { const k = l.s ? 0.72 : 1; return { p: [l.x + Math.sin(l.a) * 1.75 * k, 8.0 * k, l.z + Math.cos(l.a) * 1.75 * k], c: l.col, k }; }) };
+  return { group, lights, spots, beams: group.userData.beams, lampHeads: [...lamps, ...lane].map(l => { const k = l.s ? 0.72 : 1; return { p: [l.x + Math.sin(l.a) * 1.75 * k, 8.0 * k, l.z + Math.cos(l.a) * 1.75 * k], c: l.col, k }; }) };
 }

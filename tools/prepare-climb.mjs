@@ -61,19 +61,29 @@ async function main() {
   const sm = (a, b, x) => { const s = Math.min(1, Math.max(0, (x - a) / (b - a))); return s * s * (3 - 2 * s); }, l = new Float32Array(N * N), light = () => { for (let q = 0; q < N * N; q++) l[q] = 0.25 * E[0][q] + 0.65 * E[1][q] + 0.10 * E[2][q]; };
   light();
   { // film grain out of the dark; the glare of the brightest centres held back; a warmer white, but every district keeps its own tint
-    const s = blurred(l, 1.6), W3 = [1.17, 0.98, 0.70];
-    for (let q = 0; q < N * N; q++) { const L = l[q] * sm(0.005, 0.022, s[q]) * sm(0.002, 0.012, l[q] + s[q] * 0.5), T = L / (1 + 0.55 * L) * 1.15, r = E[0][q] * 1.16, g = E[1][q], b = E[2][q] * 0.72, m = 0.25 * r + 0.65 * g + 0.10 * b || 1, mix = L > 0.01 ? 0.62 : 0.3;
+    { const soft = blurred(l, 1.5); for (let q = 0; q < N * N; q++) { const k = 0.25 + 0.75 * sm(0.10, 0.40, soft[q]), v = soft[q] + (l[q] - soft[q]) * k, f = l[q] > 1e-6 ? v / l[q] : 0; for (let i = 0; i < 3; i++) E[i][q] = f > 6 || f === 0 ? v : E[i][q] * f; l[q] = v; } }   // dim quarters: less of the grain that sharpening brings up
+    const s = blurred(l, 1.6), wide = blurred(l, 14), W3 = [1.24, 0.955, 0.66], sea = water();
+    for (let q = 0; q < N * N; q++) { const dry = 1 - sea[q] * (1 - sm(0.03, 0.09, s[q])), crisp = Math.min(3, Math.max(0.25, ((l[q] * 0.5 + s[q] * 0.5 + 0.002) / (wide[q] + 0.004)) ** 0.55)), L = l[q] * crisp * dry * sm(0.005, 0.022, s[q]) * sm(0.002, 0.012, l[q] + s[q] * 0.5), T = L / (1 + 0.45 * L) * 1.15, r = E[0][q] * 1.16, g = E[1][q], b = E[2][q] * 0.72, m = 0.25 * r + 0.65 * g + 0.10 * b || 1, mix = L > 0.01 ? 0.32 : 0.15;
       E[0][q] = Math.max(0, T * (W3[0] + (r / m - W3[0]) * mix)); E[1][q] = Math.max(0, T * (W3[1] + (g / m - W3[1]) * mix)); E[2][q] = Math.max(0, T * (W3[2] + (b / m - W3[2]) * mix)); } }
   // past the edges of the photo: NASA's Black Marble, turned into the same brightness by comparing the two where both exist
   const marble = execFileSync('ffmpeg', ['-v', 'error', '-i', path.join(OUT, 'marble.jpg'), '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1e9 });
   const mb = (x, z) => { const u = (LON0 + x / KX - 134) / 12 * 2880 - 0.5, v = (40.5 - LAT0 + z / KZ) / 10 * 2400 - 0.5, i = Math.max(0, Math.min(2878, Math.floor(u))), j = Math.max(0, Math.min(2398, Math.floor(v))), a = u - i, b = v - j, o = j * 2880 + i; return ((marble[o] * (1 - a) + marble[o + 1] * a) * (1 - b) + (marble[o + 2880] * (1 - a) + marble[o + 2881] * a) * b) / 255; };
-  { light(); const sum = new Float64Array(22), cnt = new Float64Array(22), s = blurred(l, 8);
+  { light(); const fill = new Float32Array(N * N), sum = new Float64Array(22), cnt = new Float64Array(22), s = blurred(l, 8);
     for (let j = 0; j < N; j += 5) for (let i = 0; i < N; i += 5) { const q = j * N + i; if (ok[q] < 1) continue; const v = mb((i + 0.5) * CELL - HALF, (j + 0.5) * CELL - HALF) * 20, k = Math.floor(v), f = v - k; sum[k] += s[q] * (1 - f); cnt[k] += 1 - f; sum[k + 1] += s[q] * f; cnt[k + 1] += f; }
     const lut = Array.from({ length: 21 }, (_, k) => cnt[k] > 5 ? sum[k] / cnt[k] : NaN); for (let k = 1; k < 21; k++) if (!(lut[k] >= lut[k - 1])) lut[k] = lut[k - 1]; lut[0] = 0; lut[1] = Math.min(lut[1], 0.004); console.log('photo light per Black Marble step:', lut.map(v => v.toFixed(3)).join(' '));
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = j * N + i, w = ok[q]; if (w >= 1) continue; const v = mb((i + 0.5) * CELL - HALF, (j + 0.5) * CELL - HALF) * 20, k = Math.min(19, Math.floor(v)), L = (lut[k] + (lut[k + 1] - lut[k]) * (v - k)) * (0.35 + 1.3 * rand(q)); E[0][q] = E[0][q] * w + L * 1.17 * (1 - w); E[1][q] = E[1][q] * w + L * 0.98 * (1 - w); E[2][q] = E[2][q] * w + L * 0.7 * (1 - w); } }
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const v = mb((i + 0.5) * CELL - HALF, (j + 0.5) * CELL - HALF) * 20, k = Math.min(19, Math.floor(v)); fill[j * N + i] = lut[k] + (lut[k + 1] - lut[k]) * (v - k); }
+    const soft = blurred(fill, 9);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const q = j * N + i, w = ok[q]; if (w >= 1) continue; const L = soft[q] * 0.5 * (0.2 + 2.4 * rand(q) ** 3 + 0.6 * rand((q >> 1) * 3.7)); E[0][q] = E[0][q] * w + L * 1.24 * (1 - w); E[1][q] = E[1][q] * w + L * 0.955 * (1 - w); E[2][q] = E[2][q] * w + L * 0.66 * (1 - w); } }
   { const px = Buffer.alloc(N * N * 3), enc = v => { v = Math.min(1, v / PEAK); return Math.round(255 * (v < 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); }; for (let q = 0; q < N * N; q++) for (let k = 0; k < 3; k++) px[q * 3 + k] = enc(E[k][q]);
     const raw = path.join(os.tmpdir(), `starward-tokyo-${process.pid}.raw`); fs.writeFileSync(raw, px); execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', `${N}x${N}`, '-i', raw, '-pix_fmt', 'yuvj444p', '-q:v', '2', path.join(OUT, 'tokyo.jpg')]); fs.rmSync(raw); console.log('tokyo.jpg', N, 'pixels,', CELL, 'm each'); }
   light(); lamps(E, l);
+}
+
+/** Tokyo Bay on the same map, from the coastline: 1 = open water, soft at the shore. */
+function water() {
+  const f = new Float32Array(N * N), W = 2048, [x0, z0, x1, z1] = JSON.parse(fs.readFileSync(path.join(OUT, 'water.json'))).box, px = execFileSync('ffmpeg', ['-v', 'error', '-i', path.join(OUT, 'water.png'), '-f', 'rawvideo', '-pix_fmt', 'gray', '-'], { maxBuffer: 1e8 });
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const u = Math.floor(((i + 0.5) * CELL - HALF - x0) / (x1 - x0) * W), v = Math.floor(((j + 0.5) * CELL - HALF - z0) / (z1 - z0) * W); if (u >= 0 && v >= 0 && u < W && v < W) f[j * N + i] = px[v * W + u] / 255; }
+  return blurred(f, 1.2);
 }
 
 /** Every lamp: where it stands, its colour, and its share of the light the photo shows for that spot. */
@@ -86,7 +96,7 @@ function lamps(E, L) {
     const x0 = roads[i], z0 = roads[i + 1], dx = roads[i + 2] - x0, dz = roads[i + 3] - z0, c = roads[i + 4], run = roads[i + 5], len = Math.hypot(dx, dz); if (len < 0.5 || Math.hypot(x0 + dx / 2, z0 + dz / 2) > RMAX) continue;
     const gap = [26, 21, 17, 22][c], off = [2.2, 4, 7, 8][c];
     for (let k = Math.ceil(run / gap); k * gap < run + len; k++) { const s = (k * gap - run + (R() - 0.5) * gap * 0.35) / len; if (s < 0 || s > 1 || R() < [0.12, 0.08, 0.05, 0.1][c]) continue; const o = off * ((k & 1) ? 1 : -1) * (0.8 + 0.4 * R());
-      add(x0 + dx * s - dz / len * o, z0 + dz * s + dx / len * o, [0.8, 1.2, 2.1, 1.7][c] * (0.5 + R()), c > 1 ? 10 : 6, [8, 10, 14, 13][c], c); }
+      add(x0 + dx * s - dz / len * o, z0 + dz * s + dx / len * o, [0.8, 1.2, 2.3, 1.9][c] * (0.35 + 1.5 * R() * R()), c > 1 ? 10 : 6, [8, 10, 14, 13][c], c); }
     if (c > 0 && R() < len / [0, 60, 26, 34][c]) { const s = R(); add(x0 + dx * s, z0 + dz * s, 0.8 + R(), 1, 7, R() < 0.55 ? 6 : 7); }      // headlights and tail lights
   }
   const nRoad = out.length / 6;
@@ -104,7 +114,7 @@ function lamps(E, L) {
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const e = S[j * N + i]; if (e < 0.003) continue; const x = (i + 0.5) * CELL - HALF, z = (j + 0.5) * CELL - HALF, r = Math.hypot(x, z); if (r > RMAX) continue;
     let n = Math.floor((r < 2600 ? 500 : r < 5000 ? 1300 : r < 14000 ? 2100 : 1000) * (e / 0.2) ** 0.75 * CELL * CELL / 1e6 + R());
-    while (n-- > 0) { let px = x + (R() - 0.5) * CELL, pz = z + (R() - 0.5) * CELL; if (r > 4300 && R() < 0.8) [px, pz] = snap(px, pz); add(px, pz, 0.25 + 1.1 * R() * R() + (R() < 0.03 ? 6 * R() : 0), 5, 9, 5); }
+    while (n-- > 0) { let px = x + (R() - 0.5) * CELL, pz = z + (R() - 0.5) * CELL; if (r > 4300 && R() < 0.8) [px, pz] = snap(px, pz); add(px, pz, 0.12 + 1.6 * R() ** 4 + (R() < 0.04 ? 6 * R() : 0), 5, 9, 5); }
   }
   // share out the light: each lamp gets its weight's part of what the photo shows there
   const W = new Float32Array(N * N), n = out.length / 6;
@@ -117,7 +127,7 @@ function lamps(E, L) {
   for (const k of order) {
     const x = out[k * 6], z = out[k * 6 + 1], kind = out[k * 6 + 5], e = smp(S, x, z); if (e < 0.0025) continue;
     let P = out[k * 6 + 2] * e * CELL * CELL / Math.max(smp(D, x, z), 0.02); const top = kind === 5 ? 900 : 700; if (P > top) { P = top; cap++; }
-    const c = pick(kind); for (let i = 0; i < 3; i++) t[i] = c[i] * Math.max(0.15, smp(E[i], x, z) / e / [1.02, 0.95, 0.80][i]) ** 0.8; const m = 0.25 * t[0] + 0.65 * t[1] + 0.10 * t[2], mx = Math.max(...t);
+    const c = pick(kind); for (let i = 0; i < 3; i++) t[i] = c[i] * Math.max(0.15, smp(E[i], x, z) / e / [1.13, 0.95, 0.70][i]) ** 0.8; const m = 0.25 * t[0] + 0.65 * t[1] + 0.10 * t[2], mx = Math.max(...t);
     P *= mx / m * (kind === 7 ? 0.35 : 1); total += P;                         // P goes with the colour scaled to a peak of 1
     const o = kept * 16; buf.writeFloatLE(x, o); buf.writeFloatLE(z, o + 4); for (let i = 0; i < 3; i++) buf[o + 8 + i] = Math.round(255 * Math.sqrt(t[i] / mx)); buf[o + 11] = Math.max(0, Math.min(255, Math.round((Math.log2(P) + 4) * 16)));
     buf[o + 12] = Math.min(255, Math.round(out[k * 6 + 3] * 2)); buf[o + 13] = out[k * 6 + 4]; buf[o + 14] = kind; buf[o + 15] = Math.floor(R() * 256); kept++;

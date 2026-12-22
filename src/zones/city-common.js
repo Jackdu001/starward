@@ -58,7 +58,7 @@ vec3 envAt(vec3 d, float lod){ vec2 uv = vec2(atan(d.z, d.x)*.1591549+.5, asin(c
 vec2 sheet(float id, vec2 uv){ return (vec2(mod(id,2.), floor(id*.5)) + clamp(uv, .006, .994))*vec2(.5,.25); }
 // What a flat pane of glass mirrors: the big screens as real pictures, the street glow, and a far night skyline.
 vec3 mirror(vec3 p, vec3 r, float soft){
-  vec3 c = envAt(r, 2.+soft*3.)*.10*smoothstep(-.12,.10,r.y);
+  vec3 c = envAt(r, 2.+soft*3.)*.10*smoothstep(-.12,.10,r.y)*smoothstep(.55,.18,r.y) + skyLight(r)*.16*smoothstep(.18,.55,r.y);
   c += glowAt(p + r*7.)*.55 + glowAt(p + r*22.)*.45;
   for (int i=0;i<${NSCREEN};i++){ vec3 n = vec3(uScrN[i].x, 0., uScrN[i].z); float dn = dot(r, n); if (dn > -.02) continue; float t = dot(uScrP[i].xyz - p, n)/dn; if (t < 1. || t > 190.) continue;
     vec3 q = p + r*t - uScrP[i].xyz; vec2 uv = vec2(dot(q, vec3(n.z,0.,-n.x))/uScrP[i].w + .5, q.y/uScrN[i].w + .5); vec2 e = smoothstep(vec2(-.03-soft*.1), vec2(.03+soft*.1), uv)*smoothstep(vec2(1.03+soft*.1), vec2(.97-soft*.1), uv);

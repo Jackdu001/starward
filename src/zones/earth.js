@@ -25,7 +25,7 @@ void main(){ vec2 uv = gl_FragCoord.xy / vec2(256.,64.); float m = uv.x*2.-1., m
 
 const EARTH = `${ATMOS}${NOISE}
 uniform sampler2D lut, japan, world, day, water, clouds;
-uniform vec3 uO, uSun; uniform float uPix, uAlt, uFade, uDot, uCloudVis, uLampBlur;
+uniform vec3 uO, uSun; uniform float uPix, uAlt, uFade, uDot, uCloudVis, uLampBlur, uZoom;
 const float LAT0 = ${(LAT * DEG).toFixed(9)}, LON0 = ${(LON * DEG).toFixed(9)}, HC = 7.0;
 mat3 toEcef(){ return mat3(vec3(-sin(LON0), cos(LON0), 0.), vec3(-sin(LAT0)*cos(LON0), -sin(LAT0)*sin(LON0), cos(LAT0)), vec3(cos(LAT0)*cos(LON0), cos(LAT0)*sin(LON0), sin(LAT0))); }
 vec3 sunT(float h, float mu){ float m = sign(mu)*sqrt(abs(mu)); vec3 od = textureLod(lut, vec2(m*.5+.5, sqrt(clamp(h/TOP,0.,1.))), 0.).rgb; return extinct(od); }
@@ -45,16 +45,20 @@ float cubic(sampler2D t, vec2 uv){ vec2 s = vec2(textureSize(t, 0)), p = uv*s - 
   vec2 w0 = (1.-f)*(1.-f)*(1.-f)/6., w1 = (3.*f3 - 6.*f2 + 4.)/6., w3 = f3/6., g0 = w0 + w1, g1 = 1. - g0;
   vec2 h0 = (i - .5 + w1/g0)/s, h1 = (i + 1.5 + w3/g1)/s;
   return g0.y*(g0.x*textureLod(t, h0, 0.).r + g1.x*textureLod(t, vec2(h1.x,h0.y), 0.).r) + g1.y*(g0.x*textureLod(t, vec2(h0.x,h1.y), 0.).r + g1.x*textureLod(t, h1, 0.).r); }
-// City lamps: the sharp Japan sheet where we have it, the whole-Earth sheet elsewhere.
+// City lamps: the sharp Japan sheet where we have it, the whole-Earth sheet elsewhere. The sheets are averaged as light, so
+// towns seen from afar or at a slant melt together and keep their brightness. Returned on the sheet's own 0-1 scale.
 float lampMap(Geo g, float blur){
   vec2 deg = g.ll*180./PI, size = vec2(30., 28.), uv = (deg - vec2(122., 22.))/size; vec2 k = (180./PI)/size;
   float w = globe(world, g, blur).r;
   float inside = smoothstep(0.,.04,uv.x)*smoothstep(1.,.96,uv.x)*smoothstep(0.,.04,uv.y)*smoothstep(1.,.96,uv.y);
   if (inside > 0.) {
     float texels = max(length(g.gx*k*blur*vec2(textureSize(japan,0))), length(g.gy*k*blur*vec2(textureSize(japan,0))));
-    float j = texels < 1. ? mix(cubic(japan, uv), textureGrad(japan, uv, g.gx*k, g.gy*k).r, smoothstep(.6, 1., texels)) : textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r;
+    float j = texels < 1. ? mix(cubic(japan, uv), textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r, smoothstep(.6, 1., texels)) : textureGrad(japan, uv, g.gx*k*blur, g.gy*k*blur).r;
     w = mix(w, j, inside); }
-  return w; }
+  return pow(w, .4545); }
+// Lamps are never sharper than about a pixel and a half, and are drawn out along the zoom by the step to the next blended
+// moment. Sharper ones beat against the moments' sub-pixel shifts and break into rows of ticks.
+Geo softer(Geo g, float r){ float z = r*uZoom; g.gx *= sqrt(3.2 + 5.*z*z); g.gy *= 1.7; return g; }
 
 float cloudAt(Geo g, float fp, float blur){
   float c = globe(clouds, g, blur).r;
@@ -102,8 +106,9 @@ void main(){
     float street = 1.;
     if (fp < 2.) {                                               // finer than the data: broad districts only (dots read as static)
       vec3 q = g.e*R; street = mix(1., .7 + .6*(vnoise(q/6.)*.65 + vnoise(q/1.9 + 3.)*.35), smoothstep(2., .3, fp)); }
-    float v = lampMap(g, uLampBlur), vb = lampMap(g, 14.);
-    float e = pow(v, 2.6)*3.4 + pow(vb, 1.7)*.3;
+    Geo gs_ = softer(g, pp/(abs(b)*uPix));
+    float v = lampMap(gs_, uLampBlur), vb = lampMap(g, 14.);
+    float e = pow(v, 2.6)*3.4 + pow(vb, 2.4)*.42;
     float farK = smoothstep(3000., 30000., uAlt);
     e *= 1. + 1.75*farK;                 // far away the lamps are tiny: keep them readable
     float nearTokyo = smoothstep(120., 30., length(p - vec3(0.,0.,R)));
@@ -113,7 +118,7 @@ void main(){
     e *= mix(1., mix(.3, 1., smoothstep(1., 90., uAlt)), nearTokyo);   // darker still in the last kilometres
     vec3 lampCol = mix(vec3(1.,.72,.42), vec3(1.,.9,.74), smoothstep(.15,.65,v));
     ground += lampCol*e*street*night*(1. - .75*cd);
-    ground += vec3(1.,.74,.48)*pow(vb,1.3)*cd*.25*night;
+    ground += vec3(1.,.74,.48)*pow(vb,2.)*cd*.3*night;
     // Cloud layer on top.
     if (cd > 0.) {
       vec3 cn = normalize(pc); float muc = dot(cn, uSun);
@@ -123,7 +128,7 @@ void main(){
       if (muc > -.1) { Geo gs = geo(pc + (uSun - cn*muc)*18., d, fp); self = clamp(1.05 - (cloudAt(gs, fp, 1.) - cd)*1.3, .35, 1.35); }
       vec3 cc = cLight*.92*self + vec3(.06,.1,.2)*smoothstep(-.18,.15,muc)*.5 + vec3(.0062,.0094,.0175)*(.55 + .7*cd);
       float glow = lampMap(gc, 28.);
-      cc += vec3(1.,.68,.4)*pow(glow,1.25)*.65*night*(.35 + .65*cd);   // lit from below by the cities
+      cc += vec3(1.,.68,.4)*pow(glow,2.)*.85*night*(.35 + .65*cd);   // lit from below by the cities
       float a = 1. - exp(-cd*cd*3.2 - cd*.5); ground = mix(ground, cc, a*.93);
     }
     ground += vec3(.004,.010,.030)*exp(-pow((mu + .07)/.11, 2.))*(1. + 1.5*cd);
@@ -195,13 +200,13 @@ async function moonHeight() {
 export async function create(engine) {
   const L = '/assets/large/planets/';
   const [japan, world, day, water, clouds, moonMap, height] = await Promise.all([
-    texture(L + 'night-japan.jpg', { red: true, wrap: false }), texture(L + 'night-world.jpg', { red: true }), texture('/assets/raw/planets/8k_earth_daymap.jpg'),
+    texture(L + 'night-japan.jpg', { colour: true, wrap: false }), texture(L + 'night-world.jpg', { colour: true }), texture('/assets/raw/planets/8k_earth_daymap.jpg'),
     texture(L + 'water.jpg', { red: true }), texture(L + 'clouds.jpg', { red: true }), texture(L + 'moon.jpg', { colour: true }), moonHeight()]);
   const lut = new THREE.WebGLRenderTarget(256, 64, { type: THREE.FloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
   const lutMat = rayMaterial(LUT, {}); lutMat.blending = THREE.NoBlending; engine.pass(lutMat, lut);
   const u = v => ({ value: v }), V = () => new THREE.Vector3();
   const sunE = enuOf(norm(sub(ANCHORS.sun, ANCHORS.earth)));
-  const earth = rayMaterial(EARTH, { lut: u(lut.texture), japan: u(japan), world: u(world), day: u(day), water: u(water), clouds: u(clouds), uO: u(V()), uSun: u(V().set(...sunE)), uAlt: u(1), uFade: u(1), uDot: u(0), uCloudVis: u(1), uLampBlur: u(1) });
+  const earth = rayMaterial(EARTH, { lut: u(lut.texture), japan: u(japan), world: u(world), day: u(day), water: u(water), clouds: u(clouds), uO: u(V()), uSun: u(V().set(...sunE)), uAlt: u(1), uFade: u(1), uDot: u(0), uCloudVis: u(1), uLampBlur: u(1), uZoom: u(0) });
   // The Moon keeps one face to the Earth.
   const mx = norm(sub(ANCHORS.earth, ANCHORS.moon)), mz = norm(sub(ECL_NORTH, mul(mx, dot(ECL_NORTH, mx)))), my = cross(mz, mx);
   const moon = rayMaterial(MOON, { map: u(moonMap), height: u(height), uC: u(V()), uX: u(V().set(...mx)), uY: u(V().set(...my)), uZ: u(V().set(...mz)), uSun: u(V().set(...norm(sub(ANCHORS.sun, ANCHORS.moon)))), uSmear: u(V()), uGain: u(1) });
@@ -231,6 +236,8 @@ export async function create(engine) {
       const e = earth.uniforms, o = enuOf(c);
       aim(earth, ctx, [EAST, NORTH, UP], st?.q); e.uO.value.set(-o[0] / 1e3, -o[1] / 1e3, -o[2] / 1e3); e.uAlt.value = alt; e.uLampBlur.value = 1 + 2.2 * smooth(92.6, 93.0, t) * (1 - smooth(93.9, 94.4, t)); e.uFade.value = fade;
       e.uDot.value = rpx < 1.6 ? clamp(rpx * rpx * 0.5, 0.12, 0.6) * smooth(0, 0.05, rpx) : 0;
+      const h = SHUTTER / 120, d0 = len(rel(state(Math.max(t - h, 0)), 'earth')), d1 = len(rel(state(Math.min(t + h, 96.99)), 'earth'));
+      e.uZoom.value = gone ? 0 : Math.abs(Math.log(d1 / d0)) / ctx.count;          // how much the picture grows or shrinks between two blended moments
       if (fade > 0 && (rpx >= 1.6 || rpx > 0.001)) engine.pass(earth, ctx.target);
       // the leader ends on the globe's edge, as it really appears
       const at = st ? st.v : c, pr = ctx.project(at), rim = focal * R_EARTH / Math.sqrt(Math.max(dist * dist - R_EARTH * R_EARTH, 1)) * 1080 / ctx.height;

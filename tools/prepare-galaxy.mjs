@@ -150,7 +150,8 @@ if (want('map')) {
     const d = 330 + r * 0.013, edge = c01((arAt(d) - arAt(-d * 1.1)) * 2.6 + 0.12 * ar), lane = threads(lrw, thw, PITCH, 108, 44, 10, 0, 0, 4), spur = threads(lrw, thw, 0.95, 60, 120, 40, 0, 0, 4), web = threads(lrw, thw, 0.42, 128, 160, 70, 0, 0, 3);
     const body = drift(lrw, thw, PITCH, 64, 56, 150, 5), fine = 0.5 + 0.5 * (n2(X / 240, Y / 240, 31) * 0.6 + n2(X / 110, Y / 110, 32) * 0.5 + n2(X / 55, Y / 55, 33) * 0.4);
     const disk = ss(2600, 7000, r) * (1 - ss(40000, 53000, r)), mass = body * 0.62 + lane * 0.22 + fine * 0.22;
-    let dust = ss(0.62 - 0.42 * edge, 0.86 - 0.36 * edge, mass) * (0.25 + 0.9 * edge) * ss(0.02, 0.3, edge) + edge * ss(0.42, 0.85, lane) * 0.5 * (0.4 + 0.9 * patch);
+    const E = Math.min(1, edge / (edge + 0.22) * 1.25);
+    let dust = E * (0.62 * ss(0.62 - 0.22 * E, 0.98 - 0.22 * E, mass) + 0.55 * ss(0.50, 0.95, lane) * (0.4 + 0.9 * patch) + 0.10 * body) * (0.6 + 0.7 * fine);
     dust += ss(0.36, 0.9, spur) * (0.08 + 0.5 * ar) * ss(0.35, 0.8, patch2) * 0.7 + ss(0.48, 0.95, web) * (0.08 + 0.2 * ar) * ss(0.3, 0.8, patch) * 0.7;
     dust *= disk;
     // what the painting itself shows as brown or darker than its surroundings, in the bar above all
@@ -172,4 +173,71 @@ if (want('map')) {
   if (SHOW) {
     for (const [name, k] of [['young', 0], ['dust', 1], ['hii', 2], ['grain', 3]]) { const g = Buffer.alloc(N * N); for (let i = 0; i < N * N; i++) g[i] = map[4 * i + k]; execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${N}x${N}`, '-i', '-', '-vf', 'scale=1400:1400', path.join(SHOW, name + '.png')], { input: g, maxBuffer: 1 << 28 }); execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${N}x${N}`, '-i', '-', '-vf', 'crop=1400:1000:2100:3400', path.join(SHOW, name + '-sun.png')], { input: g, maxBuffer: 1 << 28 }); }
   }
+}
+
+if (!want('stars')) process.exit(0);
+
+// ---------- stars ----------
+const map = fs.readFileSync(path.join(OUT, 'map.bin')), sq = v => v * v / 65025;
+const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+const sech2 = h => h * Math.atanh(Math.max(-0.999999, Math.min(0.999999, 2 * rnd() - 1)));
+/** Draw places from an n x n field with the given weight per cell. */
+function sampler(n, weight) {
+  const cdf = new Float64Array(n * n), T = 2 * HALF / n; let s = 0; for (let i = 0; i < n * n; i++) { s += weight(i); cdf[i] = s; }
+  return () => {
+    const v = rnd() * s; let lo = 0, hi = n * n - 1; while (lo < hi) { const m = (lo + hi) >> 1; cdf[m] < v ? lo = m + 1 : hi = m; }
+    // up on the map is toward +x (from the Sun to the centre), left is toward longitude 90 (+y)
+    return { i: lo, x: (n / 2 - Math.floor(lo / n) - rnd()) * T, y: (n / 2 - lo % n - rnd()) * T };
+  };
+}
+const MAX = 4_800_000, buf = Buffer.alloc(MAX * 16); let n = 0;
+/** brightness: a long-tailed draw, mostly faint; a smaller power means fewer bright ones */
+const bright = (k, pow, max = 60) => Math.min(max, 0.22 * k * Math.pow(rnd() + 1e-9, -pow));
+function star(x, y, z, col, L) {
+  if (n >= MAX) return;
+  const o = n * 16; buf.writeFloatLE(x, o); buf.writeFloatLE(y, o + 4); buf.writeFloatLE(z, o + 8);
+  buf[o + 12] = col[0]; buf[o + 13] = col[1]; buf[o + 14] = col[2]; buf[o + 15] = Math.round(c01(Math.sqrt(L / 60)) * 255); n++;
+}
+const pick = list => list[Math.floor(rnd() * list.length)];
+// colours are linear light, scaled 0..255
+const WARM = [[255, 176, 96], [255, 200, 128], [255, 220, 165], [255, 150, 80]], FIELD = [[255, 190, 120], [255, 225, 185], [240, 238, 255], [200, 215, 255]], BLUE = [[120, 165, 255], [150, 195, 255], [190, 220, 255], [235, 242, 255]];
+{ // old stars all through the disk: fine, even grain, none of them bright
+  const at = sampler(M, i => Math.max(0, low[i] - 0.004) ** 0.8);
+  for (let k = 0; k < 1_400_000; k++) { const p = at(); star(p.x, p.y, sech2(rnd() < 0.18 ? 1800 : 600), yellow[p.i] > 0.3 ? pick(WARM) : pick(FIELD), bright(0.7, 0.42, 5)); }
+  say('old stars ' + n);
+}
+{ // young stars, thickest where the arms are
+  const at = sampler(N, i => sq(map[4 * i]) ** 1.15);
+  for (let k = 0; k < 1_700_000; k++) { const p = at(); star(p.x, p.y, sech2(170), pick(BLUE), bright(0.9, 0.6, 30)); }
+  say('young stars ' + n);
+}
+{ // bar and bulge: the bar runs from near the Sun on the +y side to the far side on the -y side
+  const a = -52 * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
+  for (let k = 0; k < 600_000; k++) {
+    const round = rnd() < 0.4, u = gauss() * (round ? 2100 : 5600), v = gauss() * (round ? 1900 : 1900), w = gauss() * (round ? 1300 : 850);
+    star(u * ux - v * uy, u * uy + v * ux, w, pick(WARM), bright(0.6, 0.45, 5));
+  }
+}
+{ // clusters: one at every bright speck of the painting
+  let c = 0;
+  for (let y = 3; y < N - 3; y++) for (let x = 3; x < N - 3; x++) {
+    const i = y * N + x, v = map[4 * i + 3]; if (v < 70) continue;
+    let top = true; for (let k = -2; k < 3 && top; k++) for (let j = -2; j < 3; j++) { const q = map[4 * (i + k * N + j) + 3]; if (q > v || (q === v && k * N + j < 0)) { top = false; break; } } if (!top) continue;
+    const s = sq(v), X = (N / 2 - y - rnd()) * TEXEL, Y = (N / 2 - x - rnd()) * TEXEL, m = 4 + Math.floor(30 * s + 5 * rnd()), size = 8 + 26 * rnd() ** 2 + 20 * s, z = sech2(140), col = rnd() < 0.86 ? pick(BLUE) : pick(FIELD); c++;
+    for (let k = 0; k < m; k++) star(X + gauss() * size, Y + gauss() * size, z + gauss() * size * 0.7, rnd() < 0.8 ? col : pick(BLUE), bright(1.5 + 5 * s, 0.55, 40));
+  }
+  say(`clusters ${c}, stars ${n}`);
+}
+fs.writeFileSync(path.join(OUT, 'stars.bin'), buf.subarray(0, n * 16));
+
+// ---------- pink gas ----------
+{
+  const at = sampler(N, i => sq(map[4 * i + 2]) ** 1.3), arms = sampler(M, i => arm[i] ** 2), out = [], M16 = [-20548, 1690], SUN = [-26000, 0];
+  for (let c = 0; c < 5600; c++) {
+    const painted = c < 3800, p = painted ? at() : arms(), r = Math.hypot(p.x, p.y), push = 120 + 160 * rnd();   // a little outside the dust lane
+    const X = p.x * (1 + push / r), Y = p.y * (1 + push / r); if (r > 50000 || Math.hypot(X - M16[0], Y - M16[1]) < 1600 || Math.hypot(X - SUN[0], Y - SUN[1]) < 900) continue;
+    out.push(X, Y, sech2(90), (painted ? 26 : 18) + 130 * rnd() ** 3, rnd(), (painted ? 0.4 : 0.25) + 0.6 * rnd() ** 2);
+  }
+  fs.writeFileSync(path.join(OUT, 'neb.bin'), Buffer.from(new Float32Array(out).buffer));
+  say('nebulae ' + out.length / 6);
 }

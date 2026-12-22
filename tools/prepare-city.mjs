@@ -1,5 +1,6 @@
 // Turns the raw downloads into what the city and climb zones load: assets/large/city/.
 //   node tools/prepare-city.mjs            everything
+//   node tools/prepare-city.mjs street     only the detailed city round the crossing (plateau.*, height.bin, tex*.jpg)
 // PLATEAU b3dm tiles (Draco + WebP) -> metres east / up / south of the crossing; OSM -> compact binaries; Black Marble crop.
 import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import http from 'node:http';
 import { execFileSync } from 'node:child_process'; import { createRequire } from 'node:module';
@@ -84,20 +85,26 @@ for (const f of faces.values()) {
   if (w > 2.5 && f.y1 - f.y0 > 3) walls.push({ x: +cx.toFixed(2), z: +cz.toFixed(2), nx: +f.nx.toFixed(4), nz: +f.nz.toFixed(4), w: +w.toFixed(2), y0: +f.y0.toFixed(2), y1: +f.y1.toFixed(2), b: f.batch, shop: f.shop, free });
   for (const t of f.tris) t.face = f;
 }
-// Vertex stream per texture: pos3, uv2, face4 (u on wall, wall width, building height, shop), seed1.
+// Vertex stream per texture: pos3, uv2, face4 (u on wall, wall width, building height, shop), id1 (building number), span2 (foot and top of this wall).
+const STRIDE = 12;
 const groups = new Map(); for (const t of tris) { if (!groups.has(t.tex)) groups.set(t.tex, []); groups.get(t.tex).push(t); }
 const parts = [], chunks = []; let offset = 0;
 for (const [tex, list] of groups) {
-  const a = new Float32Array(list.length * 3 * 10); let o = 0;
-  for (const t of list) for (const v of t.v) { const f = t.face, wall = !!f; a.set([v.p[0], v.p[1], v.p[2], v.uv[0], v.uv[1], wall ? v.p[0] * f.tx + v.p[2] * f.tz - f.u0 : v.p[0], wall ? f.w : 0, height[t.batch], wall ? f.shop : 0, rand(t.batch + 1)], o); o += 10; }
+  const a = new Float32Array(list.length * 3 * STRIDE); let o = 0;
+  for (const t of list) for (const v of t.v) { const f = t.face, wall = !!f; a.set([v.p[0], v.p[1], v.p[2], v.uv[0], v.uv[1], wall ? v.p[0] * f.tx + v.p[2] * f.tz - f.u0 : v.p[0], wall ? f.w : 0, height[t.batch], wall ? f.shop : 0, t.batch, wall ? f.y0 : 0, wall ? f.y1 : 0], o); o += STRIDE; }
   parts.push({ tex: tex < 0 ? null : textures[tex], offset, count: list.length * 3 }); offset += list.length * 3; chunks.push(Buffer.from(a.buffer));
 }
 fs.writeFileSync(path.join(OUT, 'plateau.bin'), Buffer.concat(chunks));
-// Spots on roofs for plant rooms, air conditioners and rails.
+// Spots on roofs for plant rooms, air conditioners and rails: x, y, z, building number, and which way the building faces.
+const turn = new Map(); for (const f of faces.values()) { const o = turn.get(f.batch); if (!o || f.area > o.area) turn.set(f.batch, f); }
 const roofs = []; let acc = 0, k = 0;
-for (const t of tris) { if (t.n[1] < 0.95) continue; acc += t.area; while (acc > 14) { acc -= 14; k++; let r1 = rand(k * 3 + 1), r2 = rand(k * 7 + 2); if (r1 + r2 > 1) { r1 = 1 - r1; r2 = 1 - r2; } const [a, b, c] = t.v.map(v => v.p); const p = [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * r1 + (c[i] - a[i]) * r2); if (Math.abs(gh(p[0], p[2]) - p[1]) < 1) roofs.push(+p[0].toFixed(2), +p[1].toFixed(2), +p[2].toFixed(2), height[t.batch] > 55 ? 1 : 0); } }
-fs.writeFileSync(path.join(OUT, 'plateau.json'), JSON.stringify({ parts, walls, roofs }));
-console.log('plateau:', tris.length, 'triangles,', walls.length, 'walls,', textures.length, 'textures,', roofs.length / 4, 'roof spots');
+for (const t of tris) { if (t.n[1] < 0.95) continue; acc += t.area; while (acc > 7) { acc -= 7; k++; let r1 = rand(k * 3 + 1), r2 = rand(k * 7 + 2); if (r1 + r2 > 1) { r1 = 1 - r1; r2 = 1 - r2; } const [a, b, c] = t.v.map(v => v.p); const p = [0, 1, 2].map(i => a[i] + (b[i] - a[i]) * r1 + (c[i] - a[i]) * r2);
+  const f = turn.get(t.batch), ok = [[1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]].every(([x, z]) => Math.abs(gh(p[0] + x, p[2] + z) - p[1]) < 1);   // not on an edge
+  if (ok && Math.abs(gh(p[0], p[2]) - p[1]) < 1) roofs.push(+p[0].toFixed(2), +p[1].toFixed(2), +p[2].toFixed(2), t.batch, f ? +Math.atan2(f.nx, f.nz).toFixed(3) : 0); } }
+const stats = height.map((h, i) => [+h.toFixed(1), rand(i + 1)]);
+fs.writeFileSync(path.join(OUT, 'plateau.json'), JSON.stringify({ stride: STRIDE, parts, walls, roofs, buildings: stats }));
+console.log('plateau:', tris.length, 'triangles,', walls.length, 'walls,', textures.length, 'textures,', roofs.length / 5, 'roof spots');
+if (process.argv[2] === 'street') process.exit(0);
 
 // ---------- OSM for the climb ----------
 const osm = n => JSON.parse(fs.readFileSync(path.join(RAW, 'osm', n + '.json'))).elements;

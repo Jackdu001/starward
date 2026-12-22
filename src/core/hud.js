@@ -43,7 +43,7 @@ export class Hud {
     g.reset(); g.setTransform(this.s, 0, 0, this.s, 0, 0); this.g = g; try { draw(); } finally { this.g = main; }
     main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = alpha; main.drawImage(L, 0, 0); main.restore();
   }
-  callout(c, t, p) { this.group(fade(t, c.t0, c.t1), () => this.calloutBody(c, t, p)); }
+  callout(c, t, p) { this.group(fade(t, c.t0, c.t1) * (p?.[3] ?? 1), () => this.calloutBody(c, t, p)); }
   calloutBody(c, t, p) {
     const a = 1, grow = smooth(c.t0, c.t0 + 0.55, t);
     if (c.tag) {

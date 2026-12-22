@@ -7,24 +7,24 @@ import { specks, gauss, ADD, QUAD_VERT } from './deep-common.js';
 
 const E1 = ecliptic(0, 0), E2 = ecliptic(90, 0), N = ECL_NORTH;
 export function kuiper(engine) {
-  const R = rng(3050), G = gauss(R), n = 110000, data = new Float32Array(n * 5);
+  const R = rng(3050), G = gauss(R), n = 90000, data = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) {
     const kind = R();
     let a = kind < 0.55 ? 43.8 + G() * 2.0 : kind < 0.75 ? 39.4 + G() * 0.7 : kind < 0.98 ? 34 + R() * 14 : 48 + Math.abs(G()) * 6;
     if (kind < 0.55 && a > 47.6) a = 47.6 - R() * 3;                  // the outer edge is fairly sharp
     let M = R() * 6.2831853;
     // Bodies locked in step with Neptune gather a quarter turn ahead of and behind it.
-    if (kind >= 0.55 && kind < 0.75 && R() < 0.8) M = (R() < 0.5 ? 1.57 : 4.71) + G() * 0.55;
+    if (kind >= 0.55 && kind < 0.75 && R() < 0.8) M = (R() < 0.5 ? 1.57 : 4.71) + G() * 0.8;
     const e = Math.abs(G()) * (kind > 0.98 ? 0.14 : 0.05), rr = a * (1 - e * Math.cos(M));
-    const inc = Math.abs(G()) * (R() < 0.08 ? 0.14 : 0.05), u = R() * 6.2831853;
+    const inc = Math.abs(G()) * (R() < 0.05 ? 0.11 : 0.05), u = R() * 6.2831853;
     const w = kind >= 0.55 && kind < 0.75 ? 0.8 : R() * 6.2831853, x = rr * Math.cos(M + w), y = rr * Math.sin(M + w), z = rr * Math.sin(inc) * Math.sin(u);
     for (let c = 0; c < 3; c++) data[i * 5 + c] = E1[c] * x + E2[c] * y + N[c] * z;
     const L = Math.min(Math.pow(R() + 1e-4, -0.7), 60);             // many faint ones, a few bright
     const az = Math.atan2(y, x);
-    const gaps = Math.max(0.2, 0.68 + 0.36 * Math.cos(2 * az - 1.6) + 0.26 * Math.sin(5 * az + 1) + 0.26 * Math.sin(11 * az + 4));
-    data[i * 5 + 3] = 0.015 * L * gaps; data[i * 5 + 4] = R() < 0.4 ? 0.55 + 0.45 * R() : 0.3 * R();
+    const gaps = 0.8 + 0.2 * Math.cos(2 * az - 1.6) + 0.16 * Math.sin(5 * az + 1) + 0.12 * Math.sin(11 * az + 4);
+    data[i * 5 + 3] = 0.0095 * L * gaps; data[i * 5 + 4] = R() < 0.4 ? 0.55 + 0.45 * R() : 0.3 * R();
   }
-  const dots = specks(data, { sigma: 0.8, ref: 60, falloff: 1.25, cap: 0.45, minD: 24, defocus: 7, phase: 1.2, floor: 0.012 });
+  const dots = specks(data, { sigma: 0.8, ref: 60, falloff: 1.25, cap: 0.45, minD: 42, defocus: 7, phase: 1.2, floor: 0.012 });
 
   const u = { cam: { value: new THREE.Matrix3() }, sun: { value: new THREE.Vector3() }, tanH: { value: 1 }, res: { value: new THREE.Vector2() }, jit: { value: new THREE.Vector2() }, k: { value: 1 }, seed: { value: 0 }, e1: { value: new THREE.Vector3(...E1) }, e2: { value: new THREE.Vector3(...E2) }, en: { value: new THREE.Vector3(...N) } };
   const haze = new THREE.ShaderMaterial({
@@ -48,7 +48,7 @@ void main(){
     if (ring <= 0.0) continue;
     float H = 0.11 * r, z = p.z / H;
     float az = atan(p.y, p.x);
-    float clump = (0.05 + 2.4 * n2(p.xy * 0.09) * n2(p.xy * 0.09) * (0.25 + 1.5 * n2(p.xy * 0.37 + 7.0))) * (0.75 + 0.45 * cos(2.0 * az - 1.6));
+    float clump = (0.35 + 1.5 * n2(p.xy * 0.09) * n2(p.xy * 0.13 + 3.0) * (0.5 + n2(p.xy * 0.37 + 7.0))) * (0.85 + 0.2 * cos(2.0 * az - 1.6));
     sum += ring * exp(-0.5 * z * z) * clump * ds * smoothstep(1.0, 14.0, t);
   }
   vec3 toSun = normalize(-o);
@@ -68,7 +68,7 @@ void main(){
     draw(ctx, cam, sun, sunPrev, k, orbitK) {
       if (k <= 0.001) return;
       const S = sun.map(v => v / AU);
-      u.cam.value.copy(cam.view); u.sun.value.set(...S); u.tanH.value = cam.tanH; u.res.value.set(ctx.width, ctx.height); u.jit.value.set(...ctx.jitter); u.seed.value = ctx.sub * 17.13; u.k.value = 0.00048 * k;
+      u.cam.value.copy(cam.view); u.sun.value.set(...S); u.tanH.value = cam.tanH; u.res.value.set(ctx.width, ctx.height); u.jit.value.set(...ctx.jitter); u.seed.value = ctx.sub * 17.13; u.k.value = 0.00062 * k;
       engine.pass(haze, ctx.target);
       if (orbitK > 0.001) { lines.position.set(...S); lineMat.color.setRGB(0.3, 0.45, 0.7).multiplyScalar(0.035 * orbitK * k); ctx.draw(lineScene, 0.05, 2000); }
       dots.draw(ctx, cam, sun, sunPrev, AU, k);

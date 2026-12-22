@@ -74,7 +74,7 @@ export class Engine {
       project: (v, radius = 0) => { const c = quatApply(inv, v); if (c[2] >= 0) return null; const k = f / -c[2]; return [(c[0] * k / self.aspect + 0.5) * 1920, (0.5 - c[1] * k) * 1080, radius * k * 1080]; },
       /** Tell the display where a callout should point. v is a camera-relative vector in metres. */
       label: (name, v, radius = 0) => { const p = ctx.project(v, radius); if (p) self.labels[name] = p; else delete self.labels[name]; },
-      labelPx: (name, x, y, r = 0) => { self.labels[name] = [x, y, r]; },
+      labelPx: (name, x, y, r = 0, alpha = 1) => { self.labels[name] = [x, y, r, alpha]; },
       /** three.js camera at the origin for a zone whose unit is `unit` metres. near and far are in that unit. */
       camera: (near, far) => { const c = self.camera; c.fov = s.fov; c.aspect = self.aspect; c.near = near; c.far = far; c.quaternion.set(...s.q); c.position.set(0, 0, 0); c.setViewOffset(self.width, self.height, jx, jy, self.width, self.height); c.updateProjectionMatrix(); c.updateMatrixWorld(true); return c; },
       draw: (scene, near, far) => { self.renderer.setRenderTarget(self.hdr); self.renderer.render(scene, ctx.camera(near, far)); },

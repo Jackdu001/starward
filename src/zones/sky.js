@@ -7,7 +7,7 @@ import { SHUTTER } from '../core/look.js';
 
 const E2G = [[-0.0548755604, 0.4941094279, -0.8676661490], [-0.8734370902, -0.4448296300, -0.1980763734], [-0.4838350155, 0.7469822445, 0.4559837762]];
 const gain = curve([[5, 1], [9, 1], [11, 0.75], [21, 0.75], [26, 1.0], [38, 1.05], [44, 0.9], [49, 1.1], [56, 1.1], [90, 1.1], [92.2, 1.9], [97, 1.9]]);
-const band = curve([[5, 1.5], [11, 1.5], [21, 1.5], [26, 1.0], [39, 1.0], [43, 0.55], [47.5, 0.6], [49, 1.0], [90, 1.0], [92.2, 2.4], [97, 2.4]]);   // strength of the soft Milky Way light
+const band = curve([[5, 1.5], [11, 1.5], [21, 1.5], [26, 1.0], [35.5, 1.0], [37, 0.6], [39, 0.75], [43, 0.6], [46.3, 0.7], [47.3, 1.5], [48.1, 1.4], [49, 1.0], [90, 1.0], [92.2, 2.4], [97, 2.4]]);   // strength of the soft Milky Way light
 
 async function bin(url) { const r = await fetch(url); if (!r.ok) throw Error('missing ' + url + ' (run node tools/prepare-sky.mjs)'); return r.arrayBuffer(); }
 /** World-to-camera matrix for an orientation. */
@@ -21,25 +21,29 @@ export async function create(engine) {
 
   const add = { transparent: true, depthTest: false, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, toneMapped: false };
   const bg = new THREE.ShaderMaterial({
-    ...add, uniforms: { map: { value: map }, cam: { value: new THREE.Matrix3() }, tanH: { value: 1 }, jit: { value: new THREE.Vector2() }, res: { value: new THREE.Vector2(engine.width, engine.height) }, k: { value: 1 }, lod: { value: 0 }, soft: { value: 1 }, e0: { value: new THREE.Vector3(...E2G[0]) }, e1: { value: new THREE.Vector3(...E2G[1]) }, e2: { value: new THREE.Vector3(...E2G[2]) } },
+    ...add, uniforms: { map: { value: map }, cam: { value: new THREE.Matrix3() }, tanH: { value: 1 }, jit: { value: new THREE.Vector2() }, res: { value: new THREE.Vector2(engine.width, engine.height) }, k: { value: 1 }, lod: { value: 0 }, soft: { value: 1 }, grain: { value: 0.4 }, lift: { value: 0 }, e0: { value: new THREE.Vector3(...E2G[0]) }, e1: { value: new THREE.Vector3(...E2G[1]) }, e2: { value: new THREE.Vector3(...E2G[2]) } },
     vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    fragmentShader: `uniform sampler2D map; uniform mat3 cam; uniform float tanH, k, lod, soft; uniform vec2 jit, res; uniform vec3 e0, e1, e2;
+    fragmentShader: `uniform sampler2D map; uniform mat3 cam; uniform float tanH, k, lod, soft, grain, lift; uniform vec2 jit, res; uniform vec3 e0, e1, e2;
 void main(){
   vec2 n = (gl_FragCoord.xy + vec2(jit.x, -jit.y)) / res * 2.0 - 1.0;
   vec3 d = normalize(transpose(cam) * vec3(n.x * tanH * res.x / res.y, n.y * tanH, -1.0));
   vec3 q = vec3(dot(d, e0), dot(d, e1), dot(d, e2));
   vec2 uv = vec2(fract(0.5 - atan(q.y, q.x) / 6.2831853), acos(clamp(q.z, -1.0, 1.0)) / 3.14159265);
   vec3 c = textureLod(map, uv, lod).rgb;
+  // The map's countless faint stars would be an even speckle on a small screen: keep them, but well below the soft light.
+  c = mix(textureLod(map, uv, lod + 2.0).rgb, c, grain);
   // Soft, deep band: lift the faint glow of the Milky Way a little more than the brightest grain.
   float l = dot(c, vec3(0.25, 0.65, 0.1));
   c *= pow((l + 0.004) / 0.06, -0.17);
   c = max(mix(vec3(dot(c, vec3(0.25, 0.65, 0.1))), c, 0.9), 0.0);
   // The band itself, as broad soft light taken from a coarse level of the map, so that it reads on a small screen.
-  vec3 b = vec3(0.0);
-  for (int i = 0; i < 4; i++) b += textureLod(map, uv + vec2(i < 2 ? -0.0014 : 0.0014, mod(float(i), 2.0) < 0.5 ? -0.0028 : 0.0028), 2.6).rgb * 0.25;
+  vec3 b = textureLod(map, uv, 3.6).rgb * 0.2; float cd = 1.0 / max(0.15, sqrt(max(1.0 - q.z * q.z, 0.0)));
+  for (int i = 0; i < 12; i++) { float a = float(i) * 2.3999632, r = 0.0011 * sqrt(float(i) + 1.0); b += textureLod(map, uv + vec2(cos(a) * r * cd, sin(a) * r * 2.0), 4.2).rgb * (0.8 / 12.0); }
   float bl = dot(b, vec3(0.25, 0.65, 0.1));
   c = mix(c, vec3(dot(c, vec3(0.25, 0.65, 0.1))), 0.22);
-  c += mix(b, vec3(bl), 0.45) * soft * (0.055 / (bl + 0.022)) * smoothstep(0.0025, 0.012, bl);
+  c += mix(b, vec3(bl), 0.45) * soft * (0.055 / (bl + 0.022)) * mix(0.6, 1.2, smoothstep(0.01, 0.06, bl)) * smoothstep(0.0025, 0.012, bl);
+  // Looking straight away from the galaxy's plane, as on the dive home, there is no band: lift the faint light that is there.
+  if (lift > 0.0) c += mix(b, vec3(bl), 0.3) * lift;
   gl_FragColor = vec4(c * k, 1.0);
 }`,
   });
@@ -61,7 +65,7 @@ vec3 colour(float bv){
 void main(){
   vec3 a = view * (p + sun), b = viewPrev * (p + sunPrev);
   float d = length(a), m = mc.x + 5.0 * log(d / 3.2616) / log(10.0) - 5.0;
-  if (a.z > -1e-4 || m > 9.8 - 1.5 * soften) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+  if (a.z > -1e-4 || m > 8.6) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   vec2 s1 = res * 0.5 + a.xy / -a.z * f - vec2(jit.x, -jit.y);
   vec2 s0 = b.z < -1e-4 ? res * 0.5 + b.xy / -b.z * f - vec2(jit.x, -jit.y) : s1;
   // Only the nearer stars streak: farther ones are held closer to where they are in the middle of the frame.
@@ -77,10 +81,10 @@ void main(){
   float cap = mix(70.0, 22.0, smoothstep(10.0, 100.0, d)) * S;
   if (len > cap) { dir *= cap / len; len = cap; }
   dir = len > 1e-3 ? dir / len : vec2(1.0, 0.0);
-  float bright = pow(10.0, -0.27 * (m - 6.0));                 // magnitude 6 = a faint but readable point
+  float bright = pow(10.0, -0.31 * (m - 5.6));                 // magnitude 6 = a faint but readable point
   float big = smoothstep(4.0, -1.0, m);
   sig = max(0.55, (0.62 + 0.45 * big) * S) * (1.0 + 0.25 * soften);
-  float peak = min(0.15 * bright, 24.0) * k * (1.0 - 0.75 * smoothstep(7.0, 9.6, m)) / (1.0 + 0.5 * soften);
+  float peak = min(0.15 * bright, 24.0) * k * (1.0 - smoothstep(6.0, 8.6, m)) / (1.0 + 0.5 * soften);
   peak *= sig * 2.5 / (sig * 2.5 + len * 0.35);
   col = colour(mc.y) * peak;
   float r = sig * (3.0 + big * 1.5);
@@ -101,12 +105,12 @@ void main(){
   return {
     render(ctx) {
       const t = ctx.t, edge = smooth(5.2, 6.8, t) * (1 - smooth(94.4, 95.2, t));
-      const photo = edge * (t < 75 ? 1 - smooth(52.6, 57.2, t) : smooth(91.9, 92.7, t));
+      const photo = edge * (t < 75 ? 1 - smooth(52.6, 57.2, t) : smooth(91.75, 92.25, t));
       const pts = edge * (t < 75 ? 1 - smooth(55.5, 61.5, t) : smooth(91.6, 92.2, t));
       const tanH = Math.tan(ctx.fov * DEG / 2), g = gain(t);
       viewMatrix(ctx.state.q, bg.uniforms.cam.value); bg.uniforms.tanH.value = tanH; bg.uniforms.jit.value.set(...ctx.jitter);
       bg.uniforms.lod.value = Math.max(0, Math.log2(ctx.fov / ctx.height / (360 / 8192)) - 0.2);
-      if (photo > 0.001) { bg.uniforms.k.value = photo * g * 1.15; bg.uniforms.soft.value = band(t); engine.pass(bg, ctx.target); }
+      if (photo > 0.001) { bg.uniforms.k.value = photo * g * 1.15; bg.uniforms.soft.value = band(t); bg.uniforms.lift.value = t > 90 ? 4 : 0; bg.uniforms.grain.value = t > 90 ? 0.75 : 0.4; engine.pass(bg, ctx.target); }
       if (pts <= 0.001) return;
       const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), u = starMat.uniforms;
       u.sun.value.set(...ctx.rel('sun')).multiplyScalar(1 / LY); u.sunPrev.value.set(...rel(prev, 'sun')).multiplyScalar(1 / LY);

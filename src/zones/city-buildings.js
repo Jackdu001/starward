@@ -134,23 +134,24 @@ const VS = 'attribute vec4 face; attribute float seed; varying vec3 vP; varying 
 
 export async function buildings(engine, U, atlas) {
   const [meta, buf] = await Promise.all([fetch('/assets/large/city/plateau.json').then(r => r.json()), fetch('/assets/large/city/plateau.bin').then(r => r.arrayBuffer())]);
-  const all = new Float32Array(buf), group = new THREE.Group(), loader = new THREE.TextureLoader(), own = [];
+  const K = meta.stride, all = new Float32Array(buf); for (let i = 9; i < all.length; i += K) all[i] = meta.buildings[all[i]][1];
+  const group = new THREE.Group(), loader = new THREE.TextureLoader(), own = [];
   for (const p of meta.parts) {
-    const ib = new THREE.InterleavedBuffer(all.subarray(p.offset * 10, (p.offset + p.count) * 10), 10), g = new THREE.BufferGeometry();
+    const ib = new THREE.InterleavedBuffer(all.subarray(p.offset * K, (p.offset + p.count) * K), K), g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.InterleavedBufferAttribute(ib, 3, 0)); g.setAttribute('uv', new THREE.InterleavedBufferAttribute(ib, 2, 3)); g.setAttribute('face', new THREE.InterleavedBufferAttribute(ib, 4, 5)); g.setAttribute('seed', new THREE.InterleavedBufferAttribute(ib, 1, 9));
     let tex = null; if (p.tex) { tex = await loader.loadAsync('/assets/large/city/' + p.tex); tex.flipY = false; tex.anisotropy = 4; own.push(tex); }
     const m = new THREE.Mesh(g, mat(U, VS, FRAG, {}, { uTex: { value: tex }, uAtlas: { value: atlas }, uHasTex: { value: tex ? 1 : 0 } })); m.frustumCulled = false; group.add(m);
   }
   // Roof plant: air handlers, water tanks, stair heads; red lamps on the tall ones.
   const unit = new THREE.BoxGeometry(1, 1, 1); unit.translate(0, 0.5, 0);
-  const R = meta.roofs, n = R.length / 4, boxes = new THREE.InstancedMesh(unit, mat(U, `varying vec3 vP; void main(){ vec4 w = instanceMatrix*vec4(position,1.); vP = w.xyz; gl_Position = projectionMatrix*modelViewMatrix*w; }`, /* glsl */`
+  const R = meta.roofs, n = R.length / 5, boxes = new THREE.InstancedMesh(unit, mat(U, `varying vec3 vP; void main(){ vec4 w = instanceMatrix*vec4(position,1.); vP = w.xyz; gl_Position = projectionMatrix*modelViewMatrix*w; }`, /* glsl */`
     void main(){ vec3 n = cross(dFdx(vP), dFdy(vP)); n = dot(n,n) > 1e-14 ? normalize(n) : vec3(0.,1.,0.); if (dot(n, vP-uCam) > 0.) n = -n;
       vec3 alb = vec3(.13,.135,.14)*(.5+h21(floor(vP.xz*.4)));
       float slat = step(.55, fract(vP.y*7.))*step(abs(n.y),.5); alb *= 1.-.5*slat*clamp(1.-fwidth(vP.y)*9.,0.,1.);
       vec3 c = alb*(skyAmb(n)*2.4 + streetLight(vP,n)*.25 + vec3(.01,.012,.02)*(1.+n.y) + vec3(.02,.016,.014)*max(n.x,0.));
       gl_FragColor = vec4(haze(c, vP), 1.); }`), n);
   const d = new THREE.Object3D(), lamps = [];
-  for (let i = 0; i < n; i++) { const [x, y, z, tall] = R.slice(i * 4, i * 4 + 4), h = hash(i), h2 = hash(i + 0.37);
+  for (let i = 0; i < n; i++) { const [x, y, z, b] = R.slice(i * 5, i * 5 + 4), tall = meta.buildings[b][0] > 55, h = hash(i), h2 = hash(i + 0.37);
     d.position.set(x, y - 0.05, z); d.rotation.set(0, Math.round(h * 3) * 0.13 + 0.45, 0); d.scale.set(0.8 + h2 * 1.8, h < 0.05 ? 3 : 0.4 + hash(i + 0.7) * 1.1, 0.7 + hash(i + 0.9) * 1.2); d.updateMatrix(); boxes.setMatrixAt(i, d.matrix);
     if (tall && h < 0.035) lamps.push([x, y + 3.2, z]); }
   boxes.frustumCulled = false; group.add(boxes);

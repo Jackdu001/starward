@@ -17,13 +17,15 @@ const leg = (a, b, t0, t1, ra, rb, mid = []) => {
   const s = curve([[t0, 0], ...mid.map(([t, w]) => [t, solve(w)]), [t1, 1]], 0, 0);
   return { a, b, t0, t1, ratio: t => ratio(s(t)) };
 };
+/** The same leg with a later start: keys are [time, log of how much of the leg is let through]; 0 means all of it. */
+const held = (g, keys) => { const k = curve(keys, 0, 0), end = keys.at(-1)[0]; return { ...g, ratio: t => t >= end ? g.ratio(t) : g.ratio(t) * Math.exp(k(t)) }; };
 const legs = [
   leg(shibuya, mars, 9.25, 11.15, 48000 * KM, 14000 * KM),
   leg(mars, vesta, 11.3, 13.2, 14000 * KM, 1500 * KM),
   leg(vesta, pluto, 16.3, 21.6, 700 * KM, 8000 * KM, [[18, 0.02], [19.8, 0.765]]),
   leg(pluto, outward, 23.6, 27, 5000 * KM, 0.5 * AU),
-  leg(outward, alphacen, 47.75, 49.0, 3000 * AU, 45 * AU),
-  leg(alphacen, pillars, 49.3, 60.5, 45 * AU, 25 * LY, [[50.3, 0.0015], [54, 0.19], [57, 0.86]]),
+  { a: outward, b: alphacen, t0: 47.6, t1: 47.6 },          // same place on both sides of the join: alphacen.offset flies the rest
+  held(leg(alphacen, pillars, 49.3, 60.5, 45 * AU, 25 * LY, [[50.3, 0.0015], [54, 0.19], [57, 0.86]]), [[50, -16], [50.6, -9], [51, -3.6], [51.4, -1.3], [51.9, -0.25], [52.4, 0]]),
   leg(pillars, galaxy, 79.2, 87, 12 * LY, 30000 * LY, [[82.6, 0.12], [84.4, 0.6]]),
   { a: galaxy, b: landing, t0: DIVE, t1: DIVE + 0.6, ratio: t => { const w = smoother(DIVE, DIVE + 0.6, t); return w / (1 - w); } },
 ];
@@ -45,7 +47,7 @@ function place(t) {
 const at = (anchor, offset = [0, 0, 0], up = UP) => () => ({ anchor, offset, up });
 const looks = [
   { t0: -1, t1: 0, look: shibuya.look },
-  { t0: 4.3, t1: 6.4, look: t => ({ anchor: 'earth', offset: [0, 0, 0], up: topUp(t) }) },
+  { t0: 4.0, t1: 6.4, look: t => ({ anchor: 'earth', offset: [0, 0, 0], up: topUp(t) }) },
   { t0: 9.2, t1: 11.2, look: mars.look },
   { t0: 11.2, t1: 13.0, look: vesta.look },
   { t0: 16.2, t1: 18.0, look: pluto.look },

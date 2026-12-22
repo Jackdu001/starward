@@ -1,0 +1,166 @@
+// Turns NASA/JPL-Caltech/R. Hurt's Milky Way map (PIA10748) into what the galaxy zone loads.
+//   node tools/prepare-galaxy.mjs            (add --show <folder> to write pictures of the layers)
+// map.bin:   5600 x 5600 x RGBA bytes: young arm light, dust, pink star-forming gas, fine star grain (square-root coded).
+// base.bin:  1400 x 1400 x RGBA bytes: smooth old light, arm strength, bar and bulge share, spare (square-root coded).
+// noise.bin: 256^3 x RGBA bytes, tiling: soft clouds, ridged threads, billows, fine clouds.
+// stars.bin: per star float32 x, y, z (light years from the galaxy's centre, galactic axes) + bytes r, g, b, brightness.
+// neb.bin:   per nebula float32 x, y, z, radius, seed, strength.
+// The map says where the arms, the bar and the pink gas are. The dust lanes along the inner edges of the arms and the
+// finest threads are added here, because the painting only hints at them.
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
+const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, 'assets/large/galaxy');
+const SHOW = process.argv.includes('--show') ? process.argv[process.argv.indexOf('--show') + 1] : null, ONLY = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') : null;
+const want = k => !ONLY || ONLY.includes(k);
+fs.mkdirSync(OUT, { recursive: true });
+const N = 5600, M = 1400;
+// The map: the galaxy's centre is at pixel 2800,2800 of 5600, the Sun 26,000 ly straight below it (1120 px).
+const TEXEL = 26000 / 1120, HALF = N / 2 * TEXEL, T4 = TEXEL * 4;
+const c01 = x => x < 0 ? 0 : x > 1 ? 1 : x, ss = (a, b, x) => { const s = c01((x - a) / (b - a)); return s * s * (3 - 2 * s); }, mix = (a, b, s) => a + (b - a) * s;
+let seed = 20261222;
+const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+const clock = Date.now(), say = s => console.log(((Date.now() - clock) / 1000).toFixed(1).padStart(6) + ' s', s);
+
+// ---------- a tiling block of noise ----------
+if (want('noise')) {
+  const K = 256, hash = (x, y, z, s) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 1274126177) ^ Math.imul(s, 1442695040); h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; return h >>> 0; };
+  const G3 = [[1, 1, 0], [-1, 1, 0], [1, -1, 0], [-1, -1, 0], [1, 0, 1], [-1, 0, 1], [1, 0, -1], [-1, 0, -1], [0, 1, 1], [0, -1, 1], [0, 1, -1], [0, -1, -1]].map(v => v.map(x => x * Math.SQRT1_2 * 1.4));
+  /** Tiling gradient noise with `cells` cells a side, added into out through f. */
+  const perlin = (cells, s, f) => {
+    const g = new Float32Array(cells ** 3 * 3); let q = 0; for (let z = 0; z < cells; z++) for (let y = 0; y < cells; y++) for (let x = 0; x < cells; x++) { const v = G3[hash(x, y, z, s) % 12]; g[q++] = v[0]; g[q++] = v[1]; g[q++] = v[2]; }
+    const i0 = new Int32Array(K), i1 = new Int32Array(K), fr = new Float32Array(K), w = new Float32Array(K);
+    for (let i = 0; i < K; i++) { const v = (i + 0.5) / K * cells, a = Math.floor(v), d = v - a; i0[i] = a; i1[i] = (a + 1) % cells; fr[i] = d; w[i] = d * d * d * (d * (d * 6 - 15) + 10); }
+    let o = 0;
+    for (let z = 0; z < K; z++) for (let y = 0; y < K; y++) {
+      const a = (i0[z] * cells + i0[y]) * cells, b = (i0[z] * cells + i1[y]) * cells, c = (i1[z] * cells + i0[y]) * cells, e = (i1[z] * cells + i1[y]) * cells, fy = fr[y], fz = fr[z], wy = w[y], wz = w[z];
+      for (let x = 0; x < K; x++) {
+        const l = i0[x], h = i1[x], fx = fr[x], wx = w[x], d = (k, dx, dy, dz) => { k *= 3; return g[k] * dx + g[k + 1] * dy + g[k + 2] * dz; };
+        const p0 = d(a + l, fx, fy, fz), p1 = d(a + h, fx - 1, fy, fz), q0 = d(b + l, fx, fy - 1, fz), q1 = d(b + h, fx - 1, fy - 1, fz), r0 = d(c + l, fx, fy, fz - 1), r1 = d(c + h, fx - 1, fy, fz - 1), t0 = d(e + l, fx, fy - 1, fz - 1), t1 = d(e + h, fx - 1, fy - 1, fz - 1);
+        const p = p0 + (p1 - p0) * wx, qq = q0 + (q1 - q0) * wx, r = r0 + (r1 - r0) * wx, t = t0 + (t1 - t0) * wx, m = p + (qq - p) * wy, n = r + (t - r) * wy;
+        f(o++, m + (n - m) * wz);
+      }
+    }
+  };
+  const worley = (cells, s, f) => {
+    const p = new Float32Array(cells ** 3 * 3); let q = 0; for (let z = 0; z < cells; z++) for (let y = 0; y < cells; y++) for (let x = 0; x < cells; x++) { p[q++] = (hash(x, y, z, s) % 4096) / 4096; p[q++] = (hash(x, y, z, s + 7) % 4096) / 4096; p[q++] = (hash(x, y, z, s + 13) % 4096) / 4096; }
+    let o = 0; const wrap = i => (i + cells) % cells;
+    for (let z = 0; z < K; z++) { const vz = (z + 0.5) / K * cells, cz = Math.floor(vz);
+      for (let y = 0; y < K; y++) { const vy = (y + 0.5) / K * cells, cy = Math.floor(vy);
+        for (let x = 0; x < K; x++) { const vx = (x + 0.5) / K * cells, cx = Math.floor(vx); let best = 9;
+          for (let k = -1; k < 2; k++) for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) { const c = ((wrap(cz + k) * cells + wrap(cy + j)) * cells + wrap(cx + i)) * 3, dx = cx + i + p[c] - vx, dy = cy + j + p[c + 1] - vy, dz = cz + k + p[c + 2] - vz, d = dx * dx + dy * dy + dz * dz; if (d < best) best = d; }
+          f(o++, Math.sqrt(best)); } } }
+  };
+  const V = K ** 3, out = Buffer.alloc(V * 4);
+  const put = (ch, a, mean, spread) => { let m = 0, s = 0; for (const v of a) m += v; m /= V; for (const v of a) s += (v - m) ** 2; s = Math.sqrt(s / V); for (let i = 0; i < V; i++) out[i * 4 + ch] = Math.max(0, Math.min(255, Math.round((mean + (a[i] - m) / s * spread) * 255))); };
+  { const a = new Float32Array(V); [4, 8, 16, 32, 64].forEach((c, k) => perlin(c, 11 + k, (i, v) => { a[i] += v * 0.55 ** k; })); put(0, a, 0.5, 0.18); say('noise: clouds'); }
+  { const a = new Float32Array(V), w = new Float32Array(V).fill(1); [4, 8, 16, 32, 64].forEach((c, k) => perlin(c, 31 + k, (i, v) => { let r = 1 - Math.min(1, Math.abs(v) * 2.6); r *= r; a[i] += r * w[i] * 0.6 ** k; w[i] = c01(r * 1.7); })); put(1, a, 0.42, 0.2); say('noise: threads'); }
+  { const a = new Float32Array(V); [8, 16, 32].forEach((c, k) => worley(c, 51 + k * 20, (i, v) => { a[i] -= v * 0.5 ** k; })); put(2, a, 0.5, 0.18); say('noise: billows'); }
+  { const a = new Float32Array(V); [16, 32, 64, 128].forEach((c, k) => perlin(c, 91 + k, (i, v) => { a[i] += v * 0.62 ** k; })); put(3, a, 0.5, 0.18); say('noise: fine'); }
+  fs.writeFileSync(path.join(OUT, 'noise.bin'), out);
+}
+if (!want('map') && !want('stars')) process.exit(0);
+
+// ---------- read the painting ----------
+const tmp = path.join(os.tmpdir(), `starward-gal-${process.pid}.raw`);
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path.join(ROOT, 'assets/raw/galaxy/PIA10748.jpg'), '-vf', `scale=${N}:${N}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgb24', tmp]);
+const raw = fs.readFileSync(tmp); fs.rmSync(tmp);
+const LIN = Float32Array.from({ length: 256 }, (_, i) => { const c = i / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+
+/** Gaussian-like blur of an n x n field: three box passes each way. */
+function blur(src, sigma, n) {
+  const r = Math.max(1, Math.round(sigma)); let a = Float32Array.from(src), b = new Float32Array(n * n);
+  const pass = (from, to, step, line) => {
+    for (let l = 0; l < n; l++) {
+      const o = l * line; let s = 0;
+      for (let k = -r; k <= r; k++) s += from[o + Math.min(n - 1, Math.max(0, k)) * step];
+      for (let x = 0; x < n; x++) { to[o + x * step] = s / (2 * r + 1); s += from[o + Math.min(n - 1, x + r + 1) * step] - from[o + Math.max(0, x - r) * step]; }
+    }
+  };
+  for (let k = 0; k < 3; k++) { pass(a, b, 1, n); pass(b, a, n, 1); }
+  return a;
+}
+const at2 = (f, n, x, y) => { x = Math.min(n - 1.001, Math.max(0, x)); y = Math.min(n - 1.001, Math.max(0, y)); const i = x | 0, j = y | 0, u = x - i, v = y - j, k = j * n + i; return (f[k] * (1 - u) + f[k + 1] * u) * (1 - v) + (f[k + n] * (1 - u) + f[k + n + 1] * u) * v; };
+
+// quarter-size copies, in linear light
+const r4 = new Float32Array(M * M), g4 = new Float32Array(M * M), b4 = new Float32Array(M * M);
+for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 3, o = (y >> 2) * M + (x >> 2); r4[o] += LIN[raw[i]] / 16; g4[o] += LIN[raw[i + 1]] / 16; b4[o] += LIN[raw[i + 2]] / 16; }
+const l4 = r4.map((v, i) => 0.25 * v + 0.6 * g4[i] + 0.15 * b4[i]);
+// the smooth disk under the arms: a blurred lower envelope
+const wide = blur(l4, 9, M); let low = l4.map((v, i) => Math.min(v, wide[i])); low = blur(low, 9, M); low = blur(low.map((v, i) => Math.min(v, low[i], wide[i])), 7, M);
+// how yellow: the bar and the bulge
+const yellow = blur(r4.map((v, i) => c01((v - b4[i] * 1.02) * 6)), 5, M);
+// arms: brighter than the surroundings, evened out along the spiral
+const near = blur(l4, 4, M), far = blur(l4, 24, M), PITCH = 0.25;
+let arm = near.map((v, i) => c01((v / (far[i] + 0.006) - 1.0) * 1.9) * (1 - ss(0.25, 0.6, yellow[i])));
+{
+  const src = arm, out = new Float32Array(M * M);
+  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+    const X = (M / 2 - y - 0.5) * T4, Y = (M / 2 - x - 0.5) * T4, r = Math.hypot(X, Y), th = Math.atan2(Y, X); let s = 0, w = 0;
+    for (let k = -8; k <= 8; k++) { const d = k * Math.min(260, r * 0.03) / Math.max(r, 500), rr = r * Math.exp(-PITCH * d), a = th + d, g = Math.exp(-k * k / 30); s += g * at2(src, M, M / 2 - rr * Math.sin(a) / T4 - 0.5, M / 2 - rr * Math.cos(a) / T4 - 0.5); w += g; }
+    out[y * M + x] = s / w;
+  }
+  arm = out;
+}
+say('arms');
+if (SHOW) { fs.mkdirSync(SHOW, { recursive: true }); }
+const show = (name, f, n, k = 1) => { if (!SHOW) return; const g = Buffer.alloc(n * n); for (let i = 0; i < n * n; i++) g[i] = c01(f[i] * k) * 255; execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${n}x${n}`, '-i', '-', '-vf', 'scale=1400:1400', path.join(SHOW, name + '.png')], { input: g, maxBuffer: 1 << 28 }); };
+show('low', low, M, 2.5); show('arm', arm, M); show('yellow', yellow, M);
+
+// ---------- flat noise on the disk ----------
+const P2 = new Float32Array(512); for (let i = 0; i < 256; i++) { const a = rnd() * 2 * Math.PI; P2[2 * i] = Math.cos(a) * 1.45; P2[2 * i + 1] = Math.sin(a) * 1.45; }
+const PERM = new Uint8Array(65536); for (let i = 0; i < 65536; i++) PERM[i] = Math.floor(rnd() * 256);
+/** Gradient noise, about -1..1. wx, wy: how many cells until it repeats (up to 256). */
+function n2(x, y, s, wx = 256, wy = 256) {
+  const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi, X0 = ((xi % wx) + wx) % wx, X1 = (X0 + 1) % wx, Y0 = ((yi % wy) + wy) % wy, Y1 = (Y0 + 1) % wy;
+  const h = (a, b) => PERM[((a + s * 37) & 255) << 8 | ((b + s * 91) & 255)] * 2, a = h(X0, Y0), b = h(X1, Y0), c = h(X0, Y1), d = h(X1, Y1), p = u * u * u * (u * (u * 6 - 15) + 10), q = v * v * v * (v * (v * 6 - 15) + 10);
+  const m = P2[a] * u + P2[a + 1] * v, n = P2[b] * (u - 1) + P2[b + 1] * v, e = P2[c] * u + P2[c + 1] * (v - 1), f = P2[d] * (u - 1) + P2[d + 1] * (v - 1), g = m + (n - m) * p, k = e + (f - e) * p; return g + (k - g) * q;
+}
+const TAU = 2 * Math.PI;
+/** Threads (0..1, 1 on the crest) in coordinates that follow a spiral of the given pitch; k cells round the galaxy. */
+function threads(lr, th, pitch, across, along, s, wx, wy, oct) {
+  let sum = 0, amp = 1, tot = 0, w = 1, u = (th + lr / pitch) / TAU, v = th / TAU, a = across, b = along;
+  for (let o = 0; o < oct; o++) { let r = 1 - Math.min(1, Math.abs(n2(u * a + wx, v * b + wy, s + o * 5, a, b)) * 2.3); r *= r; sum += r * w * amp; tot += amp; w = c01(r * 1.6); amp *= 0.62; a = Math.min(256, a * 2); b = Math.min(256, b * 2); }
+  return sum / tot;
+}
+
+// ---------- the fine map ----------
+if (want('map')) {
+  const map = Buffer.alloc(N * N * 4), base = Buffer.alloc(M * M * 4);
+  for (let i = 0; i < M * M; i++) { base[4 * i] = Math.sqrt(c01(low[i])) * 255; base[4 * i + 1] = Math.sqrt(arm[i]) * 255; base[4 * i + 2] = Math.sqrt(ss(0.2, 0.7, yellow[i])) * 255; base[4 * i + 3] = 255; }
+  fs.writeFileSync(path.join(OUT, 'base.bin'), base);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x, X = (N / 2 - y - 0.5) * TEXEL, Y = (N / 2 - x - 0.5) * TEXEL, r = Math.hypot(X, Y); if (r > 62000) continue;
+    const th = Math.atan2(Y, X), lr = Math.log(Math.max(r, 600)), x4 = (x + 0.5) / 4 - 0.5, y4 = (y + 0.5) / 4 - 0.5;
+    const R = LIN[raw[3 * i]], G = LIN[raw[3 * i + 1]], B = LIN[raw[3 * i + 2]], L = 0.25 * R + 0.6 * G + 0.15 * B;
+    const lo = at2(low, M, x4, y4), ar = at2(arm, M, x4, y4), ye = ss(0.2, 0.7, at2(yellow, M, x4, y4));
+    const ux = X / Math.max(r, 1), uy = Y / Math.max(r, 1), rim = 1 - ss(44000, 56000, r + 2500 * n2(X / 9000, Y / 9000, 3));
+    const arAt = d => at2(arm, M, x4 - uy * d / T4, y4 - ux * d / T4);          // arm strength d light years farther out
+    // wander: how far the threads are pushed about, so that nothing is a clean curve
+    const w1 = n2(X / 2600, Y / 2600, 1), w2 = n2(X / 2600, Y / 2600, 2), w3 = n2(X / 620, Y / 620, 4), w4 = n2(X / 620, Y / 620, 5), w5 = n2(X / 170, Y / 170, 6);
+    const lrw = lr + (w1 * 520 + w3 * 170 + w5 * 45) / Math.max(r, 2500), thw = th + (w2 * 700 + w4 * 190) / Math.max(r, 2500);
+    const patch = 0.5 + 0.5 * n2(X / 4300, Y / 4300, 7), patch2 = 0.5 + 0.5 * n2(X / 1500, Y / 1500, 8);
+    // dust. The lane lies along the inner edge of an arm, where its light rises outward.
+    const d = 330 + r * 0.013, edge = c01((arAt(d) - arAt(-d * 1.1)) * 2.3 + 0.10 * ar), lane = threads(lrw, thw, PITCH, 118, 60, 10, 0, 0, 4), spur = threads(lrw, thw, 0.95, 64, 132, 40, 0, 0, 4), web = threads(lrw, thw, 0.42, 128, 160, 70, 0, 0, 3);
+    const disk = ss(2600, 7000, r) * (1 - ss(40000, 53000, r));
+    let dust = edge * (0.42 * ss(0.10, 0.5, lane) + 0.75 * ss(0.28, 0.75, lane)) * (0.45 + 0.9 * patch);
+    dust += ss(0.34, 0.85, spur) * (0.10 + 0.55 * ar) * ss(0.35, 0.75, patch2) * 0.75 + ss(0.45, 0.95, web) * (0.10 + 0.22 * ar) * ss(0.3, 0.8, patch) * 0.8;
+    dust *= disk;
+    // what the painting itself shows as brown or darker than its surroundings, in the bar above all
+    const nearL = at2(near, M, x4, y4), brown = c01((R - B * 0.72) / (L + 0.012) * 1.5) * (1 - ye), dark = c01((nearL - L) / (nearL + 0.01) * 2.4);
+    dust += (brown * dark * 0.9 + 0.35 * brown * brown + dark * ye * 1.2) * rim;
+    dust += ye * ss(0.5, 0.95, threads(lrw, thw, 0.55, 60, 48, 95, 0, 0, 4)) * 0.22 * ss(900, 2600, r);
+    dust = c01(dust) * rim;
+    // young light: what the painting has above its smooth disk, broken up further along the arms
+    const pink = c01((R - G * 1.25) / (L + 0.02) * 1.6) * c01((B - G * 0.75) / (L + 0.02) * 2.5) * (1 - ye);
+    const cloud = 0.5 + 0.5 * (n2(X / 900, Y / 900, 21) * 0.6 + n2(X / 380, Y / 380, 22) * 0.45 + n2(X / 160, Y / 160, 23) * 0.35 + n2(X / 70, Y / 70, 24) * 0.25), fl = threads(lrw + 0.02, thw + 0.03, 0.3, 90, 74, 120, 0, 0, 3);
+    let young = Math.max(0, Math.min(L, 0.55 * L + 0.45 * G) - lo * 1.04) * 1.9 * (1 - 0.7 * pink);
+    young = young * (0.55 + 0.9 * ss(0.3, 0.75, cloud)) + ar * 0.075 * ss(0.42, 0.85, cloud) + (0.010 + 0.05 * ar) * ss(0.25, 0.7, fl) * ss(0.35, 0.7, cloud) * disk;
+    young *= (1 - 0.85 * ye) * rim;
+    map[4 * i] = Math.sqrt(c01(young)) * 255; map[4 * i + 1] = Math.sqrt(dust) * 255; map[4 * i + 2] = Math.sqrt(c01(pink * L * 1.8) * rim) * 255;
+    map[4 * i + 3] = Math.sqrt(c01(Math.max(0, L - nearL * 1.25) * 2.2) * rim) * 255;
+  }
+  say('fine map');
+  fs.writeFileSync(path.join(OUT, 'map.bin'), map);
+  if (SHOW) {
+    for (const [name, k] of [['young', 0], ['dust', 1], ['hii', 2], ['grain', 3]]) { const g = Buffer.alloc(N * N); for (let i = 0; i < N * N; i++) g[i] = map[4 * i + k]; execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${N}x${N}`, '-i', '-', '-vf', 'scale=1400:1400', path.join(SHOW, name + '.png')], { input: g, maxBuffer: 1 << 28 }); execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${N}x${N}`, '-i', '-', '-vf', 'crop=1400:1000:2100:3400', path.join(SHOW, name + '-sun.png')], { input: g, maxBuffer: 1 << 28 }); }
+  }
+}

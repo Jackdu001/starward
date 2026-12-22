@@ -42,13 +42,13 @@ void main(){
   const scene = new THREE.Scene(); scene.add(mesh); const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   return {
     dispose() { mesh.geometry.dispose(); mat.dispose(); },
-    /** v: camera-relative place; cam from the zone. o: rc (disc radius at 1080p), I, halo, r0, spike, col, seed. */
+    /** v: camera-relative place; cam from the zone. o: rc (disc radius at 1080p), I, halo, r0, spike, col, seed, reach (how far the halo carries). */
     draw(ctx, c, v, o, vPrev) {
       const at = (m, w) => { const e = m.elements; return [e[0] * w[0] + e[3] * w[1] + e[6] * w[2], e[1] * w[0] + e[4] * w[1] + e[7] * w[2], e[2] * w[0] + e[5] * w[1] + e[8] * w[2]]; };
       const [x, y, z] = at(c.view, v);
       if (z >= 0) return;
       const S = ctx.height / 1080, sx = ctx.width / 2 + x / -z * c.f - ctx.jitter[0], sy = ctx.height / 2 + y / -z * c.f + ctx.jitter[1];
-      const R = Math.min(1500, Math.max(o.rc * 6 + 12, o.r0 * 16)) * S;
+      const R = Math.min(1500, Math.max(o.rc * 6 + 12, o.r0 * 16) * (o.reach ?? 1)) * S;
       let tx = 0, ty = 0;
       if (vPrev) {
         const [a, b, d] = at(c.viewPrev, vPrev);

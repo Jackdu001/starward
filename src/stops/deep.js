@@ -1,8 +1,19 @@
 // Stops 5 to 9: pulling away from the Sun through the Kuiper belt, heliopause and Oort cloud, then Alpha Centauri.
 import { AU, DEG, logCurve, smoother, slerpDir, slerpQuat, lookQuat, quatFromBasis, quatApply, add, mul, curve, norm, cross, sub, dot, len } from '../core/math.js';
 import { ANCHORS, ecliptic, EARTH_LON, ECL_NORTH } from '../core/space.js';
-const toAC = norm(sub(ANCHORS.alphacen, ANCHORS.sun)), toPluto = ecliptic(EARTH_LON + 2, -8), back = mul(toAC, -1);
-const r = logCurve([[23, 40.2 * AU], [25.4, 47 * AU], [28, 66 * AU], [30, 82 * AU], [32.2, 106 * AU], [34, 120 * AU], [35.6, 136 * AU], [38, 320 * AU], [41, 7000 * AU], [44, 80000 * AU], [47.4, 100000 * AU], [48.4, 101000 * AU], [50, 104000 * AU]]);
+const toAC = norm(sub(ANCHORS.alphacen, ANCHORS.sun)), back = mul(toAC, -1);
+// How far from the Sun. The wall of the heliopause is crossed at 120 AU, 34 s.
+const r = logCurve([[23, 40.2 * AU], [25.4, 47 * AU], [28, 66 * AU], [30, 88 * AU], [31, 100 * AU], [32, 108 * AU], [33, 114 * AU], [34, 120 * AU], [35.2, 134 * AU], [36, 158 * AU], [37, 270 * AU], [38, 500 * AU], [39, 1100 * AU], [40.2, 4500 * AU], [41.5, 17000 * AU], [43, 52000 * AU], [44.4, 82000 * AU], [46.5, 98000 * AU], [47.6, 101500 * AU]]);
+// The camera swings a quarter turn round the Sun on the way out, to the side of the heliopause (its nose is at ecliptic
+// longitude 256, its tail at 76), so that it is crossed beside its flank and then seen side-on. Later it swings back.
+const lon = curve([[23.6, 241.5], [27, 241], [29.3, 230], [31.4, 199], [33.6, 169], [36, 160], [38.5, 158], [42, 200], [44.5, 235], [46, 239.5]], 0, 0);
+const lat = curve([[23.6, -8], [27, -17], [30, -31], [33.5, -41], [36, -43], [46, -42.6]], 0, 0);
+const out = t => slerpDir(ecliptic(lon(t), lat(t)), toAC, smoother(43.5, 46, t));
+// Mostly the camera looks back at the Sun. From 28.6 s it lets the Sun drift aside and looks along the wall towards its tail;
+// once through (34 s) it turns along the wall's edge, keeping the edge in view, and rises back to the Sun by 37.8 s.
+const alongLon = curve([[34.3, 64], [36.5, -14]], 0, 0), alongLat = curve([[34.3, -3], [35.6, -9], [36.5, -9]], 0, 0);
+const wall = t => smoother(28.6, 31.8, t) * (1 - smoother(35.2, 37.8, t));
+const gaze = t => slerpDir(mul(out(t), -1), ecliptic(alongLon(t), alongLat(t)), wall(t));
 
 // --- Alpha Centauri framing. From beside the pair the Sun and Proxima have fixed true directions, about 60 degrees apart.
 // So the view rolls and turns gently just before arriving, to hold the pair on the left and tiny Proxima on the right.
@@ -19,39 +30,33 @@ const C = triad(ray(1700, 540), ray(1805, 495)), W = triad(toProx, back);
 const toWorld = v => [0, 1, 2].reduce((o, i) => add(o, mul(W[i], dot(C[i], v))), [0, 0, 0]);
 const framed = quatFromBasis(toWorld([1, 0, 0]), toWorld([0, 1, 0]), toWorld([0, 0, 1]));
 const straight = lookQuat(back, ECL_NORTH);
-
 // The view turns gently from the Sun to the framing for Alpha Centauri just before arriving.
-const turning = t => slerpQuat(straight, framed, smoother(46.5, 49.15, t));
+const TURN = 46, turning = t => slerpQuat(straight, framed, smoother(TURN, 48.5, t));
 export const outward = {
-  anchor: 'sun', offset: t => mul(slerpDir(toPluto, toAC, smoother(23.6, 35, t)), r(t)),
+  anchor: 'sun', offset: t => mul(out(t), r(t)),
   look: t => {
-    if (t <= 46.5) return { anchor: 'sun', offset: [0, 0, 0], up: ECL_NORTH };
+    if (t <= TURN) return { anchor: 'sun', offset: wall(t) > 0 ? add(mul(out(t), r(t)), mul(gaze(t), 1e22)) : [0, 0, 0], up: ECL_NORTH };
     const q = turning(t);
     return { anchor: 'sun', offset: mul(quatApply(q, [0, 0, -1]), 1e22), up: quatApply(q, [0, 1, 0]) };
   },
 };
-
 // The pair: where each star sits on the frame as the camera settles (49 s), and its distance along the view from the middle (AU).
 const REST = 50, centre = toWorld(ray(505, 575));
 const at = (x, y, depth) => { const d = toWorld(ray(x, y)); return sub(mul(d, (REST + depth) / dot(d, centre)), mul(centre, REST)); };
 const sep = sub(at(640, 700, 9), at(385, 465, -9)), k = 23 / len(sep);      // true separation 23 AU
 export const PAIR = { A: mul(sep, -0.45 * k * AU), B: mul(sep, 0.55 * k * AU) };
-// The camera looks back at the Sun as it flies out, so the pair stays behind it until it has gone past them, and the travel
-// leg in path.js gets there only at its very end. So from 48.3 s the offset is worked backwards from where the stars should
-// be: on their marks, P AU away, first as one faint point and then growing and parting. (Camera a few hundred AU past them.)
-const P = logCurve([[48.3, 620], [48.4, 400], [48.5, 235], [48.6, 142], [48.7, 90], [48.8, 63], [48.9, 52], [49.0, REST], [49.7, REST], [50.1, 2000]]);
-const px = curve([[48, 505], [49, 505], [50.4, 430]]), py = curve([[48, 575], [50.4, 590]]);
-// How much of the leg into Alpha Centauri is still to go. This repeats leg() in path.js (47.75-49.0 s, 3000 and 45 AU):
-// keep the two in step.
-const stay = mul(centre, -REST * AU), done = curve([[47.75, 0], [49.0, 1]], 0, 0);
-const L = len(sub(add(ANCHORS.alphacen, stay), add(ANCHORS.sun, mul(toAC, r(47.75))))), U = Math.log(L / (3000 * AU) + 1), V = Math.log(L / (45 * AU) + 1);
-const toGo = t => { if (t >= 49) return 0; const s = done(t), a = 3000 * Math.expm1(U * s), b = 45 * Math.expm1(V * (1 - s)); return b / (a + b); };
-const AC_SUN = len(sub(ANCHORS.alphacen, ANCHORS.sun));
-function acOffset(t) {
-  const d = quatApply(turning(t), ray(px(t), py(t))), rem = Math.min(toGo(t), 0.999);
-  const plain = mul(d, -P(t) * AU), w = smoother(48.04, 48.3, t);
-  if (w <= 0) return plain;
-  const exact = mul(add(mul(d, P(t) * AU), mul(back, rem * (AC_SUN - r(t)))), -1 / (1 - rem));
-  return add(mul(plain, 1 - w), mul(exact, w));
-}
+// The last stretch, 47.6 s on, is flown from here alone: the camera is always P AU from the pair, with the pair in the
+// direction `toPair`. The pair starts straight behind the camera, comes up at the left as one bright point about 48.2 s,
+// grows and parts, rests, then falls back until it is one point again before the race to the Eagle Nebula begins.
+const JOIN = 47.6, D0 = (len(sub(ANCHORS.alphacen, ANCHORS.sun)) - r(JOIN)) / AU;
+const P = logCurve([[JOIN, D0], [47.8, D0 - 2500], [47.95, 100000], [48.1, 34000], [48.3, 6800], [48.5, 1350], [48.7, 330], [48.9, 100], [49.1, 54], [49.35, REST], [49.6, 53], [49.85, 80], [50.1, 260], [50.35, 1200], [50.6, 7000], [50.85, 32000], [51.1, 110000]], 0);
+// Where the pair sits on the frame, given for the view as it is before it starts turning on to the Eagle Nebula (path.js,
+// 49.3 s). On screen that is: at rest at x 505, then a slow drift through the middle as the pair shrinks to a point. The
+// drift is as far right as it takes for the distance from Earth not to run backwards while the camera falls back.
+const mark = [[48, 470, 560], [49, 500, 574], [49.3, 506, 572], [49.5, 516, 569], [49.7, 557, 559], [49.9, 635, 536], [50.1, 701, 498], [50.3, 729, 446], [50.5, 714, 378], [50.7, 680, 292], [50.9, 641, 185], [51.1, 594, 56]];
+const px = curve(mark.map(m => [m[0], m[1]])), py = curve(mark.map(m => [m[0], m[2]]));
+const toPair = t => slerpDir(toAC, quatApply(turning(t), ray(px(t), py(t))), smoother(47.78, 48.22, t));
+/** From 52.4 s on this must stay as it is: the race to the Eagle Nebula starts from here. */
+const settled = mul(quatApply(framed, ray(430, 590)), -2000 * AU);
+const acOffset = t => t >= 52.4 ? settled : add(mul(mul(toPair(t), -P(t) * AU), 1 - smoother(51.1, 52.4, t)), mul(settled, smoother(51.1, 52.4, t)));
 export const alphacen = { anchor: 'alphacen', offset: acOffset, look: () => ({ anchor: 'alphacen', offset: [0, 0, 0], up: ECL_NORTH }) };

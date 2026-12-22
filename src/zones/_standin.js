@@ -1,0 +1,9 @@
+import * as THREE from 'three';
+import { ANCHORS } from '../core/space.js';
+import { rng, sub, norm } from '../core/math.js';
+const BODIES = { earth: [['earth', 6371e3, 0x3366aa], ['moon', 1737e3, 0xaaaaaa]], planets: [['mars', 3390e3, 0xc07040], ['vesta', 262e3, 0x888078], ['pluto', 1188e3, 0xc0a080]], deep: [['sun', 6.96e8, 0xffffff], ['alphacen', 8e8, 0xffeedd]], pillars: [['m16', 2e16, 0x886644]], galaxy: [['gc', 1.5e20, 0xffddaa]], sky: [], climb: [], city: [] };
+export const standin = name => async () => {
+  const scene = new THREE.Scene(), items = (BODIES[name] || []).map(([a, r, c]) => { const m = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({ uniforms: { c: { value: new THREE.Color(c) }, L: { value: new THREE.Vector3(...norm(sub(ANCHORS.sun, ANCHORS[a]))) } }, vertexShader: 'varying vec3 n; void main(){ n = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform vec3 c, L; varying vec3 n; void main(){ gl_FragColor = vec4(c*(max(dot(normalize(n), L), 0.)+.03), 1.); }' })); m.frustumCulled = false; scene.add(m); return { a, r, m }; });
+  if (name === 'sky') { const R = rng(7), p = []; for (let i = 0; i < 6000; i++) p.push(...norm([R() - .5, R() - .5, R() - .5])); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); const s = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: false, color: 0x999999 })); s.frustumCulled = false; scene.add(s); }
+  return { render(ctx) { if (name === 'sky') return ctx.draw(scene, 0.1, 10); for (const { a, r, m } of items) { const v = ctx.rel(a), d = Math.hypot(...v), k = 1 / Math.max(d, 1); m.position.set(v[0] * k, v[1] * k, v[2] * k); m.scale.setScalar(r * k); } ctx.draw(scene, 0.001, 10); } };
+};

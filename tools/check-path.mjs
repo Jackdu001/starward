@@ -1,0 +1,30 @@
+// Checks the camera path and the counter without drawing anything.
+import { state, rel, FRAMES } from '../src/core/path.js';
+import { ANCHORS } from '../src/core/space.js';
+import { AU, LY, KM, len, sub, quatApply, dot, norm, DEG } from '../src/core/math.js';
+const fail = []; const ok = (c, m) => { if (!c) fail.push(m); };
+const want = [[2, 0, 1e-9, 'Shibuya'], [9.5, 0.0001, 0.0006, 'Earth and Moon'], [11.25, 0.55, 0.7, 'Mars and Venus'], [15, 1.5, 1.7, 'Vesta'], [18, 2, 3, 'giants begin'], [19.8, 28, 31.5, 'Neptune'],
+  [22.5, 38, 40.5, 'Pluto'], [28, 60, 75, 'Kuiper belt from outside'], [34, 117, 123, 'heliopause'], [47.8, 95000, 105000, 'Oort cloud'], [49, 4.3 * LY / AU, 4.39 * LY / AU, 'Alpha Centauri'],
+  [54, 700 * LY / AU, 1500 * LY / AU, 'Orion Arm'], [70, 5680 * LY / AU, 5720 * LY / AU, 'Pillars'], [89, 80000 * LY / AU, 90000 * LY / AU, 'Milky Way'], [96.5, 0, 1e-9, 'home']];
+for (const [t, a, b, n] of want) { const s = state(t); ok(s.au >= a && s.au <= b, `${n}: ${s.au} AU`); console.log(String(t).padStart(5), n.padEnd(26), s.au.toPrecision(6).padStart(12), 'AU', s.ly.toPrecision(4).padStart(11), 'ly'); }
+ok(Math.abs(LY / AU - 63241) < 1, 'AU to light year');
+// Smoothness, frame by frame: zoom step, turn speed, and change of turn speed.
+let prev = state(0), prevTurn = 0, worst = { turn: [0, 0], jerk: [0, 0], back: [0, 0], zoom: [0, 0] };
+for (let n = 1; n < FRAMES; n++) {
+  const t = n / 60, s = state(t); ok([...s.off, ...s.q, s.D].every(Number.isFinite), `bad number at ${t}`);
+  const f0 = quatApply(prev.q, [0, 0, -1]), f1 = quatApply(s.q, [0, 0, -1]), turn = Math.acos(Math.min(1, dot(f0, f1))) / DEG, jerk = Math.abs(turn - prevTurn);
+  const z = Math.abs(Math.log(s.D / prev.D)); if (z > worst.zoom[0]) worst.zoom = [z, t];
+  if (turn > worst.turn[0]) worst.turn = [turn, t]; if (n > 1 && jerk > worst.jerk[0]) worst.jerk = [jerk, t];
+  if (t < 91 && s.D < prev.D * (1 - 1e-6) && (t > 0)) { const b = 1 - s.D / prev.D; if (b > worst.back[0]) worst.back = [b, t]; }
+  prev = s; prevTurn = turn;
+}
+const slow = []; { let q0 = state(0).q; for (let n = 1; n < FRAMES; n++) { const q = state(n / 60).q, a = 2 * Math.acos(Math.min(1, Math.abs(q0.reduce((s, v, i) => s + v * q[i], 0)))) / DEG; if (a > 1.2) slow.push([n / 60, a]); q0 = q; } }
+const runs = []; for (const [t, a] of slow) { const r = runs.at(-1); if (r && t - r[1] < 0.05) { r[1] = t; r[2] = Math.max(r[2], a); } else runs.push([t, t, a]); }
+console.log('turns faster than 72 deg/s:', runs.map(r => `${r[0].toFixed(2)}-${r[1].toFixed(2)}s peak ${(r[2] * 60).toFixed(0)}`).join(' | ') || 'none');
+ok(worst.turn[0] < 4, `camera whips ${worst.turn[0].toFixed(1)} deg in one frame at ${worst.turn[1].toFixed(2)} s`); ok(worst.jerk[0] < 0.6, `turn speed jumps at ${worst.jerk[1].toFixed(2)} s`); ok(worst.zoom[0] < Math.log(1.4), 'zoom too fast');
+console.log('fastest zoom per frame x' + Math.exp(worst.zoom[0]).toFixed(2), 'at', worst.zoom[1].toFixed(2), 's');
+console.log('fastest turn', worst.turn[0].toFixed(2), 'deg/frame at', worst.turn[1].toFixed(2), 's; sharpest change', worst.jerk[0].toFixed(3), 'at', worst.jerk[1].toFixed(2), 's');
+console.log('counter runs backwards before 91 s by at most', (worst.back[0] * 100).toFixed(3), '% per frame at', worst.back[1].toFixed(2), 's');
+const a = state(0), b = state(96.99); ok(len(sub(a.off, b.off)) < 0.01 && Math.abs(a.fov - b.fov) < 1e-3 && Math.abs(Math.abs(a.q.reduce((s, v, i) => s + v * b.q[i], 0)) - 1) < 1e-6, 'the ending does not match the opening view');
+const same = JSON.stringify(state(33.3)) === JSON.stringify(state(33.3)); ok(same, 'not repeatable');
+console.log(fail.length ? 'FAILED:\n' + fail.join('\n') : 'path checks passed'); process.exitCode = fail.length ? 1 : 0;

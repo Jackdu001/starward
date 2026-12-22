@@ -1,0 +1,76 @@
+// The display: distance counter, callouts, title card, credit line. Drawn on a 2D canvas, always sharp.
+import { clamp, smooth } from './math.js';
+import { TITLE_CARD, CALLOUTS, COUNTER, CREDITS } from './strings.js';
+const ORANGE = '#ffb067', BLUE = '#8fc7ec', WHITE = '#f6f3ee';
+const EN = 'Jura', ZH = '"Noto Sans SC"', NUM = '"Share Tech Mono"';
+/** Five meaningful digits, commas on big numbers, never more than nine decimals. */
+export function format(v) {
+  if (!(v > 0)) return '0.000000000';
+  const d = clamp(4 - Math.floor(Math.log10(v)), 0, 9), [i, f] = v.toFixed(d).split('.');
+  return i.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (f ? '.' + f : '');
+}
+const fade = (t, a, b, i = 0.4, o = 0.35) => smooth(a, a + i, t) * (1 - smooth(b - o, b, t));
+export class Hud {
+  constructor(w, h) { this.canvas = Object.assign(document.createElement('canvas'), { width: w, height: h }); this.g = this.canvas.getContext('2d'); this.s = h / 1080; }
+  static async fonts() {
+    const f = '/assets/raw/fonts/';
+    await Promise.all([[EN, 'Jura.ttf', '300 700'], ['Noto Sans SC', 'NotoSansSC.ttf', '100 900'], ['Share Tech Mono', 'ShareTechMono.ttf', '400']]
+      .map(async ([n, u, w]) => document.fonts.add(await new FontFace(n, `url(${f}${u})`, { weight: w }).load())));
+  }
+  /** Text that may mix Latin and Chinese; returns its width. */
+  text(str, x, y, px, { weight = 600, color = WHITE, alpha = 1, font = EN, space = 0, align = 'left', bold = 0 } = {}) {
+    const g = this.g; g.font = `${weight} ${px}px ${font}, ${ZH}`; g.letterSpacing = `${space}px`; g.textAlign = align; g.fillStyle = color; g.globalAlpha = alpha;
+    g.shadowColor = 'rgba(0,0,0,0.75)'; g.shadowBlur = px * 0.35 * this.s; g.fillText(str, x, y); g.shadowBlur = 0; if (bold) { g.strokeStyle = color; g.lineWidth = bold; g.lineJoin = 'round'; g.strokeText(str, x, y); } return g.measureText(str).width;
+  }
+  line(pts, color, alpha, width = 1.6) { const g = this.g; g.strokeStyle = color; g.globalAlpha = alpha; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); }
+  reticle(x, y, a, grow) { const g = this.g; g.strokeStyle = ORANGE; g.globalAlpha = a; g.lineWidth = 1.8; const r = 15 + 14 * (1 - grow); for (const q of [0, 1, 2, 3]) { g.beginPath(); g.arc(x, y, r, q * Math.PI / 2 + 0.28, (q + 1) * Math.PI / 2 - 0.28); g.stroke(); } g.beginPath(); g.arc(x, y, 2, 0, 7); g.fillStyle = ORANGE; g.fill(); }
+  frame(a) {                                              // four quiet corner marks
+    const g = this.g, m = 38, l = 58, r = 20; g.lineWidth = 2;
+    for (const [x, y, sx, sy, c] of [[m, m, 1, 1, ORANGE], [1920 - m, m, -1, 1, BLUE], [m, 1080 - m, 1, -1, BLUE], [1920 - m, 1080 - m, -1, -1, ORANGE]]) {
+      g.strokeStyle = c; g.globalAlpha = 0.42 * a; g.beginPath(); g.moveTo(x + sx * l, y); g.lineTo(x + sx * r, y); g.quadraticCurveTo(x, y, x, y + sy * r); g.lineTo(x, y + sy * l * 0.6); g.stroke();
+    }
+  }
+  counter(s, a) {
+    const g = this.g, x = 84, y = 952;
+    g.globalAlpha = 0.85 * a; g.fillStyle = ORANGE; g.beginPath(); g.roundRect(x - 20, y - 52, 5, 100, 2.5); g.fill();
+    this.text(COUNTER.label, x, y - 34, 19, { color: ORANGE, alpha: 0.95 * a, space: 3.4, weight: 700 });
+    let w = this.text(format(s.au), x, y + 8, 42, { font: NUM, weight: 400, alpha: a }); this.text(COUNTER.au, x + w + 14, y + 8, 24, { color: BLUE, alpha: a, weight: 700, space: 1.5 });
+    w = this.text(format(s.ly), x, y + 44, 28, { font: NUM, weight: 400, alpha: 0.86 * a }); this.text(COUNTER.ly, x + w + 12, y + 44, 18, { color: BLUE, alpha: 0.9 * a, weight: 700, space: 1.5 });
+  }
+  callout(c, t, p) {
+    const a = fade(t, c.t0, c.t1); if (a <= 0) return; const grow = smooth(c.t0, c.t0 + 0.55, t);
+    if (c.tag) {
+      if (!p) return; const right = p[0] < 1500, dx = right ? 1 : -1, r = (p[2] ?? 0) + 16, x0 = p[0] + dx * r * 0.71, y0 = p[1] - r * 0.71, x1 = x0 + dx * 34, y1 = y0 - 34, al = right ? 'left' : 'right';
+      if (!p[2]) this.reticle(p[0], p[1], 0.9 * a, grow);
+      this.line([[x0, y0], [x1, y1], [x1 + dx * 26, y1]], ORANGE, 0.8 * a);
+      const w = this.text(c.en, x1 + dx * 36, y1 + 11, 34, { alpha: a, weight: 700, space: 1.5, align: al, bold: 1.2 }); this.text(c.zh, x1 + dx * (36 + w + 12), y1 + 11, 30, { alpha: a, weight: 700, font: ZH, color: BLUE, align: al }); return;
+    }
+    const [x, y] = c.at, W = Math.max(this.measure(c.en, 700, 66, EN, 3), 300), left = p && p[0] < x + W / 2;
+    if (p) {
+      const onScreen = p[0] > 20 && p[0] < 1900 && p[1] > 20 && p[1] < 1060, ex = left ? x - 26 : x + W + 18, ey = y + 34, kx = ex + (left ? -44 : 44);
+      if (onScreen) {
+        const ux = kx - p[0], uy = ey - p[1], d = Math.hypot(ux, uy) || 1, gap = Math.min((p[2] ?? 0) + 20, d * 0.8), sx = p[0] + ux / d * gap, sy = p[1] + uy / d * gap, k = grow;
+        this.line([[sx, sy], [sx + (kx - sx) * k, sy + (ey - sy) * k]], ORANGE, 0.75 * a); if (k > 0.95) this.line([[kx, ey], [ex, ey]], ORANGE, 0.75 * a);
+        if (!p[2]) this.reticle(p[0], p[1], 0.9 * a, grow); else { const g = this.g; g.fillStyle = ORANGE; g.globalAlpha = 0.9 * a; g.beginPath(); g.arc(sx, sy, 4, 0, 7); g.fill(); }
+      }
+    }
+    const up = (1 - grow) * 10; this.text(c.en, x, y + 54 + up, 66, { alpha: a, weight: 700, space: 3, bold: 2.6 }); this.text(c.zh, x + 2, y + 118 + up, 50, { alpha: a, weight: 700, font: ZH, color: BLUE, space: 5 });
+    if (c.line) this.text(c.line, x + 3, y + 164 + up, 29, { alpha: 0.94 * a, weight: 600, space: 0.6 });
+  }
+  measure(str, weight, px, font, space = 0) { const g = this.g; g.font = `${weight} ${px}px ${font}, ${ZH}`; g.letterSpacing = `${space}px`; return g.measureText(str).width; }
+  titleCard(t) {
+    const c = TITLE_CARD, x = 122, y = 330, f = d => fade(t, c.t0 + d, c.t1, 0.5, 0.45), a = f(0); if (t > c.t1) return;
+    const g = this.g, gr = g.createLinearGradient(0, 0, 1240, 0); gr.addColorStop(0, 'rgba(4,7,14,0.62)'); gr.addColorStop(0.55, 'rgba(4,7,14,0.34)'); gr.addColorStop(1, 'rgba(4,7,14,0)'); g.globalAlpha = a; g.fillStyle = gr; g.fillRect(0, 0, 1240, 1080);
+    g.fillStyle = ORANGE; g.globalAlpha = 0.9 * a; g.beginPath(); g.roundRect(x - 34, y - 78, 7, 214, 3.5); g.fill();
+    this.text(c.en, x, y, 98, { alpha: a, weight: 700, space: 4, bold: 3.6 }); this.text(c.zh, x + 4, y + 102, 80, { alpha: a, weight: 700, font: ZH, color: BLUE, space: 8 });
+    this.text(c.place, x + 4, y + 182, 40, { alpha: f(0.25), weight: 700, space: 1 }); this.text(c.line, x + 4, y + 236, 32, { alpha: 0.95 * f(0.4), weight: 600 }); this.text(c.ask, x + 4, y + 330, 44, { alpha: f(1.0), weight: 700, color: ORANGE, space: 0.5 });
+  }
+  /** labels: name -> [x, y, radius] in 1920x1080 pixels. */
+  draw(s, labels) {
+    const g = this.g, t = s.t; g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, this.canvas.width, this.canvas.height); g.setTransform(this.s, 0, 0, this.s, 0, 0);
+    if (t < TITLE_CARD.t1) this.titleCard(t); this.frame(1); this.counter(s, 1);
+    for (const c of CALLOUTS) if (t >= c.t0 && t <= c.t1) this.callout(c, t, labels[c.to]);
+    if (t >= CREDITS.t0) { const a = smooth(CREDITS.t0, CREDITS.t0 + 0.3, t); g.fillStyle = 'rgba(4,7,14,0.5)'; g.globalAlpha = a; g.fillRect(0, 1016, 1920, 64); CREDITS.lines.forEach((l, i) => this.text(l, 960, 1041 + i * 25, 17.5, { alpha: a, weight: 600, align: 'center', space: 0.1 })); }
+    g.globalAlpha = 1;
+  }
+}

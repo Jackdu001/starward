@@ -41,3 +41,6 @@ export function leave(te, anchorRel, R, keys) {
   move.te = te; move.p0 = p0; move.s0 = s0;
   return move;
 }
+/** Vesta's arrival. It must only ever grow on screen from 11.6 to 16.2 s; src/zones/planets-check.js tests that. The true view is
+ *  still a speck until 12.7 s and then balloons, so the keys carry it until both agree. */
+export const VESTA_IN = { keys: [[11.6, 1640, 470, 6], [12.0, 1440, 498, 22], [12.4, 1205, 518, 58], [12.8, 990, 533, 122], [13.15, 865, 541, 184], [13.5, 798, 543, 222]], join: [13.05, 13.5] };

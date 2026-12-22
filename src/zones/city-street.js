@@ -46,30 +46,29 @@ const FS = /* glsl */`
 varying vec3 vN, vCol, vO; varying float vPart;
 void main(){
   vec3 n = normalize(vN); vec3 V = normalize(uCam - vP); if (dot(n,V)<0.) n = -n;
-  int p = int(vPart+.5);
-  vec3 L = streetLight(vP, n); vec3 refl = reflect(-V, n); float fr = .04 + .96*pow(1.-clamp(dot(n,V),0.,1.), 5.);
-  vec3 env = refl.y > 0. ? min(envAt(refl, 5.), vec3(1.))*.45 + lightAt(vP.xz + refl.xz*5.)*.12*(1. - smoothstep(.0,.8,refl.y)) : lightAt(vP.xz + refl.xz*4.)*.12;
-  vec3 c;
-  if (p==0) { c = vCol*(L*.09 + skyAmb(n)*1.1)*(.45+.55*smoothstep(.3,1.05,vO.y)) + env*(fr*.8+.05) + pow(max(dot(refl, normalize(vec3(.3,1.,.2))), 0.), 40.)*.5; float d = step(.93, h21(floor(vP.xz*23.) + floor(vP.y*23.))); c += d*L*.035*step(.6,n.y); }
-  else if (p==1) c = vec3(.006,.008,.012) + L*.006 + min(env, vec3(1.4))*(fr*.8+.11);
-  else if (p==2) c = vec3(.012)*(L+.6) + env*fr*.05;
-  else if (p==3) c = vec3(17.,15.5,12.5)*(.25 + .75*max(dot(n,V),0.));
-  else if (p==4) c = vec3(5.,.12,.05);
-  else if (p==5) c = vec3(3.2,2.3,.9);
-  else if (p==6) c = vec3(.5,.52,.5)*(L+.25);
-  else if (p==7) { float seat = step(vO.y, 1.75 + .12*step(.5,fract(vO.z*1.3))); float head = step(length(vec2(fract(vO.z*.9)-.5, (vO.y-1.85)*1.3)), .2)*step(.45, h11(floor(vO.z*.9)+vCol.x*9.)); c = mix(vec3(.75,.82,.72), vec3(.1,.09,.09), max(seat*.75, head)) + env*fr; }
-  else if (p==8) c = vec3(.012,.013,.015)*(L+.8) + env*fr*.3;
-  else if (p==9) { c = vec3(.030,.062,.022)*(.4+1.3*h21(floor(vO.xy*9.)+floor(vO.z*9.)))*(L*1.6*exp(-max(vP.y-4.,0.)*.1) + skyAmb(n)*2.5) + vec3(.008,.012,.012)*max(n.y,0.); }
-  else if (p==10) c = vec3(9.,.25,.12);
-  else if (p==11) c = vec3(.15,3.6,2.6);
-  else if (p==12) c = vec3(26.,23.,18.)*(.4+.6*max(-n.y,0.)) + 1.;
-  else if (p==13) { float row = step(.25, fract(vO.y*3.2))*step(.2, fract(vO.x*9.))*step(.75,vO.y)*step(vO.y,1.7); c = vec3(1.3,1.35,1.4)*(.55+.45*step(vO.y,1.75)); c = mix(c, h23(floor(vec2(vO.x*9., vO.y*3.2)))*1.2, row); c = mix(vCol*(L+.4), c, step(.5,n.z*0.+1.)*step(abs(vO.x),.5)*step(.0,vO.z-.3)); }
-  else c = vCol*(L*.7 + skyAmb(n)*2.) + env*(fr*.5+.06);
-  gl_FragColor = vec4(haze(c, vP), 1.);
+  int p = int(vPart+.5); vec3 c;
+  if (p==3) { gl_FragColor = vec4(vec3(34.,31.,25.)*(.12 + .88*pow(max(dot(n,V),0.),2.)), 1.); return; }
+  if (p==4) { gl_FragColor = vec4(vec3(5.5,.10,.04)*(.4+.6*max(dot(n,V),0.)), 1.); return; }
+  if (p==5) { gl_FragColor = vec4(vec3(4.2,2.9,1.1), 1.); return; }
+  if (p==10) { gl_FragColor = vec4(12.,.30,.10,1.); return; }
+  if (p==11) { gl_FragColor = vec4(.15,5.,3.4,1.); return; }
+  if (p==12) { gl_FragColor = vec4(vec3(34.,28.,20.)*(.15+.85*max(-n.y,0.)) + .6, 1.); return; }
+  Lit F = field(vP + n*.7); vec3 L = facing(F, n) + skyLight(n)*(.25+.75*F.sky); vec3 refl = reflect(-V, n); float fr = .04 + .96*pow(1.-clamp(dot(n,V),0.,1.), 5.);
+  vec3 env = refl.y > -.05 ? mirror(vP, refl, .5) : glowAt(vP + refl*3.)*.6; float ao = .35+.65*smoothstep(.15,1.0,vO.y);
+  if (p==0) { c = vCol*L*ao*.8 + env*(fr*.9+.06)*ao + shine(F, refl, 60.)*.10; float d = step(.94, h21(floor(vP.xz*29.) + floor(vP.y*29.))); c += d*L*.05*step(.5,n.y); }      // wet paint, beaded with rain
+  else if (p==1) { c = vec3(.004,.005,.007) + env*(fr*.95+.05) + shine(F, refl, 90.)*.05; }
+  else if (p==2) c = vec3(.012)*L*ao + env*fr*.05;
+  else if (p==6) c = vec3(.6,.62,.6)*(L+.10);
+  else if (p==7) { float bay = fract(vO.z*.8), id = floor(vO.z*.8)+floor(vCol.x*99.); float seat = step(vO.y, 1.62+.1*step(.5,bay)); float head = 1.-smoothstep(.15,.18,length(vec2(bay-.5, (vO.y-1.80)*1.1))); vec3 inn = vec3(.95,1.,.92)*(.55+.75*smoothstep(1.7,2.4,vO.y)); c = mix(inn, vec3(.09,.09,.12), seat*.8); c = mix(c, vec3(.05,.045,.045), head*step(.35,h11(id*1.7))); c = c*1.25 + env*fr; }
+  else if (p==8) c = vec3(.022,.023,.025)*L + env*fr*.35;
+  else if (p==9) { float h = h21(floor(vO.xy*13.)+floor(vO.z*13.)); vec3 back = facing(F, -n); c = mix(vec3(.045,.085,.026), vec3(.085,.10,.03), h)*(L*.75 + back*.55)*(.35+.65*smoothstep(2.6,5.4,vO.y+h)) + shine(F, refl, 20.)*.012; }
+  else if (p==13) { float face = step(.33,vO.z); vec2 q = vec2(vO.x/.95+.5, vO.y/1.85); float shelf = step(.36,q.y)*step(q.y,.90)*step(.08,q.x)*step(q.x,.92); vec2 g = vec2(q.x*8., q.y*9.5); vec3 can = h23(floor(g)+floor(vCol.x*50.)); vec3 lit = mix(vec3(1.0), can, step(abs(fract(g.x)-.5),.32)*step(abs(fract(g.y)-.45),.36)); c = vCol*L*.7; c = mix(c, vCol*.8+.15, face*step(.12,q.y)); c = mix(c, lit*3.0, face*shelf); }
+  else c = vCol*L*ao + env*fr*.4 + shine(F, refl, 30.)*.06;
+  gl_FragColor = vec4(c, 1.);
 }`;
 
-export function street(U, grid) {
-  const R = rng(61), group = new THREE.Group(), splats = [], d = new THREE.Object3D();
+export function street(U, grid, walls) {
+  const R = rng(61), group = new THREE.Group(), lights = [], beams = [], d = new THREE.Object3D();
   const material = mat(U, VS, FS);
   const place = (geo, list) => {
     if (!list.length) return;
@@ -88,8 +87,8 @@ export function street(U, grid) {
   const kinds = ['taxi', 'sedan', 'van', 'bus'], geo = Object.fromEntries(kinds.map(k => [k, car(k)])), cars = Object.fromEntries(kinds.map(k => [k, []]));
   const PAINT = { taxi: ['#e8a313', '#101114', '#1f5c3a', '#e9e7e0', '#101114'], sedan: ['#c9ccd2', '#0d0e11', '#f1f1ee', '#3b4048', '#6e1417', '#14284a'], van: ['#eceae4', '#15171b', '#8b919a', '#f4f4f2'], bus: ['#d9dcd2', '#2a6a4c'] };
   const put = (kind, x, z, h, v) => { cars[kind].push({ x, z, a: yaw(h), c: PAINT[kind][Math.floor(R() * PAINT[kind].length)], v }); const l = geo[kind].l / 2;
-    for (const [dist, p, r] of [[2.2, 0.75, 1.9], [5.2, 0.42, 3.2]]) splats.push([x + h[0] * (l + dist), z + h[1] * (l + dist), [p, p * 0.94, p * 0.8], r]);
-    splats.push([x - h[0] * (l + 1.2), z - h[1] * (l + 1.2), [0.35, 0.008, 0.004], 1.6]); };
+    beams.push({ x: x + h[0] * l, z: z + h[1] * l, a: yaw(h), v }); if (v) return;                    // moving cars carry their beam, but not baked light
+    lights.push({ p: [x + h[0] * (l + 1.6), 0.7, z + h[1] * (l + 1.6)], n: null, c: [2.3, 2.15, 1.75], r: 1.3 }, { p: [x + h[0] * (l + 5), 0.8, z + h[1] * (l + 5)], n: null, c: [1.6, 1.5, 1.2], r: 2.2 }, { p: [x - h[0] * (l + 0.5), 0.8, z - h[1] * (l + 0.5)], n: null, c: [0.75, 0.012, 0.005], r: 0.7 }); };
   ROADS.slice(0, 4).forEach(r => {
     for (const lane of [0.27, 0.74]) {
       let s = 7.4 + R() * 1.2;
@@ -112,21 +111,32 @@ export function street(U, grid) {
     if (r.hw <= 5 && side < 0) continue;
     const q = along(r, s + side * 4), n = [-q.d[1] * side, q.d[0] * side], x = q.p[0] + n[0] * (r.hw + 0.7), z = q.p[1] + n[1] * (r.hw + 0.7);
     if (solid(x, z) || kerb(x, z) < 0.3 || onWalk(x, z, 1.5)) continue;
-    lamps.push({ x, z, a: yaw([-n[0], -n[1]]), c: '#2a2d33' }); const c = R() < 0.6 ? [0.95, 0.72, 0.46] : [0.72, 0.8, 0.92]; splats.push([x - n[0] * 1.8, z - n[1] * 1.8, c, 6.5]);
+    lamps.push({ x, z, a: yaw([-n[0], -n[1]]), c: '#2a2d33' }); const c = R() < 0.6 ? [1, 0.70, 0.42] : [0.80, 0.90, 1]; lamps.at(-1).col = c; lights.push({ p: [x - n[0] * 1.8, 7.9, z - n[1] * 1.8], n: [0, -1, 0], k: 1.7, c: c.map(v => v * 46), r: 1 });
   } });
-  place(lampGeo, lamps);
+  // the lanes between the blocks have smaller lamps, one every twenty metres or so, close to a wall
+  const lane = [];
+  for (const w of walls) { const d0 = Math.hypot(w.x, w.z); if (w.y0 > 2 || w.w < 5 || w.free < 4 || d0 > 440) continue;
+    for (let s = -w.w / 2 + 3; s < w.w / 2; s += 11) { const x = w.x + w.nz * s + w.nx * 1.0, z = w.z - w.nx * s + w.nz * 1.0; if (solid(x, z) || solid(x + w.nx * 1.5, z + w.nz * 1.5) || lamps.some(l => Math.hypot(l.x - x, l.z - z) < 21) || lane.some(l => Math.hypot(l.x - x, l.z - z) < 21) || onWalk(x, z, 3) || Math.hypot(x, z) < 34) continue;
+      const c = R() < 0.62 ? [1, 0.68, 0.40] : [0.82, 0.92, 1]; lane.push({ x, z, a: yaw([w.nx, w.nz]), s: [0.72, 0.72, 0.72], c: '#2a2d33', col: c }); lights.push({ p: [x + w.nx * 1.2, 5.7, z + w.nz * 1.2], n: [0, -1, 0], k: 1.3, c: c.map(v => v * 17), r: 0.8 }); } }
+  place(lampGeo, lamps); place(lampGeo, lane);
+
+  // ---- tall floodlight masts at the corners of the crossing: they make it the brightest patch of road in the district
+  const mp = new THREE.CylinderGeometry(0.13, 0.24, 15, 8); mp.translate(0, 7.5, 0);
+  const mast = mergeGeometries([tag(mp, 8), box(2.6, 0.12, 0.12, 0, 14.9, 0, 8), ...[-1.05, -0.35, 0.35, 1.05].flatMap(x => [box(0.52, 0.34, 0.3, x, 14.8, 0.18, 8), box(0.44, 0.26, 0.05, x, 14.76, 0.35, 12)])]), masts = [];
+  for (const [e, n] of [[-33, 17], [26, 20], [31, -20], [-24, -23]]) { const [x, z] = en(e, n), l = Math.hypot(x, z); if (solid(x, z)) continue; masts.push({ x, z, a: yaw([-x / l, -z / l]), c: '#30333a' }); lights.push({ p: [x - x / l, 14.3, z - z / l], n: [-x / l * 0.72, -0.7, -z / l * 0.72], k: 1.2, c: [118, 112, 100], r: 1.6 }); }
+  place(mast, masts);
 
   // ---- traffic signals: red to the waiting cars, green walking lights to the crowd
   const sp = new THREE.CylinderGeometry(0.11, 0.14, 5.7, 8); sp.translate(0, 2.85, 0);
   const lens = (x, part) => { const g = new THREE.SphereGeometry(0.15, 10, 8); g.scale(1, 1, 0.45); g.translate(x, 5.45, 0.14); return tag(g, part); };
   const sigGeo = (reach) => mergeGeometries([tag(sp.clone(), 14), box(reach, 0.09, 0.09, reach / 2, 5.5, 0, 14), box(1.2, 0.42, 0.22, reach, 5.45, 0, 8), lens(reach - 0.38, 8), lens(reach, 8), lens(reach + 0.38, 10), box(0.3, 0.55, 0.2, 0, 3.0, 0.14, 8), box(0.22, 0.2, 0.05, 0, 2.9, 0.26, 11)]);
   const sigs = [];
-  ROADS.slice(0, 4).forEach(r => { const q = along(r, 5.2), left = [-q.d[1], q.d[0]]; sigs.push({ x: q.p[0] + left[0] * (r.hw + 0.8), z: q.p[1] + left[1] * (r.hw + 0.8), a: yaw(q.d), c: '#6a6e76' }); splats.push([q.p[0] + left[0] * r.hw * 0.5, q.p[1] + left[1] * r.hw * 0.5, [0.14, 0.006, 0.003], 2.5]); });
+  ROADS.slice(0, 4).forEach(r => { const q = along(r, 5.2), left = [-q.d[1], q.d[0]]; sigs.push({ x: q.p[0] + left[0] * (r.hw + 0.8), z: q.p[1] + left[1] * (r.hw + 0.8), a: yaw(q.d), c: '#6a6e76' }); lights.push({ p: [q.p[0] + left[0] * r.hw * 0.5, 5.0, q.p[1] + left[1] * r.hw * 0.5], n: null, c: [1.1, 0.03, 0.01], r: 0.7 }); });
   place(sigGeo(4.2), sigs.filter(s => !solid(s.x, s.z)));
   const pp = new THREE.CylinderGeometry(0.07, 0.08, 3.1, 6); pp.translate(0, 1.55, 0);
   const pedGeo = mergeGeometries([tag(pp, 14), box(0.34, 0.66, 0.2, 0, 2.95, 0, 8), box(0.24, 0.24, 0.03, 0, 2.82, 0.12, 11), box(0.24, 0.24, 0.03, 0, 3.1, 0.12, 8)]), peds = [];
   WALKS.slice(0, 5).forEach(w => { const dx = w.b[0] - w.a[0], dz = w.b[1] - w.a[1], l = Math.hypot(dx, dz), u = [dx / l, dz / l];
-    for (const [p, s] of [[w.a, -1], [w.b, 1]]) { const x = p[0] + u[0] * s * 1.2 - u[1] * s * (w.w / 2 + 0.3), z = p[1] + u[1] * s * 1.2 + u[0] * s * (w.w / 2 + 0.3); if (!solid(x, z)) peds.push({ x, z, a: yaw([-u[0] * s, -u[1] * s]), c: '#8a8e96' }); splats.push([x - u[0] * s, z - u[1] * s, [0.01, 0.16, 0.11], 1.8]); } });
+    for (const [p, s] of [[w.a, -1], [w.b, 1]]) { const x = p[0] + u[0] * s * 1.2 - u[1] * s * (w.w / 2 + 0.3), z = p[1] + u[1] * s * 1.2 + u[0] * s * (w.w / 2 + 0.3); if (!solid(x, z)) peds.push({ x, z, a: yaw([-u[0] * s, -u[1] * s]), c: '#8a8e96' }); lights.push({ p: [x - u[0] * s * 0.6, 2.8, z - u[1] * s * 0.6], n: null, c: [0.02, 0.5, 0.34], r: 0.6 }); } });
   place(pedGeo, peds);
 
   // ---- guard rails on the kerbs
@@ -142,7 +152,7 @@ export function street(U, grid) {
     for (let i = 0; i < 46; i++) { const g = new THREE.CircleGeometry(0.085 + leafR() * 0.065, 6); g.scale(1, 0.42, 1); g.rotateX(leafR() * 3.14 - 1.57); g.rotateY(leafR() * 6.28); g.rotateZ(leafR() * 2 - 1);
       g.translate(x * 1.75 + (leafR() - 0.5) * 0.85, 4.35 + y * 1.3 + (leafR() - 0.5) * 0.55, z * 1.75 + (leafR() - 0.5) * 0.85); clumps.push(tag(g, 9)); }
     const br = new THREE.CylinderGeometry(0.02, 0.05, 1, 4), v = new THREE.Vector3(x * 1.75, 1.35 + y * 1.3, z * 1.75), l = v.length(); br.translate(0, 0.5, 0); br.scale(1, l, 1); br.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize())); br.translate(0, 3, 0); clumps.push(tag(br, 8)); }
-  const trees = [], spot = (x, z, k = 1) => { if (!solid(x, z) && kerb(x, z) > 1.2 && !onWalk(x, z, 2)) { trees.push({ x, z, a: leafR() * 6, s: [k, k * (0.85 + leafR() * 0.35), k] }); splats.push([x + 0.6, z + 0.6, [0.2, 0.17, 0.09], 2]); } };
+  const trees = [], spot = (x, z, k = 1) => { if (!solid(x, z) && kerb(x, z) > 1.2 && !onWalk(x, z, 2)) { trees.push({ x, z, a: leafR() * 6, s: [k, k * (0.85 + leafR() * 0.35), k] }); } };
   for (const [e, n] of [[10, -31], [16, -35], [24, -34], [31, -29], [36, -38], [20, -44], [-27, -30], [40, -24], [34, 13], [44, 15], [56, 14], [-44, 18], [-54, 17], [-64, 16]]) spot(...en(e, n), 1.05);
   ROADS.slice(1, 4).forEach(r => { for (let s = 22; s < 150; s += 11) for (const side of [-1, 1]) { const q = along(r, s), n = [-q.d[1] * side, q.d[0] * side]; spot(q.p[0] + n[0] * (r.hw + 2.2), q.p[1] + n[1] * (r.hw + 2.2), 0.8); } });
   place(mergeGeometries(clumps), trees);
@@ -151,7 +161,7 @@ export function street(U, grid) {
   const machines = [];
   for (let i = 0; i < 4000 && machines.length < 70; i++) { const x = (R() - 0.5) * 180, z = (R() - 0.5) * 180; if (solid(x, z) || kerb(x, z) < 1) continue;
     const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([a, b]) => solid(x + a * 1.2, z + b * 1.2)); if (!n) continue;
-    machines.push({ x, z, a: yaw([-n[0], -n[1]]), c: R() < 0.5 ? '#c8c8c8' : '#a01820' }); splats.push([x - n[0] * 1.2, z - n[1] * 1.2, [0.4, 0.45, 0.55], 1.6]); }
+    machines.push({ x, z, a: yaw([-n[0], -n[1]]), c: R() < 0.5 ? '#c8c8c8' : '#a01820' }); lights.push({ p: [x - n[0] * 0.7, 1.2, z - n[1] * 0.7], n: [-n[0], 0, -n[1]], c: [0.95, 1.05, 1.15], r: 0.7 }); }
   place(box(0.95, 1.85, 0.7, 0, 0.93, 0, 13), machines);
 
   // ---- the railway bridge east of the crossing, with a waiting train
@@ -163,5 +173,13 @@ export function street(U, grid) {
   place(box(1, 1, 1, 0, 0, 0, 14), [...deck, ...piers]);
   place(mergeGeometries([slab([[-9.6, .2], [9.6, .2], [9.6, 1.1], [-9.6, 1.1]], 2.9, 14, 0.1), slab([[-9.55, 1.05], [9.55, 1.05], [9.55, 2.4], [-9.55, 2.4]], 2.86, 7, 0.05), slab([[-9.6, 2.35], [9.6, 2.35], [9.3, 3.1], [-9.3, 3.1]], 2.9, 14, 0.2), ...[-9, -5.4, -1.8, 1.8, 5.4, 9].map(z => box(2.94, 1.4, 0.5, 0, 1.75, z, 14)), box(2.93, .22, 19, 0, .95, 0, 9)]), trains);
 
-  return { group, splats, lampHeads: lamps.map(l => [l.x + Math.sin(l.a) * 1.75, 8.0, l.z + Math.cos(l.a) * 1.75]) };
+  // ---- headlight beams lying on the wet road: two overlapping lobes that stretch away from the car
+  { const q = new THREE.PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2); q.translate(0, 0, 0.5); const g = new THREE.BufferGeometry(); for (const k in q.attributes) g.setAttribute(k, q.attributes[k]); g.setIndex(q.index);
+    g.setAttribute('aMove', new THREE.InstancedBufferAttribute(new Float32Array(beams.flatMap(b => [...(b.v ?? [0, 0]), 0, 0])), 4));
+    const m = new THREE.InstancedMesh(g, mat(U, 'uniform float uT; attribute vec4 aMove; varying vec3 vP; varying vec2 vQ; void main(){ vec4 w = instanceMatrix*vec4(position,1.); w.xz += aMove.xy*uT; vP = w.xyz; vQ = vec2(position.x, position.z); gl_Position = projectionMatrix*modelViewMatrix*vec4(vP,1.); }',
+      'varying vec2 vQ; void main(){ float z = vQ.y*13.; float x = vQ.x*7.; float w = .32 + z*.13; float lobe = exp(-pow((x-.62)/w,2.)) + exp(-pow((x+.62)/w,2.)); float a = lobe*smoothstep(0.,.8,z)*exp(-z*.27)*(1.-smoothstep(.75,1.,vQ.y)); vec3 V = normalize(uCam-vP); float grit = .55 + .9*vn(vP.xz*5.)*vn(vP.xz*1.3); gl_FragColor = vec4(vec3(1.,.93,.78)*a*grit*.42, 1.); }',
+      { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), beams.length);
+    beams.forEach((b, i) => { d.position.set(b.x, 0.015, b.z); d.rotation.set(0, b.a, 0); d.scale.set(7, 1, 13); d.updateMatrix(); m.setMatrixAt(i, d.matrix); }); m.frustumCulled = false; m.renderOrder = 1; group.add(m); group.userData.beams = m; }
+
+  return { group, lights, beams: group.userData.beams, lampHeads: [...lamps, ...lane].map(l => { const k = l.s ? 0.72 : 1; return { p: [l.x + Math.sin(l.a) * 1.75 * k, 8.0 * k, l.z + Math.cos(l.a) * 1.75 * k], c: l.col, k }; }) };
 }

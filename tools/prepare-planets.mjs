@@ -76,3 +76,40 @@ step('pluto', () => {
   } }
   rawWrite(a, w, h, 'rgb24', 'pluto.jpg', ['-q:v', '2']);
 });
+
+// Vesta: the model file carries a real picture mosaic from the Dawn spacecraft with the sunlight still in it. In every part of it
+// the Sun stood in the east at about 27 degrees south, so the shading can be turned back into heights (linear shape from shading),
+// and what the relief does not explain is kept as surface tone. Out: heights (16-bit, 2 m steps) and tone.
+step('vesta', () => {
+  const b = fs.readFileSync(R('asteroids/Vesta_1_100.glb')), jl = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + jl).toString()), v = j.bufferViews[j.images[1].bufferView], at = 28 + jl + (v.byteOffset ?? 0);
+  const w = 2048, h = 1024, png = path.join(OUT, 'vesta.tmp.png'); fs.writeFileSync(png, b.subarray(at, at + v.byteLength)); const I = rawRead(png, 'gray', `scale=${w}:${h}:flags=area`); fs.rmSync(png);
+  const D = Math.PI / 180, lat = y => 90 - (y + 0.5) / h * 180, sm = (a, b, x) => { const s = Math.max(0, Math.min(1, (x - a) / (b - a))); return s * s * (3 - 2 * s); };
+  // Local mean (box blur twice, round on the globe) -> shading as a fraction of it.
+  const blur = (src, rad) => { let a = Float64Array.from(src); for (let k = 0; k < 2; k++) { const S = new Float64Array((w * 3 + 1)), o = new Float64Array(w * h);
+      for (let y = 0; y < h; y++) { const r = Math.min(900, Math.round(rad / Math.max(Math.cos(lat(y) * D), 0.05))); for (let x = 0; x < w * 3; x++) S[x + 1] = S[x] + a[y * w + x % w]; for (let x = 0; x < w; x++) o[y * w + x] = (S[x + w + r + 1] - S[x + w - r]) / (2 * r + 1); }
+      for (let x = 0; x < w; x++) { const C = new Float64Array(h + 1); for (let y = 0; y < h; y++) C[y + 1] = C[y] + o[y * w + x]; for (let y = 0; y < h; y++) { const p = Math.max(0, y - rad), q = Math.min(h, y + rad + 1); a[y * w + x] = (C[q] - C[p]) / (q - p); } } } return a; };
+  const mean = blur(I, 26), d = new Float64Array(w * h); for (let k = 0; k < w * h; k++) d[k] = Math.max(-0.85, Math.min(1.1, I[k] / Math.max(mean[k], 12) - 1));
+  const fft = (re, im, n, inv) => { for (let i = 1, j = 0; i < n; i++) { let bit = n >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+    for (let L = 2; L <= n; L <<= 1) { const a = (inv ? 2 : -2) * Math.PI / L; for (let k = 0; k < L / 2; k++) { const c = Math.cos(a * k), s = Math.sin(a * k); for (let i = k; i < n; i += L) { const m = i + L / 2, x = re[m] * c - im[m] * s, y = re[m] * s + im[m] * c; re[m] = re[i] - x; im[m] = im[i] - y; re[i] += x; im[i] += y; } } } };
+  const fft2 = (re, im, inv) => { for (let y = 0; y < h; y++) fft(re.subarray(y * w, y * w + w), im.subarray(y * w, y * w + w), w, inv); const a = new Float64Array(h), c = new Float64Array(h); for (let x = 0; x < w; x++) { for (let y = 0; y < h; y++) { a[y] = re[y * w + x]; c[y] = im[y * w + x]; } fft(a, c, h, inv); for (let y = 0; y < h; y++) { re[y * w + x] = a[y]; im[y * w + x] = c[y]; } } };
+  const Fr = Float64Array.from(d), Fi = new Float64Array(w * h); fft2(Fr, Fi, false);
+  const H = new Float64Array(w * h), E = new Float64Array(w * h), KMPX = 2 * Math.PI * 262 / w, STEP = 9, dec = -27 * D, hour = 50 * D;
+  for (let c = -76.5; c < 80; c += STEP) {                                   // one pass per belt of latitude, blended
+    const p = c * D, se = Math.cos(dec) * Math.sin(hour), sn = Math.sin(dec) * Math.cos(p) - Math.cos(dec) * Math.sin(p) * Math.cos(hour), sz = Math.max(0.3, Math.sin(dec) * Math.sin(p) + Math.cos(dec) * Math.cos(p) * Math.cos(hour)), g = 0.8 / sz, cp = Math.max(Math.cos(p), 0.15);
+    const hr = new Float64Array(w * h), hi = new Float64Array(w * h), er = new Float64Array(w * h), ei = new Float64Array(w * h);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const fx = 2 * Math.PI * (x < w / 2 ? x : x - w) / w / (KMPX * cp), fy = -2 * Math.PI * (y < h / 2 ? y : y - h) / h / KMPX, D0 = -g * (se * fx + sn * fy), k2 = fx * fx + fy * fy;       // shading = i * D0 * height
+      const n = D0 * D0 + 0.10 * g * g * k2 * (se * se + sn * sn) + 1e-4, k = y * w + x, a = Fr[k], b2 = Fi[k]; if (!k) continue;
+      hr[k] = D0 * b2 / n; hi[k] = -D0 * a / n; er[k] = a * (1 - D0 * D0 / n); ei[k] = b2 * (1 - D0 * D0 / n); }
+    fft2(hr, hi, true); fft2(er, ei, true);
+    for (let y = 0; y < h; y++) { const wt = Math.max(0, 1 - Math.abs(lat(y) - c) / STEP); if (wt) for (let x = 0; x < w; x++) { H[y * w + x] += wt * hr[y * w + x] / (w * h); E[y * w + x] += wt * er[y * w + x] / (w * h); } }
+  }
+  // The far north lay in winter darkness, and the pole rows are badly stretched: fade the relief out there.
+  const row = new Float64Array(h); for (let y = 0; y < h; y++) { let s = 0; for (let x = 0; x < w; x++) s += mean[y * w + x]; row[y] = s / w; }
+  const out = Buffer.alloc(w * h * 2), tone = Buffer.alloc(w * h); let lo = 0, hi = 0, s2 = 0;
+  for (let y = 0; y < h; y++) { const l = lat(y), ok = sm(56, 40, l) * sm(-84, -72, l); for (let x = 0; x < w; x++) { const k = y * w + x, z = H[k] * ok; lo = Math.min(lo, z); hi = Math.max(hi, z); s2 += z * z;
+    out.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(z * 500))), k * 2);
+    const big = Math.max(-0.25, Math.min(0.25, (mean[k] / row[y] - 1) * sm(45, 10, l) * sm(-75, -50, l))), fine = Math.max(-0.35, Math.min(0.35, E[k])) * ok; tone[k] = Math.max(0, Math.min(255, Math.round(128 * (1 + big) * (1 + fine)))); } }
+  console.log('  relief km', lo.toFixed(2), hi.toFixed(2), 'rms', Math.sqrt(s2 / w / h).toFixed(3));
+  fs.writeFileSync(path.join(OUT, 'vesta-height.bin'), out); rawWrite(tone, w, h, 'gray', 'vesta-tone.jpg', ['-q:v', '2']);
+});

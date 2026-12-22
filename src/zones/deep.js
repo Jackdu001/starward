@@ -18,6 +18,9 @@ const sunCore = curve([[0, 2.6], [1.6, 2.3], [3, 1.7], [5, 1.3], [5.45, 1.1]]);
 
 const swing = curve([[32.4, 146], [33.8, 141], [34.6, 110], [35.4, 105]], 0, 0), inward = curve([[33, 40], [33.9, 35], [34.4, 15], [35.5, 10]]);      // which way from the title the callout looks for the arc (degrees), and how far in from its rim it points (px)
 
+// While the wall slides past close by, its swells flatten, or two of them would overlap and leave a notch in its edge.
+const calm = t => 1 - 0.75 * smooth(33.6, 34.6, t) * (1 - smooth(35.2, 36.4, t));
+
 export async function create(engine) {
   const star = glare(engine), belt = kuiper(engine), wall = heliopause(engine), cloud = oort(engine);
 
@@ -25,7 +28,7 @@ export async function create(engine) {
   function onArc(ctx, sun) {
     const o = mul(sun, -1 / AU), F = 540 / Math.tan(ctx.fov * DEG / 2), wide = widen(len(o)), turn = swing(ctx.t) * DEG, dir = [Math.cos(turn), Math.sin(turn)];
     const at = s => [1080 + dir[0] * s, 310 + dir[1] * s];
-    const look = s => { const [x, y] = at(s); return y > 1040 || x < 40 ? 0 : column(o, norm(quatApply(ctx.state.q, [(x - 960) / F, (540 - y) / F, -1])), wide); };
+    const look = s => { const [x, y] = at(s); return y > 1040 || x < 40 ? 0 : column(o, norm(quatApply(ctx.state.q, [(x - 960) / F, (540 - y) / F, -1])), wide, calm(ctx.t)); };
     // The middle of everything nearly as bright as the brightest place, so that the ring sits in the arc and moves smoothly.
     const v = []; let top = 0; for (let s = 200; s <= 1100; s += 10) { const w = look(s); v.push([s, w]); top = Math.max(top, w); }
     let a = 0, b = 0; for (const [s, w] of v) { const k = Math.max(0, w / top - 0.6) ** 2; a += k * s; b += k; }
@@ -49,9 +52,9 @@ export async function create(engine) {
       // skims the lower edge it is still one star among many, and it flares up as it climbs into the picture.
       if (t > 60) {
         const mid = state(ctx.frame / 60), c = { ...cam, view: viewMatrix(mid.q) }, off = smooth(93.02, 93.12, t) * (1 - smooth(93.18, 93.36, t));
-        sunLight(ctx, c, rel(mid, 'sun'), undefined, 0.22 + 0.78 * smooth(92.62, 92.95, t), off);
+        sunLight(ctx, c, rel(mid, 'sun'), undefined, 0.45 + 0.55 * smooth(92.3, 92.8, t), off);
         // Home, before it is big enough to show as a globe (about 93.4 s, earth.js): the bright blue-white star it looks like from here.
-        const e = smooth(92.98, 93.2, t), dot = e * (1 - smooth(93.26, 93.37, t)), glow = e * (1 - smooth(93.3, 93.52, t));
+        const e = smooth(92.98, 93.2, t), dot = e * (1 - smooth(93.23, 93.33, t)), glow = e * (1 - smooth(93.29, 93.56, t));
         if (glow > 0.002) star.draw(ctx, c, rel(mid, 'earth'), { rc: 1.6, I: 26 * dot, halo: 0.2 * glow, r0: 9 + 5 * smooth(93.3, 93.5, t), spike: 0.35, col: [0.62, 0.8, 1], seed: 9 });
         return;
       }
@@ -59,13 +62,13 @@ export async function create(engine) {
       const beltK = smooth(23.7, 26.6, t) * (1 - smooth(40.0, 42.5, t)) * (1 - 0.55 * smooth(29.8, 32.2, t));
       belt.draw(ctx, cam, sun, sunPrev, beltK, smooth(24.6, 27, t) * (1 - smooth(37.5, 40, t)));
       // The wall: comes up out of the dark as we near it, and is gone before it is small enough to look like a bubble.
-      const veilK = smooth(29.2, 30.9, t) * (1 - smooth(520, 1150, au)) * (1 + 1.1 * (1 - smooth(31, 33.4, t)) + 0.2 * smooth(34.4, 35.2, t) * (1 - smooth(37, 38.2, t)));
-      wall.draw(ctx, cam, sun, veilK);
+      const veilK = smooth(28.8, 30.5, t) * (1 + 0.22 * smooth(33.5, 34, t) * (1 - smooth(34, 34.5, t))) * (1 + 0.45 * smooth(35.1, 35.6, t) * (1 - smooth(36.4, 36.9, t))) * (1 - smooth(520, 1150, au)) * (1 + 1.1 * (1 - smooth(31, 33.4, t)) + 0.2 * smooth(34.4, 35.2, t) * (1 - smooth(37, 38.2, t)));
+      wall.draw(ctx, cam, sun, veilK, calm(t));
       // The Oort cloud gathers with depth: first the flatter inner part round the Sun, then the great round haze as we leave it.
       const gone = 1 - smooth(47.7, 48.3, t);
-      cloud.draw(ctx, cam, sun, sunPrev, smooth(38.9, 40.8, t) * (0.6 + 0.4 * smooth(4500, 11000, au)) * gone, 0.8 * smooth(38.8, 40.2, t) * (1 - smooth(20000, 60000, au)), smooth(40.8, 43.4, t) * (0.45 + 0.55 * smooth(15000, 45000, au)) * gone, smooth(9000, 48000, au));
+      cloud.draw(ctx, cam, sun, sunPrev, smooth(38.9, 40.8, t) * (0.6 + 0.4 * smooth(4500, 11000, au)) * gone, 0.8 * smooth(38.8, 40.2, t) * (1 - smooth(20000, 60000, au)), smooth(40.8, 43.4, t) * (0.45 + 0.55 * smooth(15000, 45000, au)) * gone * (1 - 0.8 * smooth(46.1, 46.6, t)), smooth(9000, 48000, au));
 
-      sunLight(ctx, cam, sun, sunPrev);
+      if (t > 45.9) { const mid = state(ctx.frame / 60); sunLight(ctx, { ...cam, view: viewMatrix(mid.q) }, rel(mid, 'sun')); } else sunLight(ctx, cam, sun, sunPrev);
 
       // Alpha Centauri.
       if (t > 46) {

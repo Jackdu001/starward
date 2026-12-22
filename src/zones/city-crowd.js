@@ -64,12 +64,11 @@ const BODY_FS = /* glsl */`
 varying vec3 vN; varying vec3 vCol; varying float vPart;
 void main(){
   vec3 n = normalize(vN); vec3 V = normalize(uCam - vP);
-  vec3 L = streetLight(vP, n); vec3 back = lightAt(vP.xz - V.xz*7.);
+  vec3 L = light(vP, n); vec3 back = glowAt(vP - V*5.);
   float ao = .55 + .45*smoothstep(0., 1.3, vP.y);
-  vec3 c = vCol*(L*.9 + skyAmb(n)*2.1 + vec3(.022,.020,.022))*ao;
+  vec3 c = vCol*L*ao;
   float rim = pow(1. - clamp(dot(n,V), 0., 1.), 2.5);
-  c += rim*(back*.16 + vec3(.008,.011,.018)) * (vPart==1.||vPart==4. ? 1. : .6) + pow(max(n.y,0.),6.)*vec3(.012,.015,.024);
-  gl_FragColor = vec4(haze(c, vP), 1.);
+  c += rim*back*.10; gl_FragColor = vec4(c, 1.);
 }`;
 
 const UMB_VS = MOVE + /* glsl */`
@@ -81,12 +80,12 @@ uniform float uClear; varying vec3 vN, vCol; varying vec2 vQ;
 void main(){
   vec3 n = normalize(vN); vec3 V = normalize(uCam - vP); if (dot(n,V) < 0.) n = -n;
   float ang = atan(vQ.y, vQ.x); float rib = 1. - smoothstep(.0, .09, abs(fract(ang*8./6.2832)-.5)*-1.+.5); float r = length(vQ)/.56;
-  vec3 L = streetLight(vP, n) + skyAmb(n)*3.; vec3 refl = reflect(-V, n);
+  vec3 L = light(vP, n); vec3 refl = reflect(-V, n);
   float fr = pow(1. - clamp(dot(n,V),0.,1.), 3.);
   vec3 c; float a = 1.;
   if (uClear > .5) { c = L*.22 + envAt(refl, 2.)*(.08+fr*.6); a = .26 + fr*.4 + rib*.25 + smoothstep(.92,1.,r)*.35; c += rib*L*.3; }
   else { c = vCol*L*.62 + envAt(refl, 3.)*(.012+fr*.04); c *= (1. - rib*.35) * (1. - .35*smoothstep(.82,1.,r)); c += rib*.008; }
-  gl_FragColor = vec4(haze(c, vP), a);
+  gl_FragColor = vec4(c, a);
 }`;
 
 const SHADOW_VS = /* glsl */`

@@ -6,7 +6,7 @@ import { sub, add, mul, norm, cross, dot, len, rotate, quatApply, smooth, curve,
 import { texture } from './earth-ray.js';
 import { body } from './planets-body.js';
 import { vesta } from './planets-vesta.js';
-import { arrive, leave } from './planets-stage.js';
+import { arrive, leave, VESTA_IN } from './planets-stage.js';
 
 const sunOf = p => norm(sub(ANCHORS.sun, p));
 /** Body frame with the given pole, turned so that longitude `lon` (degrees) faces the direction `to`. */
@@ -38,8 +38,9 @@ export async function create(engine) {
   const v1 = view(10.9), venusAt = add(from(10.9, 'mars'), mul(v1.ray(1475, 315), 175000 * KM));     // relative to Mars
   const Venus = body(engine, 'venus', { radius: 6052e3, axes: axes(ECL_NORTH, mul(venusAt, -1), 0), sun: marsSun, map: venus, dot: [1, 0.95, 0.8] });
 
-  const vSun = sunOf(ANCHORS.vesta), vc = norm(from(14.5, 'vesta'));
-  const vy = norm(add(ECL_NORTH, mul(vc, -0.45))), vx = norm(cross(vy, vc));
+  // The light is swung a little further round to the side than the true Sun, for the shot: more of the ground shows its relief.
+  const vc = norm(from(14.5, 'vesta')), vSun = rotate(sunOf(ANCHORS.vesta), ECL_NORTH, -17 * DEG);
+  const vy = norm(add(ECL_NORTH, mul(vc, -0.18))), v0x = norm(cross(vy, vc)), vx = rotate(v0x, vy, 215 * DEG);
   const Vesta = await vesta(engine, [vx, vy, cross(vx, vy)], vSun);
 
   // Far-off points around Vesta: the rest of the belt, very thinly spread.
@@ -84,7 +85,7 @@ export async function create(engine) {
   const marsOut = leave(11.25, marsAt, 3390e3, [[11.65, 760, 640, 240], [12.05, 370, 680, 120], [12.45, -20, 690, 62], [13.0, -400, 700, 30]]);
   const venusIn = arrive([[9.6, 2250, 120, 2], [10.0, 1760, 200, 7], [10.35, 1560, 270, 15], [10.7, 1500, 305, 30]], 10.45, 10.9);
   const venusOut = leave(11.25, venusRel, 6052e3, [[11.7, 1660, 240, 46], [12.2, 1840, 190, 30], [12.8, 2100, 130, 18]]);
-  const vestaIn = arrive([[11.6, 1640, 470, 6], [12.0, 1430, 500, 24], [12.4, 1210, 520, 58], [12.8, 990, 540, 112]], 12.5, 13.0);
+  const vestaIn = arrive(VESTA_IN.keys, ...VESTA_IN.join);
   const vestaOut = leave(16.25, s => rel(s, 'vesta'), 262e3, [[16.65, 330, 590, 330], [17.05, -40, 640, 190], [17.5, -420, 690, 110]]);
   const plutoIn = arrive([[19.65, 1008, 540, 8], [19.9, 1000, 540, 14], [20.35, 978, 540, 30], [20.9, 940, 542, 64], [21.25, 885, 550, 116]], 20.9, 21.45);
   // How far along the row of giants we are, in the same ln(distance) measure the row is laid out in. It follows the
@@ -127,7 +128,7 @@ export async function create(engine) {
           fm.uniforms.k.value = fade; fm.uniforms.s.value = ctx.height / 1080; ctx.draw(farScene, 1, 1e6);
         }
         const c = t < vestaOut.te ? vestaIn(ctx.state, ctx.rel('vesta'), 262e3) : vestaOut(ctx.state);
-        if (len(c.v) < 3e9 && t > 11.6) { ctx.renderer.setRenderTarget(ctx.target); ctx.renderer.clearDepth(); Vesta.draw(ctx, c.v, c.q); }
+        if (len(c.v) < 3e9 && t > 11.6) { ctx.renderer.setRenderTarget(ctx.target); ctx.renderer.clearDepth(); Vesta.draw(ctx, c.seen, { q: c.q }); }
         ctx.label('vesta', c.v, 262e3);
       }
       // Pluto and Charon

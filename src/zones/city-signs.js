@@ -1,182 +1,129 @@
-// Signs, billboards and the big video screens. Every name and picture is invented; the words are everyday Japanese.
+// Lit signs, shop boards and posters, and where the big screens hang. Every name and picture is invented; the words are
+// everyday Japanese. Each sign is a real lamp: it goes into the list that lights the street.
 import * as THREE from 'three';
 import { rng } from '../core/math.js';
-import { mat, VERT, en, hash, NSCREEN } from './city-common.js';
+import { mat, en, NSCREEN } from './city-common.js';
 
-const VWORDS = ['カラオケ', '居酒屋', '薬', '本とまんが', 'ラーメン', 'コーヒー', '24時間営業', '寿司処', '焼肉', '喫茶こもれび', '美容室', '歯科', '英会話', '不動産', 'まんが喫茶', '餃子酒場'];
-const HWORDS = ['カラオケ ほしぞら', '居酒屋 つきあかり', 'くすり 化粧品', '本・文具', 'らーめん 一番星', '珈琲と軽食', '24時間営業', '寿司 うしお', '炭火焼肉', 'めがね・時計', 'ゲームセンター', '古着と雑貨', 'うどん そば', 'スマホ修理', 'たこ焼き', '旅行センター'];
-const STYLE = [['#f4f1ea', '#c4141c'], ['#b81420', '#fff6e8'], ['#f2f6f2', '#12703a'], ['#10429c', '#ffffff'], ['#f7c51e', '#16110a'], ['#12100e', '#ffb04a'], ['#f05a14', '#fff8ee'], ['#f4f1ea', '#14181f'],
-  ['#0b0d12', '#6fe8ff'], ['#f7ecd8', '#5a3416'], ['#f6dfe4', '#8a2a50'], ['#f2f6fa', '#1c58b0'], ['#16723f', '#f4fff6'], ['#e8e8e8', '#2a2a2a'], ['#2a1346', '#ffd24a'], ['#d8121a', '#ffe23c']];
-const FONT = '"Yu Gothic", Meiryo, "Noto Sans SC", sans-serif';
-const AVG = STYLE.map(([bg, fg]) => { const c = new THREE.Color(bg).lerp(new THREE.Color(fg), 0.22); return [c.r, c.g, c.b]; });
+// [word, what kind of shop]: two boards of the same kind never hang near each other
+const V = [['カラオケ', 'k'], ['居酒屋', 'i'], ['薬', 'd'], ['本とまんが', 'b'], ['ラーメン', 'r'], ['コーヒー', 'c'], ['24時間営業', 'h'], ['寿司処', 's'], ['焼肉', 'y'], ['喫茶こもれび', 'c'], ['美容室', 'm'], ['歯科', 't'], ['英会話', 'e'], ['不動産', 'f'], ['まんが喫茶', 'n'], ['餃子酒場', 'g'],
+  ['天ぷら', 'p'], ['占いの館', 'u'], ['眼科', 'o'], ['整体院', 'q'], ['串かつ', 'x'], ['もつ鍋', 'z'], ['楽器', 'a'], ['古書店', 'j'], ['鉄板焼', 'l'], ['立ち飲み', 'v'], ['内科', 'w'], ['洋食', 'A'], ['質屋', 'B'], ['酒場', 'C'], ['囲碁将棋', 'D'], ['写真館', 'E']];
+const H = [['カラオケ ほしぞら', 'k'], ['居酒屋 つきあかり', 'i'], ['くすり 化粧品', 'd'], ['本・文具', 'b'], ['らーめん 一番星', 'r'], ['珈琲と軽食', 'c'], ['24時間営業', 'h'], ['寿司 うしお', 's'], ['炭火焼肉', 'y'], ['めがね・時計', 'o'], ['ゲームセンター', 'F'], ['古着と雑貨', 'G'], ['うどん そば', 'H'], ['スマホ修理', 'I'], ['たこ焼き', 'J'], ['旅行案内', 'K'],
+  ['靴と鞄', 'L'], ['花屋 はなうた', 'M'], ['中古カメラ', 'E'], ['焼きたてパン', 'N'], ['帽子と傘', 'O'], ['天丼 あさひ', 'p'], ['レコード', 'a'], ['文房具', 'P'], ['和菓子 みずき', 'Q'], ['両替', 'R'], ['紳士服', 'S'], ['おもちゃ', 'T'], ['ネイルサロン', 'm'], ['海鮮丼', 'U'], ['ドーナツ', 'V'], ['家電と電池', 'W']];
+// ground, letters, neon (dark board with glowing tubes)
+const STYLE = [['#f6f2e6', '#c80a14'], ['#d00a18', '#fff4e0'], ['#e9f7ee', '#006a30'], ['#0a3cc8', '#ffffff'], ['#ffc400', '#1a0e00'], ['#0a0608', '#ff7a1a', 1], ['#ff5a00', '#fff8ee'], ['#07080c', '#ff2a6a', 1], ['#04070c', '#2ad8ff', 1], ['#fbe6c0', '#6a3006'], ['#d81a6a', '#fff0f6'], ['#eef6ff', '#0a48b8'],
+  ['#0a8a3a', '#f4fff6'], ['#0b0a08', '#ffe9b8', 1], ['#5a0ab0', '#ffe04a'], ['#c8000c', '#ffe23c'], ['#0a0506', '#ff3018', 1], ['#00a0a8', '#ffffff'], ['#fff6da', '#181410'], ['#060a06', '#5aff7a', 1]];
+const FONT = '"Yu Gothic", Meiryo, "Noto Sans SC", sans-serif', S = 4096;
+const vStyle = i => (i * 7 + 1) % 20, hStyle = i => (i * 3 + (i >> 3) * 2 + 4) % 20;
+export const vuv = i => { const x = i % 16, y = i >> 4; return [x / 16 + 0.0012, 1 - (y + 1) / 4 + 0.0012, (x + 1) / 16 - 0.0012, 1 - y / 4 - 0.0012]; };
+export const huv = i => { const x = i % 4, y = i >> 2; return [x / 4 + 0.0012, 0.5 - (y + 1) / 32 + 0.0012, (x + 1) / 4 - 0.0012, 0.5 - y / 32 - 0.0012]; };
+const puv = i => { const x = i % 8, y = i >> 3; return [x / 8 + 0.001, 0.25 - (y + 1) / 8 + 0.001, (x + 1) / 8 - 0.001, 0.25 - y / 8 - 0.001]; };
 
+/** One sheet holds every board: 32 upright, 32 flat, 16 posters. */
 export function atlas() {
-  const c = Object.assign(document.createElement('canvas'), { width: 2048, height: 2048 }), g = c.getContext('2d'), R = rng(17);
-  g.textAlign = 'center'; g.textBaseline = 'middle';
-  VWORDS.forEach((w, i) => { const x = i * 128, [bg, fg] = STYLE[(i * 5) % 16]; g.fillStyle = bg; g.fillRect(x, 0, 128, 1024); g.strokeStyle = fg; g.lineWidth = 5; g.strokeRect(x + 9, 9, 110, 1006);
-    const ch = [...w.replace('24', '㉔')], step = Math.min(150, 900 / ch.length); g.fillStyle = fg; g.font = `900 ${Math.min(96, step * 0.9)}px ${FONT}`;
-    ch.forEach((l, k) => { const y = 512 + (k - (ch.length - 1) / 2) * step; if (l === 'ー') { g.fillRect(x + 56, y - step * 0.38, 15, step * 0.76); } else g.fillText(l === '㉔' ? '24' : l, x + 64, y); }); });
-  HWORDS.forEach((w, i) => { const x = (i % 2) * 1024, y = 1024 + Math.floor(i / 2) * 128, [bg, fg] = STYLE[i]; g.fillStyle = bg; g.fillRect(x, y, 1024, 128);
-    g.fillStyle = fg; g.globalAlpha = 0.85; g.beginPath(); g.arc(x + 70, y + 64, 36, 0, 7); g.fill(); g.fillStyle = bg; g.beginPath(); g.arc(x + 70 + (R() - 0.5) * 24, y + 64 + (R() - 0.5) * 24, 20, 0, 7); g.fill(); g.globalAlpha = 1;
-    g.fillStyle = fg; g.font = `800 80px ${FONT}`; g.fillText(w, x + 560, y + 68, 820); g.fillRect(x + 130, y + 112, 860, 4); });
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+  const c = Object.assign(document.createElement('canvas'), { width: S, height: S }), g = c.getContext('2d', { willReadFrequently: true }), R = rng(17);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#000'; g.fillRect(0, 0, S, S);
+  const board = (x, y, w, h, [bg, fg, neon]) => {
+    g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.fillStyle = bg; g.fillRect(x, y, w, h);
+    if (!neon) { const q = g.createLinearGradient(x, y, x + (w > h ? 0 : w), y + (w > h ? h : 0)); q.addColorStop(0, 'rgba(0,0,0,.30)'); q.addColorStop(0.3, 'rgba(0,0,0,0)'); q.addColorStop(0.7, 'rgba(0,0,0,0)'); q.addColorStop(1, 'rgba(0,0,0,.34)'); g.fillStyle = q; g.fillRect(x, y, w, h); }   // tubes inside sit along the middle
+  };
+  const text = (t, x, y, max, [, fg, neon]) => { g.fillStyle = fg; if (neon) { g.shadowColor = fg; g.shadowBlur = 34; g.fillText(t, x, y, max); g.shadowBlur = 14; g.fillText(t, x, y, max); g.shadowBlur = 0; g.fillStyle = '#ffffff'; g.globalAlpha = 0.55; g.fillText(t, x, y, max); g.globalAlpha = 1; } else g.fillText(t, x, y, max); };
+  V.forEach(([w], i) => { const x = (i % 16) * 256, y = (i >> 4) * 1024, st = STYLE[vStyle(i)]; board(x, y, 256, 1024, st);
+    if (st[2]) { g.strokeStyle = st[1]; g.lineWidth = 7; g.shadowColor = st[1]; g.shadowBlur = 26; g.strokeRect(x + 20, y + 20, 216, 984); g.shadowBlur = 0; } else if (i % 3 === 0) { g.fillStyle = st[1]; g.fillRect(x, y, 256, 96); g.fillRect(x, y + 928, 256, 96); } else if (i % 3 === 1) { g.strokeStyle = st[1]; g.lineWidth = 9; g.strokeRect(x + 16, y + 16, 224, 992); }
+    const ch = [...w.replace('24', '㉔')], room = i % 3 === 0 && !st[2] ? 780 : 930, step = Math.min(236, room / ch.length); g.font = `900 ${Math.min(196, step * 0.92)}px ${FONT}`;
+    ch.forEach((l, k) => { const cy = y + 512 + (k - (ch.length - 1) / 2) * step; if (l === 'ー') { g.save(); g.translate(x + 128, cy); g.rotate(Math.PI / 2); g.scale(1, -1); text('ー', 0, 0, 240, st); g.restore(); } else text(l === '㉔' ? '24' : l, x + 128, cy, 236, st); }); g.restore(); });
+  H.forEach(([w], i) => { const x = (i % 4) * 1024, y = 2048 + (i >> 2) * 128, st = STYLE[hStyle(i)]; board(x, y, 1024, 128, st); if (!st[2] && i % 2) { g.fillStyle = st[1]; g.fillRect(x, y + 114, 1024, 14); }
+    const mark = R(); g.fillStyle = st[1]; g.beginPath(); if (mark < 0.4) g.arc(x + 74, y + 62, 36, 0, 7); else if (mark < 0.7) g.rect(x + 40, y + 28, 68, 68); else { g.moveTo(x + 74, y + 24); g.lineTo(x + 112, y + 98); g.lineTo(x + 36, y + 98); } g.fill(); g.fillStyle = st[0]; g.beginPath(); g.arc(x + 74 + (R() - 0.5) * 14, y + 64, 16, 0, 7); g.fill();
+    g.font = `800 92px ${FONT}`; text(w, x + 570, y + 64, 820, st); g.restore(); });
+  // posters: simple printed pictures, lit from behind
+  for (let i = 0; i < 16; i++) { const x = (i % 8) * 512, y = 3072 + (i >> 3) * 512, h = R() * 360, W = 512; g.save(); g.beginPath(); g.rect(x, y, W, W); g.clip();
+    const q = g.createLinearGradient(x, y, x + W * R(), y + W); q.addColorStop(0, `hsl(${h},85%,${38 + R() * 25}%)`); q.addColorStop(1, `hsl(${h + 40 + R() * 60},80%,${14 + R() * 20}%)`); g.fillStyle = q; g.fillRect(x, y, W, W);
+    for (let k = 0; k < 5; k++) { g.fillStyle = `hsla(${h + 160 + R() * 80},90%,${55 + R() * 30}%,${0.25 + R() * 0.4})`; g.beginPath(); if (i % 3 === 0) g.arc(x + R() * W, y + R() * W, 30 + R() * 130, 0, 7); else if (i % 3 === 1) { const a = x + R() * W; g.moveTo(a, y); g.lineTo(a + 60 + R() * 70, y); g.lineTo(a - 160, y + W); g.lineTo(a - 260, y + W); } else g.ellipse(x + R() * W, y + W * (0.5 + R() * 0.6), 90 + R() * 160, 40 + R() * 90, R(), 0, 7); g.fill(); }
+    g.fillStyle = '#fff'; g.font = `900 ${96}px ${FONT}`; g.shadowColor = 'rgba(0,0,0,.5)'; g.shadowBlur = 16; g.fillText(['新作', '秋冬', '開店', '半額', '限定', '入荷', '音楽', '旅へ'][i % 8], x + 170 + R() * 170, y + 110 + R() * 260); g.shadowBlur = 0; g.fillRect(x + 40, y + W - 78, 250 + R() * 160, 12); g.fillRect(x + 40, y + W - 48, 150 + R() * 120, 8); g.restore(); }
+  // average light of every board, measured from the picture itself
+  const s = Object.assign(document.createElement('canvas'), { width: 64, height: 128 }), k = s.getContext('2d', { willReadFrequently: true }); k.imageSmoothingQuality = 'high';
+  const mean = (x, y, w, h) => { k.drawImage(c, x, y, w, h, 0, 0, 16, 16); const d = k.getImageData(0, 0, 16, 16).data, o = [0, 0, 0]; for (let i = 0; i < d.length; i += 4) for (let j = 0; j < 3; j++) o[j] += ((d[i + j] / 255) ** 2.2) / 256; return o; };
+  const avg = { v: V.map((_, i) => mean((i % 16) * 256, (i >> 4) * 1024, 256, 1024)), h: H.map((_, i) => mean((i % 4) * 1024, 2048 + (i >> 2) * 128, 1024, 128)), p: Array.from({ length: 16 }, (_, i) => mean((i % 8) * 512, 3072 + (i >> 3) * 512, 512, 512)) };
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return { tex: t, avg };
 }
 
-function screenText() {
-  const c = Object.assign(document.createElement('canvas'), { width: 1024, height: 1536 }), g = c.getContext('2d'); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
-  [['しずく炭酸', 'すっきり、夜の一杯'], ['夜空のいろ', '新発売'], ['つや肌', 'うるおう毎日'], ['星降る夜に', 'コーヒーをどうぞ'], ['山の湯めぐり', '冬の旅へ'], ['はしれ！', '今夜の新記録']].forEach(([a, b], i) => {
-    g.font = `900 112px ${FONT}`; g.fillText(a, 512, i * 256 + 92, 980); g.font = `700 60px ${FONT}`; g.fillText(b, 512, i * 256 + 200, 980); });
-  const t = new THREE.CanvasTexture(c); t.anisotropy = 8; return t;
-}
-
-const SCREEN = /* glsl */`
-uniform sampler2D uText; uniform vec2 uSize[${NSCREEN}];
-varying vec2 vUv; varying float vId;
-float word(vec2 p, float row, float part){ // p in 0..1 inside the word box
-  if (p.x<0.||p.x>1.||p.y<0.||p.y>1.) return 0.; float y0 = part<.5 ? 0. : 150.; float hh = part<.5 ? 170. : 100.;
-  return texture2D(uText, vec2(p.x, 1. - (row*256. + y0 + (1.-p.y)*hh)/1536.)).a; }
-float sdBox(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.)) + min(max(q.x,q.y),0.) - r; }
-vec3 art(float id, vec2 uv, float asp){
-  vec2 p = (uv-.5)*vec2(asp,1.); float t = uT; vec3 c;
-  if (id < .5) {        // sparkling drink
-    c = mix(vec3(.0,.10,.16), vec3(.02,.55,.62), smoothstep(-.6,.7,p.y + .25*sin(p.x*2.+t*.7)));
-    for (int i=0;i<26;i++){ float f = float(i); vec2 b = vec2((h11(f*3.1)-.5)*asp, fract(h11(f*7.7) + t*(.08+.12*h11(f)))-.5) - p; float r = .008+.028*h11(f*5.3); float d = length(b); c += vec3(.5,.9,.95)*(smoothstep(.006,.0,abs(d-r))*.9 + smoothstep(r,0.,d)*.12); }
-    vec2 q = p - vec2(-asp*.24 + .015*sin(t*.8), -.04); float ca = cos(.18*sin(t*.55)), sa = sin(.18*sin(t*.55)); q = mat2(ca,-sa,sa,ca)*q;
-    float body = min(sdBox(q - vec2(0,-.08), vec2(.11,.25), .07), sdBox(q - vec2(0,.24), vec2(.042,.11), .03));
-    vec3 g = mix(vec3(.05,.45,.42), vec3(.75,1.,.97), pow(clamp(1.-abs(q.x+.05)/.11,0.,1.),3.)); g = mix(g, vec3(.93,.95,.9), step(abs(q.y+.1),.10)); g = mix(g, vec3(.9,.45,.05), step(abs(q.y+.1),.035));
-    g = mix(g, vec3(.85), step(.31,q.y)); c = mix(c, g, smoothstep(.006,-.004,body));
-    c += word((p - vec2(asp*.16 - .36, -.02))/vec2(.72,.20), 0., 0.) + .8*word((p - vec2(asp*.16 - .33,-.17))/vec2(.66,.10), 0., 1.);
-  } else if (id < 1.5) {  // ribbons of colour
-    c = vec3(.03,.01,.07); for (int i=0;i<5;i++){ float f = float(i); float y = .26*sin(p.x*(2.2+f*.4) + t*(.7+f*.13) + f*1.9) + .1*sin(p.x*5.-t*.9+f) - .02*f;
-      vec3 col = .5+.5*cos(6.283*(f*.13 + .02*t) + vec3(0,2.1,4.2)); c += col*(.018/(abs(p.y-y)+.022))*.7; }
-    c = mix(c, vec3(1.), word((p - vec2(-.45,-.36))/vec2(.9,.22), 1., 0.)*.95);
-  } else if (id < 2.5) {  // skin cream
-    c = mix(vec3(.93,.66,.62), vec3(1.,.93,.86), smoothstep(-.6,.6,p.x*.4+p.y));
-    vec2 q = p - vec2(asp*.22, 0.); float r = length(q); c = mix(c, vec3(1.,.97,.93), smoothstep(.34,.33,r)); c += vec3(.5,.35,.3)*smoothstep(.012,0.,abs(r - .36 - .02*sin(t*1.3)));
-    float jar = sdBox(q - vec2(0,-.08), vec2(.17,.12), .05); c = mix(c, mix(vec3(.75,.38,.40), vec3(.98,.75,.72), clamp(1.-abs(q.x+.06)*5.,0.,1.)), smoothstep(.004,-.004,jar));
-    c = mix(c, vec3(.85,.66,.4), smoothstep(.004,-.004, sdBox(q - vec2(0,.075), vec2(.175,.035), .02)));
-    c = mix(c, vec3(.35,.10,.16), word((p - vec2(-asp*.52, -.03))/vec2(.92,.30), 2., 0.) + word((p - vec2(-asp*.47,-.21))/vec2(.74,.13), 2., 1.));
-    c += .6*smoothstep(.09,0.,abs(p.x + p.y*.5 - (fract(t*.22)*3.-1.5)))*.25;
-  } else if (id < 3.5) {  // coffee under the stars
-    c = mix(vec3(.16,.07,.03), vec3(.03,.02,.07), smoothstep(-.3,.5,p.y));
-    vec2 g = floor(p*38.); c += step(.975,h21(g))*(.5+.5*sin(t*3.+h21(g+3.)*9.))*step(0.,p.y);
-    vec2 q = p - vec2(0.,-.2); float cup = sdBox(q, vec2(.14,.11), .08); c = mix(c, vec3(.92,.86,.76)*(.7+.3*smoothstep(-.14,.1,q.x)), smoothstep(.004,-.004,cup));
-    c = mix(c, vec3(.92,.86,.76), smoothstep(.006,-.002, abs(length(q - vec2(.16,0.))-.06)-.016));
-    for (int i=0;i<3;i++){ float f = float(i); float x = q.x - (f-1.)*.06 - .025*sin(q.y*22. - t*2.4 + f*2.); c += vec3(.5,.42,.36)*smoothstep(.018,0.,abs(x))*smoothstep(.11,.16,q.y)*smoothstep(.42,.2,q.y); }
-    c = mix(c, vec3(1.,.9,.7), word((p - vec2(-.42,.22))/vec2(.84,.22), 3., 0.) + .8*word((p - vec2(-.36,.13))/vec2(.72,.09), 3., 1.));
-  } else if (id < 4.5) {  // mountain hot springs
-    c = mix(vec3(1.,.55,.28), vec3(.08,.16,.45), smoothstep(-.25,.45,p.y));
-    c = mix(c, vec3(1.,.92,.7), smoothstep(.085,.08,length(p-vec2(.22*asp,.14))));
-    for (int i=0;i<3;i++){ float f = float(i); float y = -.06 - f*.11 + (.16-.04*f)*(fbm(vec2(p.x*2.2 + f*9. + t*(.02+.025*f), f))-.4)*1.8; c = mix(c, mix(vec3(.28,.25,.45), vec3(.015,.035,.07), f*.5), smoothstep(.004,-.004,p.y-y)); }
-    c = mix(c, vec3(1.), word((p - vec2(-asp*.46,.22))/vec2(.8,.2), 4., 0.) + word((p - vec2(-asp*.46,.13))/vec2(.5,.09), 4., 1.));
-  } else {               // speed
-    float k = p.x*1.2 + p.y*.8 - t*.55; float band = step(.5, fract(k*2.3)); c = mix(vec3(.01,.05,.28), vec3(.03,.28,.85), band*(.4+.6*h11(floor(k*2.3))));
-    c += vec3(1.,.8,.1)*step(.92, fract(k*.9));
-    c = mix(c, vec3(1.), word((p - vec2(-.5,-.04))/vec2(1.0,.28), 5., 0.) + word((p - vec2(-.3,-.2))/vec2(.6,.11), 5., 1.));
-  }
-  return clamp(c, 0., 1.);
-}
-void main(){
-  int i = int(vId+.5); vec2 sz = uSize[i]; float asp = sz.x/sz.y;
-  vec2 px = vUv*sz/.16; vec2 q = (floor(px)+.5)*.16/sz;              // one lamp of the screen every 16 cm
-  float fw = fwidth(px.x); vec2 uv = mix(q, vUv, clamp(fw*1.4-.2, 0., 1.));
-  vec3 c = art(vId, uv, asp); c = pow(c, vec3(2.2));
-  float dots = smoothstep(.55,.35, max(abs(fract(px.x)-.5), abs(fract(px.y)-.5)));
-  c *= mix(.72 + .5*dots, 1., clamp(fw*1.6-.2,0.,1.));
-  c *= .93 + .07*step(.02, fract(vUv.x*sz.x/2.));                     // panel seams
-  c = c*(vId > 1.5 && vId < 2.5 ? .95 : 1.55) + .004;
-  gl_FragColor = vec4(haze(c, vP), 1.);
-}`;
-
-/** Quads collected into one mesh. */
-class Quads {
+/** Quads collected into one mesh. ax by ay must point out of the front. */
+export class Quads {
   constructor() { this.p = []; this.uv = []; this.c = []; this.id = []; }
   add(o, ax, ay, uv, col, id = 0) { const P = (i, j) => [o[0] + ax[0] * i + ay[0] * j, o[1] + ax[1] * i + ay[1] * j, o[2] + ax[2] * i + ay[2] * j];
     for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]]) { this.p.push(...P(i, j)); this.uv.push(uv[0] + (uv[2] - uv[0]) * i, uv[1] + (uv[3] - uv[1]) * j); this.c.push(...col); this.id.push(id); } }
   mesh(m) { const g = new THREE.BufferGeometry(); for (const [n, a, s] of [['position', this.p, 3], ['uv', this.uv, 2], ['tint', this.c, 3], ['id', this.id, 1]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, s)); const q = new THREE.Mesh(g, m); q.frustumCulled = false; return q; }
 }
+const mul = (a, k) => a.map(v => v * k);
 
-export function signs(U, walls, grid, tex, cam) {
+/** Hands out words so that the same kind of shop never repeats within `gap` metres. */
+export function chooser(R) {
+  const used = []; const pick = (list, x, z, y, gap, ok = () => true) => { const start = Math.floor(R() * list.length); let best = start, far = -1;
+    for (let k = 0; k < list.length; k++) { const i = (start + k) % list.length; if (!ok(i)) continue; let d = 1e9; for (const u of used) if (u.w === list[i][1]) d = Math.min(d, Math.hypot(u.x - x, u.z - z, (u.y - y) * 0.7)); if (d > gap) { best = i; far = 1e9; break; } if (d > far) { far = d; best = i; } }
+    used.push({ w: list[best][1], x, z, y }); return best; };
+  return { v: (x, y, z, gap = 60) => pick(V, x, z, y, gap), h: (x, y, z, gap = 55, ok) => pick(H, x, z, y, gap, ok) };
+}
+
+export function signs(U, walls, grid, A, cam, show, word) {
   const gh = (x, z) => { const i = Math.floor(x + 512), k = Math.floor(z + 512); return i < 0 || k < 0 || i > 1023 || k > 1023 ? 0 : grid[k * 1024 + i]; };
   const seen = (x, y, z) => { const dx = x - cam[0], dy = y - cam[1], dz = z - cam[2], l = Math.hypot(dx, dz), n = Math.ceil(l); for (let i = 3; i < n - 1; i++) { const k = i / n; if (gh(cam[0] + dx * k, cam[2] + dz * k) > cam[1] + dy * k) return false; } return true; };
-  const group = new THREE.Group(), flat = new Quads(), dark = new Quads(), scr = new Quads(), splats = [], R = rng(23), screens = [];
+  const group = new THREE.Group(), flat = new Quads(), dark = new Quads(), scr = new Quads(), R = rng(23), list = [], lights = [], tubes = [];
   const facing = w => ((cam[0] - w.x) * w.nx + (cam[2] - w.z) * w.nz) / Math.hypot(cam[0] - w.x, cam[2] - w.z);
   const open = (w, s, y) => { const tx = w.nz, tz = -w.nx; return seen(w.x + tx * s + w.nx * 0.8, y, w.z + tz * s + w.nz * 0.8) && gh(w.x + tx * s + w.nx * 2.5, w.z + tz * s + w.nz * 2.5) < y; };
-  // ---- big screens: the best walls in each direction round the crossing
-  const wanted = [{ e: -14, n: 30, wt: 2.2 }, { e: -48, n: 8, wt: 1.3 }, { e: 30, n: 34, wt: 1.2 }, { e: -36, n: -26, wt: 1.0 }, { e: -36, n: 52, wt: 1.0 }, { e: 6, n: 66, wt: 1.1 }];
-  wanted.forEach((want, id) => {
+  // ---- big screens. The landmark's one wraps round the corner of the glass tower facing the crossing.
+  const hang = (id, w, sw, sh, sy, off = 0) => list.push({ ...w, x: w.x + w.nz * off, z: w.z - w.nx * off, id, sw, sh, sy });
+  hang(0, { x: -7.14, z: -29.3, nx: 0.1193, nz: 0.9929 }, 16.3, 19.5, 8.2, 0.36); hang(1, { x: 3.29, z: -39.71, nx: 0.9786, nz: 0.2056 }, 17.6, 19.5, 8.2, -0.79);
+  [null, null, { e: -48, n: 8, wt: 1.3, max: 15 }, { e: 30, n: 34, max: 14 }, { e: -36, n: -26, max: 13 }, { e: -36, n: 52, max: 13 }, { e: 6, n: 66, max: 14 }].forEach((want, id) => { if (!want) return;
     const [wx, wz] = en(want.e, want.n); let best = null, score = 0;
     for (const w of walls) { if (w.w < 7 || w.y1 < 12) continue; const d = Math.hypot(w.x - wx, w.z - wz); if (d > 34) continue; const f = facing(w); if (f < 0.18) continue;
-      if (screens.some(s => Math.hypot(s.x - w.x, s.z - w.z) < 17)) continue;
-      const sw = Math.min(w.w - 0.8, id === 0 ? 21 : 13), y0 = Math.max(w.y0, 7.5), sh = Math.min(w.y1 - y0 - 1, sw * 0.66, id === 0 ? 14 : 9); if (sh < 4) continue;
+      if (list.some(s => Math.hypot(s.x - w.x, s.z - w.z) < 17)) continue;
+      const sw = Math.min(w.w - 0.8, want.max), y0 = Math.max(w.y0, 7.5), sh = Math.min(w.y1 - y0 - 1, sw * 0.64, 9.5); if (sh < 4) continue;
       let v = 0; for (const a of [-0.4, 0, 0.4]) for (const b of [0.2, 0.5, 0.85]) v += open(w, a * sw, y0 + sh * b) ? 1 : 0;
-      const sc = (v / 9) ** 3 * sw * sh * (0.4 + f) / (1 + (d / 18) ** 2); if (sc > score) { score = sc; best = { ...w, sw, sh, sy: y0 + (w.y1 - y0 - sh > 6 ? 2 : 0), v: v / 9 }; } }
-    if (best) screens.push({ ...best, id });
-  });
-  const uSize = Array.from({ length: NSCREEN }, () => new THREE.Vector2(1, 1));
-  screens.forEach((s, k) => {
-    const t = [s.nz, 0, -s.nx], n = [s.nx, 0, s.nz], o = [s.x - t[0] * s.sw / 2 + n[0] * 0.45, s.sy, s.z - t[2] * s.sw / 2 + n[2] * 0.45];
-    scr.add(o, [t[0] * s.sw, 0, t[2] * s.sw], [0, s.sh, 0], [0, 0, 1, 1], [1, 1, 1], s.id); uSize[s.id].set(s.sw, s.sh);
-    dark.add([o[0] - t[0] * 0.35 - n[0] * 0.08, o[1] - 0.35, o[2] - t[2] * 0.35 - n[2] * 0.08], [t[0] * (s.sw + 0.7), 0, t[2] * (s.sw + 0.7)], [0, s.sh + 0.7, 0], [0, 0, 1, 1], [0.012, 0.012, 0.014]);
-    U.uScrP.value[s.id].set(s.x + n[0] * 1.2, s.sy + s.sh / 2, s.z + n[2] * 1.2, Math.max(30, s.sw * s.sh * 0.55)); U.uScrN.value[s.id].set(s.nx, 0, s.nz);
-    s.o = o;
-  });
-  const clear = (x, y, z) => !screens.some(s => Math.abs((x - s.x) * s.nx + (z - s.z) * s.nz) < 2.5 && Math.abs((x - s.x) * s.nz - (z - s.z) * s.nx) < s.sw / 2 + 0.6 && y > s.sy - 3.5 && y < s.sy + s.sh + 0.8);
-  // ---- signs on every wall that looks onto open ground
-  const vuv = i => [i / 16 + 0.004, 0.502, (i + 1) / 16 - 0.004, 0.998];
-  const huv = k => [(k % 2) * 0.5 + 0.002, 0.5 - (Math.floor(k / 2) + 1) / 16 + 0.002, (k % 2) * 0.5 + 0.498, 0.5 - Math.floor(k / 2) / 16 - 0.002];
-  const near = walls.filter(w => Math.hypot(w.x, w.z) < 330 && w.y1 > 8 && w.w > 2.6 && w.y0 < 5);
+      const sc = (v / 9) ** 3 * sw * sh * (0.4 + f) / (1 + (d / 18) ** 2); if (sc > score) { score = sc; best = { ...w, sw, sh, sy: y0 + (w.y1 - y0 - sh > 6 ? 2 : 0) }; } }
+    if (best) list.push({ ...best, id }); });
+  const frame = (o, ax, ay, n, w, h) => { const b = 0.4, d = 0.42; dark.add([o[0] - ax[0] * b - n[0] * 0.05, o[1] - b, o[2] - ax[2] * b - n[2] * 0.05], mul(ax, w + 2 * b), [0, h + 2 * b, 0], [0, 0, 1, 1], [0.03, 0.03, 0.033]);
+    for (const [dx, dy, lx, ly] of [[-b, -b, w + 2 * b, 0], [-b, h + b, w + 2 * b, 0]]) dark.add([o[0] + ax[0] * dx - n[0] * d, o[1] + dy, o[2] + ax[2] * dx - n[2] * d], mul(ax, lx), mul(n, d), [0, 0, 1, 1], [0.05, 0.05, 0.055]); };
+  list.forEach(s => { const t = [s.nz, 0, -s.nx], n = [s.nx, 0, s.nz], o = [s.x - t[0] * s.sw / 2 + n[0] * 0.5, s.sy, s.z - t[2] * s.sw / 2 + n[2] * 0.5];
+    scr.add(o, mul(t, s.sw), [0, s.sh, 0], [0, 0, 1, 1], [1, 1, 1], s.id); show.size[s.id].set(s.sw, s.sh); frame(o, t, [0, 1, 0], n, s.sw, s.sh);
+    U.uScrP.value[s.id].set(s.x + n[0] * 0.5, s.sy + s.sh / 2, s.z + n[2] * 0.5, s.sw); U.uScrN.value[s.id].set(s.nx, 0, s.nz, s.sh); });
+  const px = show.measure();
+  list.forEach(s => { const a = s.sw * s.sh / 16 / Math.PI; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { const u = ((i + 0.5) / 4 - 0.5) * s.sw; lights.push({ p: [s.x + s.nz * u + s.nx * 0.9, s.sy + s.sh * (j + 0.5) / 4, s.z - s.nx * u + s.nz * 0.9], n: [s.nx, 0, s.nz], c: mul(px(s.id, i, j), a), r: s.sw / 5 }); } });
+  const clear = (x, y, z, pad = 0.6) => !list.some(s => Math.abs((x - s.x) * s.nx + (z - s.z) * s.nz) < 2.8 && Math.abs((x - s.x) * s.nz - (z - s.z) * s.nx) < s.sw / 2 + pad && y > s.sy - 3 && y < s.sy + s.sh + 1.2);
+  // ---- blade signs: slim lit boxes standing out from the wall, with a frame and brackets
+  const blade = (p, t, n, y, h, wd, i, g) => { const th = 0.13, e = [p[0] + n[0] * 0.3, y, p[2] + n[2] * 0.3], out = mul(n, wd), up = [0, h, 0], uv = vuv(i), col = [g, g, g];
+    flat.add([e[0] + out[0] + t[0] * th, y, e[2] + out[2] + t[2] * th], mul(out, -1), up, uv, col); flat.add([e[0] - t[0] * th, y, e[2] - t[2] * th], out, up, uv, col);
+    dark.add([e[0] + out[0] - t[0] * th, y, e[2] + out[2] - t[2] * th], mul(t, 2 * th), up, [0, 0, 1, 1], [0.05, 0.05, 0.055]); dark.add([e[0] + t[0] * th, y + h, e[2] + t[2] * th], out, mul(t, -2 * th), [0, 0, 1, 1], [0.05, 0.05, 0.055]);
+    for (const b of [0.12, 0.88]) dark.add([p[0], y + h * b, p[2]], mul(n, 0.32), [0, 0.09, 0], [0, 0, 1, 1], [0.03, 0.03, 0.03]);
+    const a = A.avg.v[i], n2 = Math.max(1, Math.round(h / 3)); for (const s of [1, -1]) for (let k = 0; k < n2; k++) lights.push({ p: [e[0] + out[0] * 0.5 + t[0] * 0.3 * s, y + h * (k + 0.5) / n2, e[2] + out[2] * 0.5 + t[2] * 0.3 * s], n: mul(t, s), c: mul(a, g * wd * h / n2 / Math.PI * 1.25), r: 0.9, k: 0.8 }); };
+  const panel = (w, s, y, wd, h, uv, g, avg, out = 0.22) => { const t = [w.nz, 0, -w.nx], n = [w.nx, 0, w.nz], p = [w.x + t[0] * (s - wd / 2) + n[0] * out, y, w.z + t[2] * (s - wd / 2) + n[2] * out];
+    flat.add(p, mul(t, wd), [0, h, 0], uv, [g, g, g]); for (const [yy, d] of [[y + h, -1], [y, 1]]) dark.add([p[0] - (d > 0 ? n[0] * out : 0), yy, p[2] - (d > 0 ? n[2] * out : 0)], mul(t, wd), mul(n, d * out), [0, 0, 1, 1], [0.05, 0.05, 0.055]);
+    const m = Math.max(1, Math.round(wd / 4)); for (let k = 0; k < m; k++) { const u = s + ((k + 0.5) / m - 0.5) * wd; lights.push({ p: [w.x + t[0] * u + n[0] * (out + 0.35), y + h / 2, w.z + t[2] * u + n[2] * (out + 0.35)], n, c: mul(avg, g * wd * h / m / Math.PI * 1.2), r: 0.8 }); } };
+  const near = walls.filter(w => Math.hypot(w.x, w.z) < 340 && w.y1 > 8 && w.w > 2.6 && w.y0 < 5 && (w.shop || w.free >= 3) && !(w.b === 543 && w.nz > 0.5));
   for (const w of near) {
-    const d = Math.hypot(w.x, w.z), t = [w.nz, 0, -w.nx], n = [w.nx, 0, w.nz];
-    if (!w.shop && w.free < 3) continue;
-    const at = (s, y, out) => [w.x + t[0] * s + n[0] * out, y, w.z + t[2] * s + n[2] * out];
-    if (w.shop) for (let s = -w.w / 2 + 2; s < w.w / 2; s += 3.5) { const p = at(s, 0, 1.3); splats.push([p[0], p[2], R() < 0.5 ? [0.62, 0.43, 0.24] : [0.5, 0.52, 0.55], 3.4, w.nx, w.nz]); }
-    const busy = d < 90 ? 0.8 : d < 150 ? 0.55 : 0.35;
-    // projecting blade signs, stacked up the corner of a building
-    if (R() < busy) {
-      const s = (R() < 0.5 ? -1 : 1) * (w.w / 2 - 0.35 - R() * 0.4); let y = 4.6 + R() * 2; const top = Math.min(w.y1 - 0.5, 24);
-      while (y < top - 2.5) {
-        const h = Math.min(top - y, 2.6 + R() * 5), wd = 0.75 + R() * 0.5, i = Math.floor(R() * 16), p = at(s, y, 0.25);
-        if (clear(p[0], y + h / 2, p[2]) && gh(...[at(s, y, 1.6)[0], at(s, y, 1.6)[2]]) < y) {
-          const g = 1.1 + R() * 1.3, col = [g, g, g], crop = vuv(i);
-          for (const side of [1, -1]) { const o = [p[0] + t[0] * 0.09 * side + (side < 0 ? n[0] * wd : 0), y, p[2] + t[2] * 0.09 * side + (side < 0 ? n[2] * wd : 0)]; flat.add(o, [n[0] * wd * side, 0, n[2] * wd * side], [0, h, 0], crop, col); }
-          flat.add([p[0] + n[0] * wd - t[0] * 0.09, y, p[2] + n[2] * wd - t[2] * 0.09], [t[0] * 0.18, 0, t[2] * 0.18], [0, h, 0], [crop[0], crop[1], crop[0] + 0.004, crop[3]], [g * 0.7, g * 0.7, g * 0.7]);
-          const a = AVG[(i * 5) % 16]; splats.push([p[0] + n[0], p[2] + n[2], a.map(v => v * g * 0.22 * Math.exp(-y / 14)), 4.5, w.nx, w.nz]);
-        }
-        y += h + 0.3 + R() * 1.2;
-      }
-    }
-    // flat fascia boards, one per floor, and the odd big lit poster
-    if (R() < busy && w.w > 4) {
-      const wd = Math.min(w.w - 0.5, 3 + R() * 6), s = (R() - 0.5) * (w.w - wd - 0.4); let y = 4.5 + 3.3 * Math.floor(R() * 2);
-      const floors = 1 + Math.floor(R() * 4);
-      for (let f = 0; f < floors && y + 1 < w.y1 - 0.4; f++, y += 3.3) { const i = Math.floor(R() * 16), h = 0.65 + R() * 0.35, p = at(s - wd / 2, y, 0.16 + R() * 0.05); if (!clear(w.x + t[0] * s, y, w.z + t[2] * s)) continue;
-        const g = 0.8 + R() * 1.2; flat.add(p, [t[0] * wd, 0, t[2] * wd], [0, h, 0], huv(i), [g, g, g]); const a = AVG[i]; splats.push([w.x + t[0] * s + n[0] * 1.5, w.z + t[2] * s + n[2] * 1.5, a.map(v => v * g * 0.16 * Math.exp(-y / 14)), 4, w.nx, w.nz]); }
-    } else if (R() < 0.2 && w.w > 6 && w.y1 > 16) {
-      const wd = Math.min(w.w - 1, 5 + R() * 5), h = Math.min(w.y1 - 9, wd * (0.9 + R() * 0.6)), y = 7 + R() * Math.max(0, w.y1 - 8 - h), i = Math.floor(R() * 16), crop = vuv(i);
-      if (clear(w.x, y + h / 2, w.z) && h > 3) { flat.add(at(-wd / 2, y, 0.2), [t[0] * wd, 0, t[2] * wd], [0, h, 0], huv(i).map((v, k) => k === 0 ? v + 0.06 : k === 2 ? v - 0.06 : v), [1.1, 1.1, 1.1]); const a = AVG[i]; splats.push([w.x + n[0] * 3, w.z + n[2] * 3, a.map(v => v * 0.25), 7, w.nx, w.nz]); }
-    }
+    const d = Math.hypot(w.x, w.z), t = [w.nz, 0, -w.nx], n = [w.nx, 0, w.nz], at = s => [w.x + t[0] * s, 0, w.z + t[2] * s], busy = d < 100 ? 0.86 : d < 170 ? 0.6 : 0.36;
+    if (R() < busy) { const s = (R() < 0.5 ? -1 : 1) * (w.w / 2 - 0.4 - R() * 0.4), p = at(s); let y = 4.9 + R() * 1.6; const top = Math.min(w.y1 - 0.5, 14 + R() * 16);
+      if (gh(p[0] + n[0] * 1.6, p[2] + n[2] * 1.6) < y) while (y < top - 2.4) { const h = Math.min(top - y, 2.4 + R() * R() * 7), wd = 0.8 + h * 0.07 + R() * 0.35; if (clear(p[0], y + h / 2, p[2], 1.2)) blade(p, t, n, y, h, wd, word.v(p[0], y, p[2]), 2.1 + R() * 2.4); y += h + 0.25 + R() * 0.9; } }
+    if (R() < busy * 0.8 && w.w > 4) { const wd = Math.min(w.w - 0.6, 3 + R() * 6), s = (R() - 0.5) * (w.w - wd - 0.5); let y = 8.1 + 3.4 * Math.floor(R() * 2); const floors = 1 + Math.floor(R() * 3), p = at(s);
+      for (let f = 0; f < floors && y + 1.2 < w.y1 - 0.4; f++, y += 3.4 + (R() < 0.3 ? 3.4 : 0)) if (clear(p[0], y, p[2], wd / 2)) { const i = word.h(p[0], y, p[2]); panel(w, s, y, wd, 0.7 + R() * 0.4, huv(i), 1.7 + R() * 2, A.avg.h[i]); } }
+    if (R() < 0.30 && w.w > 5 && w.y1 > 13) { const h = Math.min(w.y1 - 9, 3.4 + R() * 5), wd = Math.min(w.w - 0.8, h * (0.7 + R() * 0.5)), y = 8 + R() * Math.max(0, w.y1 - 9.5 - h), s = (R() - 0.5) * (w.w - wd - 0.6), i = Math.floor(R() * 16), p = at(s); if (h > 3 && clear(p[0], y + h / 2, p[2], wd / 2)) panel(w, s, y, wd, h, puv(i), 2.0 + R() * 1.4, A.avg.p[i], 0.3); }
+    // a line of light up a corner or along a floor
+    if (R() < 0.16 * busy && w.y1 > 14) { const c = [[5, 0.5, 1.6], [0.5, 3.2, 5.5], [5.5, 3.2, 1.4], [4.5, 4.8, 5.2]][Math.floor(R() * 4)], s = (R() < 0.5 ? -1 : 1) * (w.w / 2 - 0.12), p = at(s), top = w.y1 - 0.4; tubes.push({ a: [p[0] + n[0] * 0.12, 6, p[2] + n[2] * 0.12], h: top - 6, c }); for (let y = 8; y < top; y += 5) lights.push({ p: [p[0] + n[0] * 0.6, y, p[2] + n[2] * 0.6], n, c: mul(c, 0.12), r: 0.6 }); }
     // a lit hoarding on the roof edge
-    if (R() < 0.09 && w.w > 7 && w.y1 > 14 && w.y1 < 45 && facing(w) > 0.3) {
-      const wd = Math.min(w.w - 0.6, 9 + R() * 5), h = wd * 0.26, i = Math.floor(R() * 16), p = at(-wd / 2, w.y1 + 0.9, -0.5);
-      flat.add(p, [t[0] * wd, 0, t[2] * wd], [0, h, 0], huv(i), [1.3, 1.3, 1.3]);
-      for (let k = 0; k <= 3; k++) { const q = at(-wd / 2 + wd * k / 3, w.y1, -0.65); dark.add(q, [t[0] * 0.14, 0, t[2] * 0.14], [0, h + 1.1, 0], [0, 0, 1, 1], [0.01, 0.01, 0.012]); }
-    }
+    if (R() < 0.10 && w.w > 7 && w.y1 > 14 && w.y1 < 45 && facing(w) > 0.3 && w.b !== 543) { const wd = Math.min(w.w - 0.6, 9 + R() * 4), i = word.h(w.x, w.y1, w.z), h = wd * 0.17; panel({ ...w, x: w.x - n[0] * 0.8, z: w.z - n[2] * 0.8 }, 0, w.y1 + 1.0, wd, h, huv(i), 2.6, A.avg.h[i], 0.3); for (let k = 0; k <= 4; k++) { const p = at((k / 4 - 0.5) * wd); dark.add([p[0] - n[0] * 0.9, w.y1, p[2] - n[2] * 0.9], mul(t, 0.12), [0, h + 1.1, 0], [0, 0, 1, 1], [0.03, 0.03, 0.03]); } }
   }
-  // the tall dark block on the right of the rooftop view carries two stacks of blade signs high up
-  for (const [x, z, y, words] of [[30.6, -11.9, 22, [2, 9, 5]], [42.6, -10.5, 27, [7, 12]]]) {
-    let h = y; for (const i of words) { const tall = 4.2, wd = 1.5, t = [0.975, 0, 0.222], n = [-0.222, 0, 0.975];
-      for (const side of [1, -1]) flat.add([x + t[0] * 0.1 * side + (side < 0 ? n[0] * wd : 0), h, z + t[2] * 0.1 * side + (side < 0 ? n[2] * wd : 0)], [n[0] * wd * side, 0, n[2] * wd * side], [0, tall, 0], vuv(i), [1.5, 1.5, 1.5]);
-      h += tall + 0.5; }
-  }
-  const FS = `uniform sampler2D uAtlas; varying vec2 vUv; varying vec3 vT; void main(){ vec3 c = texture2D(uAtlas, vUv).rgb * vT; c *= .82 + .18*fbm(vec2(vP.x+vP.z, vP.y)*1.7); gl_FragColor = vec4(haze(c*.95 + .002, vP), 1.); }`;
+  // the dark block on the right of the rooftop view carries a stack of blade signs high up
+  for (const [x, z, y, hs] of [[42.6, -10.5, 26, [5.2, 3.6]]]) { let q = y; for (const h of hs) { blade([x, 0, z], [0.975, 0, 0.222], [-0.222, 0, 0.975], q, h, 1.5, word.v(x, q, z), 3); q += h + 0.5; } }
+  const build = () => {
   const VS = 'attribute vec3 tint; varying vec3 vP, vT; varying vec2 vUv; void main(){ vP = position; vUv = uv; vT = tint; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }';
-  group.add(flat.mesh(mat(U, VS, FS, {}, { uAtlas: { value: tex } })));
-  group.add(dark.mesh(mat(U, VS, 'varying vec3 vT; varying vec2 vUv; void main(){ gl_FragColor = vec4(haze(vT + streetLight(vP, vec3(0,0,1))*.01, vP), 1.); }')));
-  group.add(scr.mesh(mat(U, 'attribute float id; varying vec3 vP; varying vec2 vUv; varying float vId; void main(){ vP = position; vUv = uv; vId = id; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', SCREEN, {}, { uText: { value: screenText() }, uSize: { value: uSize } })));
-  for (const s of screens) { const col = [[0.05, 0.4, 0.45], [0.35, 0.12, 0.42], [0.75, 0.48, 0.42], [0.2, 0.11, 0.07], [0.5, 0.28, 0.25], [0.05, 0.15, 0.6]][s.id]; splats.push([s.x + s.nx * 7, s.z + s.nz * 7, col.map(v => v * 0.55), 9, s.nx, s.nz]); }
-  /** The screens' light follows what they show. */
-  const AV = [[0.04, 0.3, 0.34], [0.22, 0.1, 0.3], [0.7, 0.45, 0.4], [0.14, 0.08, 0.06], [0.4, 0.22, 0.2], [0.04, 0.12, 0.5]];
-  const update = t => { for (const s of screens) { const k = 0.9 + 0.1 * Math.sin(t * 2.3 + s.id * 2) + 0.06 * Math.sin(t * 7.1 + s.id); U.uScrC.value[s.id].set(...AV[s.id]).multiplyScalar(k * 0.75); } };
-  return { group, splats, update, screens };
+  group.add(flat.mesh(mat(U, VS, 'uniform sampler2D uAtlas; varying vec2 vUv; varying vec3 vT; void main(){ vec3 c = texture2D(uAtlas, vUv).rgb*vT; c *= .86 + .28*(vn(vec2(vP.x+vP.z, vP.y)*.9)-.3); gl_FragColor = vec4(c + .003, 1.); }', { side: THREE.FrontSide }, { uAtlas: { value: A.tex } })));
+  group.add(dark.mesh(mat(U, VS, 'varying vec3 vT; varying vec2 vUv; void main(){ vec3 n = normalize(cross(dFdx(vP), dFdy(vP))); if (dot(n, vP-uCam) > 0.) n = -n; gl_FragColor = vec4(vT*light(vP, n), 1.); }')));
+  group.add(scr.mesh(mat(U, 'attribute float id; varying vec3 vP; varying vec2 vUv; varying float vId; void main(){ vP = position; vUv = uv; vId = id; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', /* glsl */`
+    uniform vec2 uSize[${NSCREEN}]; varying vec2 vUv; varying float vId;
+    void main(){ int i = int(vId+.5); vec2 sz = uSize[i]; vec2 px = vUv*sz/.10; float fw = fwidth(px.x)+fwidth(px.y); vec2 k = fwidth(vUv);
+      vec3 c = texture2D(uShow, sheet(float(i), vUv)).rgb; vec2 q = abs(fract(px)-.5); c *= mix(.55 + .9*smoothstep(.5,.3,max(q.x,q.y)), 1., clamp(fw*1.1-.1, 0., 1.));      // lamps 10 cm apart, when close enough to see
+      vec2 s = vUv*sz/vec2(1.92,1.08); vec2 cell = floor(s); c *= .965 + .07*h21(cell+vId*7.); vec2 sf = fract(s); c *= 1. - .16*clamp(1.-max(k.x*sz.x,k.y*sz.y)*7.,0.,1.)*(step(sf.x,.012)+step(sf.y,.02));      // cabinets
+      vec3 V = normalize(uCam-vP); float a = abs(dot(V, vec3(uScrN[i].x,0.,uScrN[i].z))); gl_FragColor = vec4(c*(.62+.38*smoothstep(.05,.6,a)) + .01, 1.); }`, {}, { uSize: { value: show.size } })));
+  if (tubes.length) { const box = new THREE.BoxGeometry(1, 1, 1); box.translate(0, 0.5, 0); const m = new THREE.InstancedMesh(box, mat(U, 'attribute vec3 tint; varying vec3 vP, vT; void main(){ vec4 w = instanceMatrix*vec4(position,1.); vP = w.xyz; vT = tint; gl_Position = projectionMatrix*modelViewMatrix*w; }', 'varying vec3 vT; void main(){ gl_FragColor = vec4(vT*1.6, 1.); }'), tubes.length), d = new THREE.Object3D();
+    box.setAttribute('tint', new THREE.InstancedBufferAttribute(new Float32Array(tubes.flatMap(q => q.c)), 3)); tubes.forEach((q, i) => { d.position.set(...q.a); d.scale.set(0.1, q.h, 0.1); d.updateMatrix(); m.setMatrixAt(i, d.matrix); }); m.frustumCulled = false; group.add(m); }
+  return group; };
+  return { build, lights, screens: list, clear, panel, atlas: A };
 }

@@ -10,15 +10,13 @@ export function aimLocal(u, camera) {
   const [E, U, S] = CITY; u.uInv.value.copy(camera.projectionMatrixInverse);
   u.uRot.value.setFromMatrix4(camera.matrixWorld).premultiply(new THREE.Matrix3().set(E[0], E[1], E[2], U[0], U[1], U[2], S[0], S[1], S[2]));
 }
-// How much of the low haze lies between the eye (height hc) and a point (height h) at distance d.
+// How much of the low, wet haze lies between the eye (height hc) and a point (height h) at distance d: the same air as in the
+// street zone (thick near the ground, 220 m deep). Above 2 km it clears to the thin haze of an ordinary night.
 export const HAZE = /* glsl */`
 vec4 cityHaze(float d, float hc, float h){
-  const float H = 900.; float lo = max(min(hc,h),0.), hi = max(max(hc,h),1.); float mean = hi-lo < 1. ? exp(-lo/H) : H*(exp(-lo/H)-exp(-hi/H))/(hi-lo);
-  float k = 1. - exp(-d*mean/26000.);
-  // Seen from a rooftop, the drizzle pales the far blocks as it does in the city zone, so nothing stands out black.
-  float low = 1. - smoothstep(48., 420., hc);
-  float kr = (1. - exp(-max(d-66., 0.)*.0068*exp(-max(mix(hc,h,.65),0.)/260.)))*.93*low;
-  return vec4(mix(vec3(.030,.021,.022), vec3(.062,.046,.056), kr), 1. - (1.-k)*(1.-kr));
+  const float H = 220.; float lo = max(min(hc,h),0.), hi = max(max(hc,h),1.), mean = hi-lo < 1. ? exp(-lo/H) : H*(exp(-lo/H)-exp(-hi/H))/(hi-lo);
+  float a = 1. - exp(-.0026*d*mean*mix(1., .35, smoothstep(700., 3000., hc)));
+  return vec4(mix(vec3(.034,.024,.026), vec3(.016,.013,.019), smoothstep(60., 300., mix(hc, h, .5))), a);
 }`;
 
 /** The moments one zone draws for one engine moment. At the fastest part of the climb the ground moves 100 pixels a frame:

@@ -19,8 +19,8 @@ export function oort(engine) {
   const inner = specks(fill(5600, () => {
     const d = dir(), r = 0.5 * Math.pow(18, R()), h = (d[0] * N[0] + d[1] * N[1] + d[2] * N[2]) * 0.55; return [0, 1, 2].map(c => (d[c] - N[c] * h) * r);
   }, r => 0.0011 * r * Math.min(Math.pow(R() + 1e-4, -0.75), 60)), { sigma: 0.85, ref: 45, falloff: 1.0, cap: 0.3, minD: 0.5, defocus: 0, trail: 26, floor: 0.008 });
-  const outer = specks(fill(26000, () => { const r = Math.min(52, 15 * Math.exp(G() * 0.48)); return dir().map(v => v * r); },
-    () => 0.0085 * Math.min(Math.pow(R() + 1e-4, -0.72), 80)), { sigma: 0.9, ref: 60, falloff: 1.0, cap: 0.34, minD: 2.5, defocus: 9, trail: 22, floor: 0.011 });
+  const outer = specks(fill(11000, () => { const r = Math.min(52, 15 * Math.exp(G() * 0.48)); return dir().map(v => v * r); },
+    () => 0.0075 * Math.min(Math.pow(R() + 1e-4, -0.92), 110)), { sigma: 0.9, ref: 60, falloff: 1.0, cap: 0.34, minD: 2.5, defocus: 9, trail: 22, floor: 0.011 });
 
   // The light of all the bodies too small to pick out, summed along each line of sight.
   const u = { cam: { value: new THREE.Matrix3() }, sun: { value: new THREE.Vector3() }, tanH: { value: 1 }, res: { value: new THREE.Vector2() }, jit: { value: new THREE.Vector2() }, k: { value: 1 }, away: { value: 1 }, seed: { value: 0 }, en: { value: new THREE.Vector3(...N) } };
@@ -39,7 +39,7 @@ void main(){
   float b = sqrt(max(C - B * B, 0.0)) + 0.35, a0 = atan((t0 + B) / b), a1 = atan((t1 + B) / b);
   float j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))) + seed), sum = 0.0, low = 0.0;
   // Inside the cloud its glow lies all round us and is no shape at all: there the inner part round the Sun leads.
-  float outerK = mix(0.16, 1.0, away), innerK = mix(34.0, 16.0, away);
+  float outerK = mix(0.16, 1.65, away), innerK = mix(34.0, 21.0, away);
   const int STEPS = 36; float da = (a1 - a0) / float(STEPS);
   for (int i = 0; i < STEPS; i++) {
     float tn = tan(a0 + (float(i) + j) * da), t = tn * b - B, ds = b * (1.0 + tn * tn) * da; vec3 p = o + d * t;

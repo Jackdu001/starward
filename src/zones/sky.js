@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { state, rel } from '../core/path.js';
 import { LY, DEG, smooth, curve, quatApply, quatInv } from '../core/math.js';
 import { SHUTTER } from '../core/look.js';
+import { TRAIL } from './deep-common.js';
 
 const E2G = [[-0.0548755604, 0.4941094279, -0.8676661490], [-0.8734370902, -0.4448296300, -0.1980763734], [-0.4838350155, 0.7469822445, 0.4559837762]];
 const gain = curve([[5, 1], [9, 1], [11, 0.75], [21, 0.75], [26, 1.0], [38, 1.05], [44, 0.9], [49, 1.1], [56, 1.1], [90, 1.1], [92.2, 1.9], [97, 1.9]]);
@@ -53,8 +54,8 @@ void main(){
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
   geo.setAttribute('p', new THREE.InterleavedBufferAttribute(ib, 3, 0)); geo.setAttribute('mc', new THREE.InterleavedBufferAttribute(ib, 2, 3)); geo.instanceCount = n;
   const starMat = new THREE.ShaderMaterial({
-    ...add, uniforms: { sunMid: { value: new THREE.Vector3() }, viewMid: { value: new THREE.Matrix3() }, soften: { value: 0 }, sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: bg.uniforms.res, jit: bg.uniforms.jit, k: { value: 1 }, S: { value: engine.height / 1080 } },
-    vertexShader: `attribute vec3 p; attribute vec2 mc; uniform vec3 sun, sunPrev, sunMid; uniform mat3 view, viewPrev, viewMid; uniform float f, k, S, soften; uniform vec2 res, jit;
+    ...add, uniforms: { part: { value: new THREE.Vector2(0, 1) }, sunMid: { value: new THREE.Vector3() }, viewMid: { value: new THREE.Matrix3() }, soften: { value: 0 }, sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: bg.uniforms.res, jit: bg.uniforms.jit, k: { value: 1 }, S: { value: engine.height / 1080 } },
+    vertexShader: `attribute vec3 p; attribute vec2 mc; uniform vec3 sun, sunPrev, sunMid; uniform mat3 view, viewPrev, viewMid; uniform float f, k, S, soften; uniform vec2 res, jit, part;
 varying vec3 col; varying vec2 q; varying float len, sig;
 vec3 colour(float bv){
   float t = 4600.0 * (1.0 / (0.92 * clamp(bv, -0.35, 1.9) + 1.7) + 1.0 / (0.92 * clamp(bv, -0.35, 1.9) + 0.62)) / 100.0;
@@ -78,6 +79,7 @@ void main(){
   // In the dive home the picture is already streaked by the zoom blur: keep each star a clean point for it to draw out.
   if (soften > 0.5 && md.z < -1e-4) s0 = s1 = res * 0.5 + md.xy / -md.z * f - vec2(jit.x, -jit.y);
   vec2 dir = s1 - s0; len = length(dir);
+  float rush = 1.0 - smoothstep(50.0, 130.0, len * part.y / S);      // a star that crosses this much of the frame at once is gone too fast to see
   float cap = mix(70.0, 22.0, smoothstep(10.0, 100.0, d)) * S;
   if (len > cap) { dir *= cap / len; len = cap; }
   dir = len > 1e-3 ? dir / len : vec2(1.0, 0.0);
@@ -85,18 +87,18 @@ void main(){
   float big = smoothstep(4.0, -1.0, m);
   sig = max(0.55, (0.62 + 0.45 * big) * S) * (1.0 + 0.25 * soften);
   float peak = min(0.15 * bright, 24.0) * k * (1.0 - smoothstep(6.0, 8.6, m)) / (1.0 + 0.5 * soften);
-  peak *= sig * 2.5 / (sig * 2.5 + len * 0.35);
+  peak *= rush * sig * 2.5 / (sig * 2.5 + len * 0.35);
   col = colour(mc.y) * peak;
   float r = sig * (3.0 + big * 1.5);
   q = vec2(position.x > 0.0 ? len + r : -r, position.y * r);
   vec2 s = s1 - dir * len + dir * q.x + vec2(-dir.y, dir.x) * q.y;
   gl_Position = vec4(s / res * 2.0 - 1.0, 0.0, 1.0);
 }`,
-    fragmentShader: `varying vec3 col; varying vec2 q; varying float len, sig;
-void main(){
+    fragmentShader: `varying vec3 col; varying vec2 q; varying float len, sig; uniform vec2 part;
+${TRAIL}void main(){
   float x = q.x - clamp(q.x, 0.0, len), r2 = (x * x + q.y * q.y) / (sig * sig);
-  float v = exp(-0.5 * r2) + 0.012 / (1.0 + r2 * 0.25) * smoothstep(20.0, 6.0, r2);
-  float tail = len > 0.5 ? mix(0.35, 1.0, clamp(q.x / len, 0.0, 1.0)) : 1.0;
+  float v = along(q.x, len, sig) * exp(-0.5 * q.y * q.y / (sig * sig)) + 0.012 / (1.0 + r2 * 0.25) * smoothstep(20.0, 6.0, r2);
+  float tail = len > 0.5 ? mix(0.35, 1.0, (part.x + clamp(q.x / len, 0.0, 1.0)) / part.y) : 1.0;      // one taper over the whole frame's trail
   gl_FragColor = vec4(col * v * tail, 1.0);
 }`,
   });
@@ -114,7 +116,7 @@ void main(){
       if (pts <= 0.001) return;
       const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), u = starMat.uniforms;
       u.sun.value.set(...ctx.rel('sun')).multiplyScalar(1 / LY); u.sunPrev.value.set(...rel(prev, 'sun')).multiplyScalar(1 / LY);
-      u.sunMid.value.set(...rel(state(ctx.frame / 60), 'sun')).multiplyScalar(1 / LY); u.soften.value = t > 90 ? 1 : 0;
+      u.part.value.set(ctx.sub, ctx.count); u.sunMid.value.set(...rel(state(ctx.frame / 60), 'sun')).multiplyScalar(1 / LY); u.soften.value = t > 90 ? 1 : 0;
       u.view.value.copy(bg.uniforms.cam.value); viewMatrix(state(ctx.frame / 60).q, u.viewMid.value); viewMatrix(prev.q, u.viewPrev.value);
       u.f.value = ctx.height / 2 / tanH; u.k.value = pts * g * (1 + 1.6 * smooth(50.3, 51.3, t) * (1 - smooth(54.5, 56.5, t)));     // a touch more light while they race past
       ctx.draw(scene, 0.1, 10);

@@ -13,7 +13,7 @@ const IN = 6.5, OUT = 1.7, FADE = 330;                               // AU: soft
 
 // Slow, shallow swells of the wall: [height in AU, wave vector (per AU), phase].
 const SWELL = [[2.1, [0.031, -0.017, 0.012], 0.4], [1.7, [-0.014, 0.037, 0.026], 2.1], [1.2, [0.045, 0.030, -0.041], 4.0], [0.7, [-0.071, 0.052, 0.063], 1.2], [0.4, [0.13, -0.11, 0.09], 5.3]];
-const swell = p => SWELL.reduce((s, [a, k, c]) => s + a * Math.sin(dot(p, k) + c), 0);
+const swell = (p, near) => SWELL.reduce((s, [a, k, c]) => s + a * (a < 1 ? near : 1) * Math.sin(dot(p, k) + c), 0);      // near: 0 beside the camera, 1 from 25 AU on
 /** How far a place (AU from the Sun) lies outside the smooth wall; negative inside. */
 export function beyond(p) {
   const z = dot(p, NOSE), r = Math.sqrt(Math.max(dot(p, p) - z * z, 0));
@@ -21,11 +21,11 @@ export function beyond(p) {
   const a = Math.hypot(r / SIDE, z / FRONT), b = Math.hypot(r / SIDE ** 2, z / FRONT ** 2); return a * (a - 1) / b;
 }
 /** Length of wall (AU) along a line of sight from o in direction d, the same sum as the shader without its fine structure. */
-export function column(o, d, wide = 1) {
+export function column(o, d, wide = 1, calm = 1) {
   let s = 0.3, sum = 0; const p = [0, 0, 0];
   for (let i = 0; i < 400 && s < 1600; i++) {
     for (let c = 0; c < 3; c++) p[c] = o[c] + d[c] * s;
-    const f = beyond(p) + swell(p), w = f > 0 ? OUT * wide : IN * wide, step = Math.max(0.35 * w, (Math.abs(f) - 3 * w) * 0.7);
+    const f = beyond(p) + calm * swell(p, smooth(5, 25, s)), w = f > 0 ? OUT * wide : IN * wide, step = Math.max(0.35 * w, (Math.abs(f) - 3 * w) * 0.7);
     if (Math.abs(f) < 3.2 * w) sum += Math.exp(-f * f / (w * w)) * Math.exp(Math.min(dot(p, NOSE), 0) / FADE) * step * smooth(0, 5, s) * (f > 0 ? 0.25 : 1);
     s += step;
   }
@@ -34,11 +34,11 @@ export function column(o, d, wide = 1) {
 
 export function heliopause(engine) {
   const buf = new THREE.WebGLRenderTarget(engine.width >> 1, engine.height >> 1, { type: THREE.HalfFloatType, depthBuffer: false });
-  const u = { cam: { value: new THREE.Matrix3() }, sun: { value: new THREE.Vector3() }, tanH: { value: 1 }, res: { value: new THREE.Vector2(buf.width, buf.height) }, jit: { value: new THREE.Vector2() }, k: { value: 1 }, seed: { value: 0 }, wide: { value: 1 }, nose: { value: new THREE.Vector3(...NOSE) } };
+  const u = { cam: { value: new THREE.Matrix3() }, sun: { value: new THREE.Vector3() }, tanH: { value: 1 }, res: { value: new THREE.Vector2(buf.width, buf.height) }, jit: { value: new THREE.Vector2() }, k: { value: 1 }, seed: { value: 0 }, wide: { value: 1 }, calm: { value: 1 }, nose: { value: new THREE.Vector3(...NOSE) } };
   const n = v => v.toFixed(3);
   const march = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false, uniforms: u, vertexShader: QUAD_VERT,
-    fragmentShader: `uniform mat3 cam; uniform vec3 sun, nose; uniform float tanH, k, seed, wide; uniform vec2 res, jit;
+    fragmentShader: `uniform mat3 cam; uniform vec3 sun, nose; uniform float tanH, k, seed, wide, calm; uniform vec2 res, jit;
 float h(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -46,16 +46,16 @@ float beyond(vec3 p, float z){
   float r = sqrt(max(dot(p, p) - z * z, 0.0));
   if (z <= 0.0) { float q = z / ${n(OPEN)}; return r - ${n(SIDE)} - ${n(FLARE)} * (1.0 - 1.0 / (1.0 + q * q)); }
   float a = length(vec2(r / ${n(SIDE)}, z / ${n(FRONT)})), b = length(vec2(r / ${n(SIDE * SIDE)}, z / ${n(FRONT * FRONT)})); return a * (a - 1.0) / b; }
-float swell(vec3 p){ return ${SWELL.map(([a, k, c]) => `${n(a)} * sin(dot(p, vec3(${k.map(n)})) + ${n(c)})`).join(' + ')}; }
+float swell(vec3 p, float near){ return ${SWELL.map(([a, k, c]) => `${n(a)}${a < 1 ? ' * near' : ''} * sin(dot(p, vec3(${k.map(n)})) + ${n(c)})`).join(' + ')}; }
 void main(){
   vec2 q = (gl_FragCoord.xy + vec2(jit.x, -jit.y) * 0.5) / res * 2.0 - 1.0;
   vec3 d = normalize(transpose(cam) * vec3(q.x * tanH * res.x / res.y, q.y * tanH, -1.0)), o = -sun;
   float j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(0.06711, 0.00584))) + seed), s = 0.2, sum = 0.0, warm = 0.0;
-  float far = length(o) + 1500.0;
+  float far = length(o) + 1500.0, fine = 1.0 - smoothstep(1.02, 1.14, wide);
   for (int i = 0; i < 170; i++) {
     if (s > far) break;
     vec3 p = o + d * s; float z = dot(p, nose), f = beyond(p, z);
-    f += swell(p);
+    f += calm * swell(p, smoothstep(5.0, 25.0, s));
     float w = (f > 0.0 ? ${n(OUT)} : ${n(IN)}) * wide, stp = max(0.33 * w, (abs(f) - 3.2 * w) * 0.6);
     if (abs(f) < 3.2 * w) {
       float pr = exp(-f * f / (w * w)) * exp(min(z, 0.0) / ${n(FADE)}) * (0.8 + 0.5 * smoothstep(-20.0, 100.0, z));
@@ -64,7 +64,7 @@ void main(){
       vec3 e = p - nose * z, g = e * 0.11 + nose * z * 0.018;
       float a = noise(g + f * 0.10), b = noise(g * 3.1 + 7.0 + f * 0.2), c = noise(p * 0.55 + 11.0), m = noise(p * 0.012 + 5.0);
       float y = f / wide + 3.0 * (noise(p * 0.009 + 21.0) - 0.5), l1 = noise(vec3(y * 0.75, g.xy * 0.16 + 4.0)), l2 = noise(vec3(y * 1.9 + 9.0, g.yz * 0.3));
-      float tex = (0.6 + 0.8 * smoothstep(0.25, 0.8, m)) * (0.35 + 1.3 * a * (0.35 + 1.3 * b)) * (0.7 + 0.6 * c) * (0.3 + 1.5 * l1 * l1 + 0.9 * l2 * l2);
+      float tex = (0.6 + 0.8 * smoothstep(0.25, 0.8, m)) * (0.35 + 1.3 * a * (0.35 + 1.3 * b)) * (0.7 + 0.6 * c) * (0.3 + 1.5 * mix(0.3, l1 * l1, 0.4 + 0.6 * fine) + 0.9 * mix(0.3, l2 * l2, fine));
       float add = pr * tex * stp * smoothstep(0.0, 5.0, s);
       sum += add; warm += add * smoothstep(-0.2, -1.6, f / w);
     }
@@ -85,10 +85,11 @@ void main(){ vec2 v = gl_FragCoord.xy / full;
   });
   return {
     dispose() { buf.dispose(); march.dispose(); comp.dispose(); },
-    draw(ctx, cam, sun, k) {
+    /** calm: 1 the wall with its slow swells, less smooths them out. */
+    draw(ctx, cam, sun, k, calm = 1) {
       if (k <= 0.001) return;
       u.cam.value.copy(cam.view); u.sun.value.set(...sun).multiplyScalar(1 / AU); u.tanH.value = cam.tanH; u.jit.value.set(...ctx.jitter); u.seed.value = ctx.sub * 0.618; u.k.value = 0.068 * k;
-      u.wide.value = widen(len(sun) / AU);
+      u.calm.value = calm; u.wide.value = widen(len(sun) / AU);
       engine.pass(march, buf); engine.pass(comp, ctx.target);
     },
   };

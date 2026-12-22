@@ -79,7 +79,7 @@ void main(){
     float win = stair > .5 ? gate(q.x,-.55,.55,fu)*gate(q.y,-1.1,1.1,fy) : gate(q.x,-.36,.36,fu)*gate(q.y,-.32,.42,fy)*step(.55,h); vec3 lc = stair > .5 ? vec3(.80,1.,.88)*.42 : lampCol(fract(h*7.))*.40*step(.74,h);
     c = mix(c, lc + mirror(vP, refl, .5)*.05, win*step(1.6,u)*step(u,W-1.6)); }
   if (make==6.) {                                                  // the landmark: a line of light at each lit corner and round its crown
-    float crown = gate(y, Y1-1.05, Y1-.80, fy); c += vec3(3.2,3.6,4.4)*crown*step(20.,Y1-Y0); float edge = (1.-smoothstep(.07,.07+fu,u)) + smoothstep(W-.07-fu,W-.07,u); c += vec3(1.4,1.9,3.)*edge*step(28.,y)*step(20.,Y1-Y0);
+    float crown = gate(y, Y1-1.05, Y1-.80, fy); c += vec3(3.2,3.6,4.4)*crown*step(20.,Y1-Y0); float ew = max(.07, fu*1.1), edge = (1.-smoothstep(ew,ew+fu*1.3,u)) + smoothstep(W-ew-fu*1.3,W-ew,u); c += vec3(1.4,1.9,3.)*pow(.07/ew,.8)*edge*step(28.,y)*step(20.,Y1-Y0);
   }
   if (make==5.) { float foot = y-(G+.3); if (foot>0.) c += alb*vec3(2.6,1.9,1.15)*exp(-foot*.32)*exp(-pow((fract(u/4.2)-.5)*2.4,2.)*2.)*step(10.,Y1-Y0); }     // wall washers
   gl_FragColor = vec4(c, 1.);

@@ -50,7 +50,7 @@ function weather(engine) {
 
 const FS = /* glsl */`
 precision highp sampler3D;
-uniform sampler3D uN; uniform sampler2D uW, uLamp; uniform vec3 uCam; uniform float uSeed, uT, uThin, uGain, uPow; varying vec3 vRay;
+uniform sampler3D uN; uniform sampler2D uW, uLamp; uniform vec3 uCam; uniform float uSeed, uT, uThin, uGain, uPow, uScud; varying vec3 vRay;
 const float BASE = ${BASE}., TOP = ${TOP}., SIG = .027;
 float sat(float x){ return clamp(x, 0., 1.); }
 // How thick the cloud is at a point. far = distance from the eye: lumps too small to see there are left out.
@@ -59,7 +59,7 @@ float dens(vec3 p, float far, bool fine){
   if (p.y <= BASE || p.y >= TOP) return 0.;
   vec3 q = p + vec3(uT*7., 0., uT*3.);
   vec2 w = textureLod(uW, p.xz/${2 * WSPAN}. + .5, 0.).rg; float c = w.r - uThin; if (c <= .02) return 0.;
-  float d = bank(p, q, w, c, far, fine), s = smoothstep(BASE, BASE+130., p.y)*(1.-smoothstep(1560., 1980., p.y))*smoothstep(.25, .6, c)*(1.-smoothstep(500., 1700., length(p.xz) + 2600.*(texture(uN, vec3(q.xz/3100., .19)).r - .5)));
+  float d = bank(p, q, w, c, far, fine), s = uScud*pow(smoothstep(BASE-20., BASE+400., p.y), 1.5)*(1.-smoothstep(1560., 1980., p.y))*smoothstep(.25, .6, c)*(1.-smoothstep(500., 1700., length(p.xz) + 2600.*(texture(uN, vec3(q.xz/3100., .19)).r - .5)));
   // loose scraps drifting under the deck: the first thing to stream past on the way up
   if (s > 0.) { float a = texture(uN, vec3(q.x*.8+q.z*.6, q.y*1.5, (q.z*.8-q.x*.6)*.6)/1050. + .55).r, b = texture(uN, q/300. + .13).g; d = max(d, s*.62*smoothstep(.57, .77, a*.70 + b*.36)); }
   return d;
@@ -74,14 +74,14 @@ float bank(vec3 p, vec3 q, vec2 w, float c, float far, bool fine){
   if (d <= 0.) return 0.;
   // torn open by the wind on its way: long gaps between the wisps, more of them low down
   float gap = texture(uN, vec3(q.x*.8+q.z*.6, q.y*.55, (q.z*.8-q.x*.6)*.62)/540. + .29).r*.62 + texture(uN, q/250. + .71).g*.38;
-  d *= mix(smoothstep(.43, .60, gap), 1., mix(.12, .62, smoothstep(700., 2600., length(p.xz))) + .35*smoothstep(.25, .8, hh)); if (d <= .004) return 0.;
+  d *= mix(smoothstep(.43, .60, gap), 1., min(1., mix(.12, .62, smoothstep(700., 2600., length(p.xz))) + .35*smoothstep(.25, .8, hh) + .75*smoothstep(3500., 9500., far))); if (d <= .004) return 0.;
   if (fine) {
     float a = 1. - smoothstep(9000., 26000., far), b = 1. - smoothstep(1200., 4500., far);
     vec3 e = texture(uN, q/410. + .17).gba; float er = mix(.5, e.r*.5 + e.g*.3 + e.b*.2, a);
     if (b > 0.) er = mix(er, texture(uN, q/137. + .61).g, .34*b);
     d = sat((d - er*.46*(1.-d*.6))/(1. - er*.46*(1.-d*.6)));
   } else d = max(d - .16, 0.)*1.1;
-  return d*d*(3.-2.*d);
+  return d*d*(3.-2.*d)*(1. + 3.*uThin);
 }
 vec4 deck(vec3 o, vec3 d, float j){
   if (d.y > -1e-3) return vec4(0.);
@@ -90,10 +90,11 @@ vec4 deck(vec3 o, vec3 d, float j){
   // near the eye the steps are short and grow with distance, so wisps stream by at their own speed
   bool inside = a < 200.; int N = inside ? 104 : 76; float g = inside ? pow(t1/t0, 1./float(N)) : 1., ds = (t1-t0)/float(N), t = t0;
   vec3 col = vec3(0.); float T = 1.;
-  const vec3 MOON = vec3(.70,.50,-.51);
+  const vec3 MOON = vec3(.77,.30,-.56);
   for (int i=0;i<N;i++){
     float st = inside ? t*(g-1.) : ds; vec3 p = o + d*(t + st*j); float far = t; t += st;
-    float q = dens(p, far, true); if (q <= .002) continue;
+    float q = dens(p, far, true)*(.12 + .88*smoothstep(10., 320., far));   // a scrap of cloud never lands on the lens from one frame to the next
+    if (q <= .002) continue;
     float h = (p.y-BASE)/(TOP-BASE);
     // lamp light from below, spread out by the cloud it has come through: thin cloud glows, thick cloud goes dark
     float u1 = dens(p - vec3(0.,60.,0.), far, false), u2 = dens(p - vec3(40.,190.,30.), far, false), u3 = dens(p - vec3(-60.,430.,-40.), far, false);
@@ -103,7 +104,7 @@ vec4 deck(vec3 o, vec3 d, float j){
     // the moon from one side, and a little cool sky
     float m1 = dens(p + MOON*45., far, false), m2 = dens(p + MOON*130., far, false), m3 = dens(p + MOON*300., far, false), m4 = dens(p + MOON*640., far, false);
     float ta = (m1*70. + m2*125. + m3*230. + m4*340.)*SIG;
-    vec3 above = vec3(.77,.89,1.)*(.135*exp(-ta) + .012*exp(-ta*.22)) + vec3(.62,.72,.86)*.007*(.1+.9*h);
+    vec3 above = vec3(.86,.93,1.)*(.185*exp(-ta) + .012*exp(-ta*.22)) + vec3(.62,.72,.86)*.007*(.1+.9*h);
     vec3 S = below + above;
     float al = 1. - exp(-q*SIG*st); col += T*al*S; T *= 1.-al; if (T < .012) { T = 0.; break; }
   }
@@ -120,13 +121,13 @@ export function clouds(engine) {
   if (!shared.n++) { shared.vol = volume(engine); shared.map = weather(engine); }
   const W = Math.round(engine.width * 0.5), H = Math.round(engine.height * 0.5);
   const rt = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, depthBuffer: false });
-  const m = new THREE.ShaderMaterial({ vertexShader: QUAD_VS, fragmentShader: FS, uniforms: { ...rayUniforms(), uN: { value: shared.vol.texture }, uW: { value: shared.map.texture }, uLamp: cityLight, uCam: { value: new THREE.Vector3() }, uSeed: { value: 0 }, uT: { value: 0 }, uThin: { value: 0 }, uGain: cityLight.gain, uPow: cityLight.pow }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
+  const m = new THREE.ShaderMaterial({ vertexShader: QUAD_VS, fragmentShader: FS, uniforms: { ...rayUniforms(), uN: { value: shared.vol.texture }, uW: { value: shared.map.texture }, uLamp: cityLight, uCam: { value: new THREE.Vector3() }, uSeed: { value: 0 }, uT: { value: 0 }, uThin: { value: 0 }, uScud: { value: 1 }, uGain: cityLight.gain, uPow: cityLight.pow }, depthTest: false, depthWrite: false, blending: THREE.NoBlending });
   // a small tent filter hides the half-size picture and the last of the grain
   const comp = new THREE.ShaderMaterial({ uniforms: { a: { value: rt.texture }, px: { value: new THREE.Vector2(1 / W, 1 / H) } }, vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy,0.,1.); }', fragmentShader: 'uniform sampler2D a; uniform vec2 px; varying vec2 vUv; void main(){ vec4 c = texture2D(a, vUv)*.36; for (int i=0;i<4;i++){ vec2 o = vec2(i<2?-1.:1., (i==0||i==2)?-1.:1.); c += texture2D(a, vUv+px*o*.75)*.16; } gl_FragColor = c; }', depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor });
   return {
     render(ctx) {
       const cam = localCam(ctx.rel('crossing', [0, 0, 0])), alt = cam[1]; if (alt < BASE || !cityLight.value) return;
-      const u = m.uniforms; u.uThin.value = 1.02 * smooth(Math.log(1.7e4), Math.log(1.05e5), Math.log(alt)); if (u.uThin.value >= 1) return;     // from far up the banks shrink away, their hearts last
+      const u = m.uniforms; u.uThin.value = 1.02 * smooth(Math.log(1.5e4), Math.log(6.5e4), Math.log(alt)); u.uScud.value = 1 - smooth(Math.log(3.3e3), Math.log(1.1e4), Math.log(alt)); if (u.uThin.value >= 1) return;     // from far up the banks shrink away, their hearts last
       aimLocal(u, ctx.camera(1, 10)); u.uCam.value.set(...cam); u.uSeed.value = (ctx.frame % 61) * 8 + ctx.sub; u.uT.value = ctx.t < 50 ? ctx.t : ctx.t - 97;
       engine.pass(m, rt); engine.pass(comp, ctx.target);
     },

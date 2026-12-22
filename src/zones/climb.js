@@ -25,7 +25,7 @@ const WVS = `varying vec3 vP; void main(){ vP = position; vP.y -= dot(position.x
 const SHARE = 0.45;                                              // part of a lamp's light that comes straight up; the rest lights the ground round it
 
 const GROUND = /* glsl */`
-uniform sampler2D uPoolA, uPoolB, uWater, uMarble; uniform vec4 uWbox; uniform float uDots, uSolid, uFar, uDusk;
+uniform sampler2D uPoolA, uPoolB, uWater, uMarble; uniform vec4 uWbox; uniform float uDots, uSolid, uFar, uDusk, uTail, uRoad;
 // How deep inside NASA's photo a place lies, in photo pixels (36 m); below 0 it is outside.
 float inPhoto(vec2 xz){ vec2 p = xz/5e4; float a = 2982.6 - 1100.2*p.x + 816.6*p.y - 9.7*p.x*p.x + 4.*p.x*p.y, b = 1660.1 - 814.9*p.x - 1103.1*p.y - 2.*p.x*p.x - 8.8*p.x*p.y; return min(min(a, b), min(5568.-a, 3712.-b)); }
 float cubic(vec2 uv, float lod){ vec2 s = vec2(textureSize(uMarble, int(lod))), p = uv*s - .5, i = floor(p), f = p - i, f2 = f*f, f3 = f2*f, w0 = (1.-f)*(1.-f)*(1.-f)/6., w1 = (3.*f3 - 6.*f2 + 4.)/6., w3 = f3/6., g0 = w0 + w1, g1 = 1. - g0, h0 = (i - .5 + w1/g0)/s, h1 = (i + 1.5 + w3/g1)/s;
@@ -36,7 +36,9 @@ float grains(vec2 xz, float s){ vec2 p = xz/s, i = floor(p); float v = 0.; for (
 vec4 country(vec2 xz, float fp, float g){
   float r2 = dot(xz, xz); vec3 n = normalize(vec3(xz.x, ${RE}. - r2/(2.*${RE}.), -xz.y)); const float SL = ${Math.sin(35.6595 * DEG).toFixed(7)}, CL = ${Math.cos(35.6595 * DEG).toFixed(7)};
   vec2 ll = vec2(139.7005 + degrees(atan(n.x, n.y*CL - n.z*SL)), degrees(asin(n.z*CL + n.y*SL))), uv = vec2((ll.x-134.)/12., (40.5-ll.y)/10.);
-  float tx = fp/463., v = pow(tx < 1. ? cubic(uv, 0.) : textureLod(uMarble, uv, log2(tx)).r, .4545), vb = pow(textureLod(uMarble, uv, log2(max(14.*tx, 1.))).r, .4545), core = cubic(uv, 5.);
+  // the satellite's square pixels are rounded off and pushed about, so towns lose their straight edges
+  vec2 off = (vec2(vn(xz/640.), vn(xz/640.+37.)) - .5)*1700. + (vec2(vn(xz/210.+11.), vn(xz/210.+59.)) - .5)*700.; vec2 uw = uv + off*vec2(1., 1.)/vec2(12.*90500., 10.*111000.);
+  float tx = fp/463., v = pow(mix(tx < 2. ? cubic(uw, 1.)*1.35 : 0., textureLod(uMarble, uv, log2(max(tx, 1.))).r, smoothstep(1.1, 1.9, tx)), .4545), vb = pow(textureLod(uMarble, uv, log2(max(14.*tx, 1.))).r, .4545), core = cubic(uv, 5.);
   float e = pow(v, 2.6)*3.4 + pow(vb, 2.4)*.42; e *= mix(1., mix(.34, 1.7, smoothstep(.22, .92, core)), smoothstep(.10, .30, core));
   float low = (.11*pow(v, 2.2) + .16*pow(v, 14.))*g*1.2, k = exp(mix(log(max(low, 1e-5)), log(max(e, 1e-5)), uFar));
   float s = log2(max(fp*1.8, 130.)/130.), o = floor(s), sp = mix(grains(xz, 130.*exp2(o)), grains(xz+517., 260.*exp2(o)), s-o); k *= mix(sp, 1., smoothstep(250., 900., fp));
@@ -45,17 +47,18 @@ vec4 country(vec2 xz, float fp, float g){
 void main(){
   vec2 xz = vP.xz; float r = length(xz), d = length(vP-uCam), fp = d/uFocal/max(abs(uCam.y-vP.y)/d, .12);
   // the photo ends in a wide, uneven border; past it the country's towns, past those the Earth scene
-  float edge = 1.; vec4 out4 = vec4(0.); if (r > 38000.) { edge = smoothstep(30., 520., inPhoto(xz) + (vn(xz/7000.)-.5)*420.); if (edge < 1.) { out4 = country(xz, fp, uGain); out4 *= 1. - smoothstep(3.8e5, 4.7e5, r); out4.rgb += vec3(.0011,.0017,.0035)*uDusk*out4.a; } }
+  float edge = 1.; vec4 out4 = vec4(0.); if (r > 38000.) { edge = smoothstep(30., 520., inPhoto(xz) + (vn(xz/7000.)-.5)*420.) * (1. - smoothstep(.86, .96, max(abs(xz.x), abs(xz.y))/${LIGHT_SPAN}. + (vn(xz/5000.+3.)-.5)*.06)); if (edge < 1.) { out4 = country(xz, fp, uGain); out4 *= 1. - smoothstep(3.8e5, 4.7e5, r); out4.rgb += vec3(.0011,.0017,.0035)*uDusk*out4.a; } }
   if (edge <= 0.) { gl_FragColor = out4; return; }
   // the light on the ground: pools under single lamps close in, the photograph itself where those are too small to see
   vec3 ph = texture2D(uTokyo, xz/${2 * LIGHT_SPAN}. + .5).rgb*${TINT}; ph *= crisp(ph, xz);
   float wb = 1. - smoothstep(.86, .98, max(abs(xz.x),abs(xz.y))/${SB}.), wa = 1. - smoothstep(.86, .98, max(abs(xz.x),abs(xz.y))/${SA}.);
-  vec3 pool = mix(ph*${(1 - SHARE).toFixed(2)}, texture2D(uPoolB, xz/${2 * SB}. + .5).rgb, wb); pool = mix(pool, texture2D(uPoolA, xz/${2 * SA}. + .5).rgb, wa); pool = mix(pool, pool*uWarm, wb);
+  vec3 pool = mix(ph*${(1 - SHARE).toFixed(2)}, texture2D(uPoolB, xz/${2 * SB}. + .5).rgb, wb); pool = mix(pool, texture2D(uPoolA, xz/${2 * SA}. + .5).rgb, wa); pool *= uWarm; ph *= uWarm;
+  pool = mix(pool, mix(pool, photo(xz, 2.2)*uWarm*.55, .6)*.62, uRoad);
   float single = uDots*(1. - smoothstep(${ROUND - 6000}., ${ROUND}., r));
   float g = expose(xz);
   // tarmac, roofs, yards and trees do not all shine alike
   float near = 1. - smoothstep(1., 4., fp); float grit = mix(1., (.55 + .9*vn(xz/3.1))*(.7+.6*vn(xz/11.+7.)), near);
-  vec3 c = (pool*grit + ph*${SHARE}*(1.-single))*g;
+  vec3 c = (pool*grit*(1.-.6*uTail) + ph*${SHARE}*(1.-single))*g;
   c = mix(c, pool*g + ph*${SHARE}*g, uSolid);
   // unlit ground: nearly black, a touch lighter where the city's glow reaches it off the cloud
   vec3 glow = photo(xz, 6.); c += mix(vec3(.0020,.0023,.0030)*(.7+.6*vn(xz/60.)), vec3(.0011,.0017,.0035)*uDusk, smoothstep(2e4, 1.2e5, uCam.y)) + glow*.010*uGain;
@@ -78,12 +81,12 @@ void main(){
   float a1 = h21(vec2(s*91., 3.)), a2 = h21(vec2(s*57., 2.)), a3 = h21(vec2(s*31., 5.)), a4 = h21(vec2(s*17., 9.)); vec3 c;
   if (u < -.5) {                                             // roof: wet, almost black, cluttered with plant
     float an = floor(a4*8.)*.3927; mat2 R = mat2(cos(an),sin(an),-sin(an),cos(an)); vec2 q = R*vP.xz;
-    c = vec3(.0065,.0070,.0095)*(.45 + 1.35*a1*a1)*(.75 + .5*vn(q/2.7 + s*50.));
+    c = vec3(.0052,.0048,.0060)*(.45 + 1.35*a1*a1)*(.75 + .5*vn(q/2.7 + s*50.));
     vec2 rg = q/vec2(3.4,2.6) + s*13., ri = floor(rg), rf = abs(fract(rg)-.5), rw = fwidth(rg); float res = 1. - smoothstep(.25, .7, max(rw.x,rw.y));
     float unit = step(.74, h21(ri))*smoothstep(.36+rw.x,.36-rw.x,rf.x)*smoothstep(.32+rw.y,.32-rw.y,rf.y); c *= 1. + res*unit*(h21(ri+3.)*2.6-.7);
     c += pool(vP.xz, 4.)*g*.075;                             // glow from the streets round it
     c += pool(vP.xz, 2.)*g*.10*exp(-H/7.);                   // low roofs sit inside the street light
-    if (a3 > .86 && H > 9.) { vec2 k = q/7. + s*9.; float sp = step(.93, h21(floor(k)))*smoothstep(.16+fwidth(k.x),.06,length(fract(k)-.5)); c += (a2<.5?vec3(1.,.8,.55):vec3(.8,.95,1.))*sp*.9; }   // a stair head with its lamp on
+    if (a3 > .86 && H > 9.) { vec2 k = q/7. + s*9.; float sp = step(H*.00002 + .986, h21(floor(k)))*smoothstep(.16+fwidth(k.x),.06,length(fract(k)-.5)); c += (a2<.5?vec3(1.,.8,.55):vec3(.8,.95,1.))*sp*.9; }   // a stair head with its lamp on
   } else {
     float side = .5 + .6*abs(n.x*.87+n.z*.5), y = vP.y; vec3 st = pool(vP.xz + n.xz*3.5, 1.)*g, far3 = pool(vP.xz + n.xz*14., 3.)*g;
     vec3 alb = mix(vec3(.30,.28,.26), vec3(.55,.52,.48), a1);
@@ -95,10 +98,10 @@ void main(){
     vec2 e = smoothstep(lo-fw*.6, lo+fw*.6, f)*(1.-smoothstep(hi-fw*.6, hi+fw*.6, f));
     float p = office ? .34 : .20, k = h21(vec2(office ? floor(id.x/(2.+floor(a3*4.))) : id.x, id.y*7.3)+s*133.), on = step(1.-p, k);
     if (office && h21(vec2(id.y, s*41.)) > .84) on = 1.;
-    float lk = h21(vec2(id.x*3.1+s*7., id.y)); vec3 lc = lk<.45 ? vec3(1.,.70,.42) : lk<.75 ? vec3(1.,.88,.70) : vec3(.80,.92,1.); if (office) lc = mix(lc, vec3(.92,.97,1.), .6);
-    float pw = .30 + 1.3*pow(h21(id+s*5.), 2.5), top = step(y, H-1.)*step(2.6, y);
+    float lk = h21(vec2(id.x*3.1+s*7., id.y)); vec3 lc = lk<.45 ? vec3(1.,.70,.42) : lk<.75 ? vec3(1.,.88,.70) : vec3(.80,.92,1.); if (office) lc = mix(lc, a3 < .45 ? vec3(1.,.90,.74) : vec3(.88,.95,1.), .55);
+    float pw = (.30 + 1.3*pow(h21(id+s*5.), 2.5))*(.45 + .75*a4), top = step(y, H-1.)*step(2.6, y);
     vec3 av = (office ? vec3(.93,.93,.90) : vec3(1.,.80,.58))*p*(office ? .52*.92 : .48*.52)*.66*(.5+a4);
-    float blur = smoothstep(.35, .95, max(fw.x,fw.y));
+    float blur = smoothstep(.35, .95, max(fw.x,fw.y)); av *= .72*mix((.15 + 1.7*h21(vec2(id.y*3.7, s*23.)))*e.y*1.9, 1., smoothstep(.35, .95, fw.y));   // seen edge-on a wall still shows its floors
     c += mix(lc*on*pw*e.x*e.y, av, blur)*top;
     if (flats && dot(n.xz, vec2(cos(a4*6.3), sin(a4*6.3))) > .7) { float lamp = smoothstep(.10+fw.x,.02,abs(f.x-.5))*smoothstep(.12+fw.y,.03,abs(f.y-.78)); c += (a3<.6?vec3(.85,1.,.92):vec3(1.,.82,.58))*mix(lamp*2.4, .10, blur)*top; }
     // shop fronts: a broken bright line at the foot of the walls on busy streets
@@ -112,14 +115,17 @@ void main(){
 
 /** One lamp each. Its light is spread over the few pixels a lens would spread it, so the total stays right at any height. */
 const LAMP_VS = /* glsl */`
-uniform vec3 uCam, uWarm; uniform float uFocal, uGain, uLocal, uCrisp, uDots, uCars; uniform sampler2D uTokyo; attribute vec2 at; attribute vec4 col, kind; varying vec3 vCol;
+uniform vec3 uCam, uWarm; uniform float uFocal, uGain, uLocal, uCrisp, uDots, uCars, uTail, uRoad; uniform sampler2D uTokyo; attribute vec2 at; attribute vec4 col, kind; varying vec3 vCol;
 ${HAZE}
 void main(){
   vec3 p = vec3(at.x, kind.x*.5, at.y); float r2 = dot(at,at); p.y -= r2/(2.*${RE}.);
   vec4 mv = modelViewMatrix*vec4(p,1.); float d = length(p-uCam), px = d/uFocal;
   float w = uDots*(1. - smoothstep(${ROUND - 6000}., ${ROUND}., sqrt(r2))); if (kind.z > 5.5 && r2 < 9.0e6) w *= 1.-uCars;
   vec3 W = vec3(.25,.65,.1)*${PEAK}.; float e = dot(textureLod(uTokyo, at/${2 * LIGHT_SPAN}. + .5, 4.).rgb, W), e1 = dot(textureLod(uTokyo, at/${2 * LIGHT_SPAN}. + .5, .8).rgb, W), e2 = dot(textureLod(uTokyo, at/${2 * LIGHT_SPAN}. + .5, 3.5).rgb, W);
-  float u = kind.w/255.; float P = (.4 + 4.2*u*u*u*u*u*u)*exp2(col.a*255./16. - 4.)*${SHARE}*uGain*pow(max(e, .02)/.10, mix(.18, -.55, uLocal))*pow(clamp((e1+.004)/(e2+.004), .08, 4.), uCrisp)*w*(1. - cityHaze(d, uCam.y, p.y).a);
+  // a few strong lamps carry most of the light; from high up more so, as the weak ones sink into the dark
+  float u = kind.w/255., u3 = u*u*u, u6 = u3*u3; float P = mix(.4 + 4.2*u6, (.1 + 9.*u6*u3)*${(1 + (1 - SHARE) * 0.6 / SHARE).toFixed(3)}, uTail)*exp2(col.a*255./16. - 4.)*${SHARE}*uGain*pow(max(e, .02)/.10, mix(.18, -.55, uLocal))*pow(clamp((e1+.004)/(e2+.004), .08, 4.), uCrisp)*w*(1. - cityHaze(d, uCam.y, p.y).a);
+  // from a few km up the main roads are what stands out; the homes between them sink to an even, dim glimmer
+  P *= mix(1., kind.z < .5 ? .75 : kind.z < 3.5 ? 1.75 : kind.z < 4.5 ? 1. : .5*pow(clamp((e2+.004)/(e1+.004), .3, 2.), .8), uRoad);
   float s = max(.72, .22/px), peak = P/(px*px)/(6.2832*s*s);
   float big = clamp(pow(peak/16., .16), 1., 1.55); s *= big; peak = peak/(big*big); peak = peak/(1. + peak/20.);
   vCol = col.rgb*col.rgb*${TINT}/${PEAK}.*uWarm*peak; gl_PointSize = max(s*5.2, 3.); gl_Position = w > .002 ? projectionMatrix*mv : vec4(2.,2.,2.,1.);
@@ -168,7 +174,7 @@ export async function create(engine) {
   const [tokyo, water, meta, roadsB, blocksB, lampsB, marble] = await Promise.all([loader.loadAsync(L + 'tokyo.jpg'), loader.loadAsync(L + 'water.png'), fetch(L + 'water.json').then(q => q.json()), get('roads.bin'), get('blocks.bin'), get('lamps.bin'), loader.loadAsync(L + 'marble.jpg')]);
   const roads = new Float32Array(roadsB), blocks = new Float32Array(blocksB), u = v => ({ value: v });
   Object.assign(tokyo, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 8 }); Object.assign(marble, { colorSpace: THREE.SRGBColorSpace, flipY: false, anisotropy: 4 }); water.anisotropy = 8; cityLight.value = tokyo;
-  const U = { uCam: u(new THREE.Vector3()), uT: u(0), uFocal: u(1300), uGain: u(1), uLocal: u(0), uCrisp: u(0), uWarm: u(new THREE.Vector3(1, 1, 1)), uTokyo: u(tokyo), uDots: u(1), uCars: u(1) };
+  const U = { uCam: u(new THREE.Vector3()), uT: u(0), uFocal: u(1300), uGain: u(1), uLocal: u(0), uCrisp: u(0), uWarm: u(new THREE.Vector3(1, 1, 1)), uTokyo: u(tokyo), uDots: u(1), uCars: u(1), uTail: u(0), uRoad: u(0) };
   const scene = new THREE.Scene(), world = new THREE.Group(); scene.add(world);
 
   // ---- the lamps, nearest the crossing first, so only as many as can be in the picture are drawn
@@ -215,8 +221,8 @@ export async function create(engine) {
   /** Everything that changes with height, in one place. */
   const byHeight = (alt, t) => {
     const l = ln(alt), step = (a, b) => smooth(ln(a), ln(b), l);
-    U.uGain.value = Math.exp(ln(0.55) + (ln(0.66) - ln(0.55)) * smooth(ln(350), ln(16000), l)); U.uLocal.value = 1 - step(700, 9000); cityLight.gain.value = U.uGain.value; U.uCrisp.value = 0.55 * step(1500, 9000); { const k = step(2500, 14000); U.uWarm.value.set(1 + 0.16 * k, 1 - 0.025 * k, 1 - 0.15 * k); } cityLight.pow.value = 0.18 - 0.73 * U.uLocal.value;
-    U.uDots.value = 1 - step(3.0e4, 9.0e4); own.uSolid.value = step(3.0e4, 9.0e4); own.uFar.value = step(1.3e5, 9e5); own.uDusk.value = 1 + 6.7 * smooth(4.2e5, 1.3e6, alt); U.uGain.value *= Math.exp(1.8 * own.uFar.value); U.uCars.value = 1 - step(2500, 5000);
+    U.uGain.value = Math.exp(ln(0.55) + (ln(0.52) - ln(0.55)) * smooth(ln(350), ln(16000), l) - 0.12 * step(4.5e3, 1.5e4) + 0.07 * step(2.6e4, 7.5e4)); U.uLocal.value = 1 - step(700, 9000); cityLight.gain.value = U.uGain.value; U.uCrisp.value = 0.8 * step(1500, 6000) - 0.38 * step(7e3, 2.2e4) + 0.13 * step(3e4, 9e4) + 0.40 * step(1.6e4, 4e4) * (1 - step(9e4, 3e5)); U.uTail.value = step(1800, 9000); U.uRoad.value = step(3500, 9000) * (1 - step(1.7e4, 1.0e5)); { const k = step(2500, 14000) * (1 - step(9e4, 7e5)); U.uWarm.value.set(1 + 0.09 * k, 1 - 0.012 * k, 1 - 0.07 * k); } cityLight.pow.value = 0.18 - 0.73 * U.uLocal.value;
+    U.uDots.value = 1 - step(3.0e4, 9.0e4); own.uSolid.value = step(3.0e4, 9.0e4); own.uFar.value = step(1.3e5, 9e5); own.uDusk.value = 1 + 6.7 * smooth(4.2e5, 1.3e6, alt); U.uGain.value *= Math.exp(2.07 * own.uFar.value); U.uCars.value = 1 - step(2500, 5000);
     B.uBlocks.value = 1.001 - 1.002 * step(2300, 5200); blockMesh.visible = B.uBlocks.value > 0; B.uInner.value = alt < 480 ? 235 : 0;
     lamps.visible = U.uDots.value > 0; lampG.setDrawRange(0, lampsIn(alt < 900 ? 14000 : Math.max(4200, alt * 0.80 + 900)));
   };

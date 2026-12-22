@@ -36,7 +36,11 @@ vec3 room0(vec2 p, vec2 size, vec3 d, float depth, float id, float kind, vec3 lc
   if (t==tz) {                                                    // back wall
     c = (kind<.5 ? vec3(.52,.53,.54) : kind<1.5 ? mix(vec3(.42,.22,.12), vec3(.30,.09,.06), step(.6,tone.x)) : kind<2.5 ? mix(vec3(.33,.32,.305), vec3(.26,.20,.15), step(.5,tone.y)) : mix(vec3(.55,.50,.42), vec3(.42,.45,.5), tone.y))*(.55+.45*q.y/size.y);
     float bay = floor(q.x/1.1), r = h21(vec2(bay, id));
-    if (kind<.5) { c = mix(c, vec3(.20,.21,.23), step(q.y, 1.15)*step(.35,r)); c = mix(c, vec3(.75,.78,.8)*.9, step(.82,r)*step(1.2,q.y)*step(q.y,2.1)*step(.12,fract(q.x/1.1))); }
+    if (kind<.5) { float zone = floor(q.x/3.3 + tone.x), zr = h21(vec2(zone, id+5.)), hy = q.y/size.y, sc = abs(fract(q.x/3.3 + tone.x)-.5)*2.;      // glass offices, tall cupboards, doors and a wash of light from the ceiling lamps
+      c = mix(c, zr<.28 ? vec3(.10,.115,.14) : zr<.5 ? mix(vec3(.30,.21,.13), vec3(.20,.17,.15), tone.z) : zr<.62 ? tone*vec3(.34,.36,.42)+.05 : c, step(q.y, size.y-.55));
+      if (zr<.28) c += vec3(.24,.25,.25)*step(.94, fract(q.x/1.1)) + vec3(.55,.56,.55)*step(abs(q.y-2.15),.05)*step(.35,h11(zone+id)); else if (zr<.5) c *= .72 + .28*step(.05, fract(q.x/.55));
+      c *= mix(.42, 1.35, hy*hy)*(1.15 - .40*sc*sc);
+      c = mix(c, vec3(.20,.21,.23), step(q.y, 1.15)*step(.35,r)); c = mix(c, vec3(.75,.78,.8)*.9, step(.82,r)*step(1.2,q.y)*step(q.y,2.1)*step(.12,fract(q.x/1.1))); }
     else if (kind<1.5) { c *= .7+.6*step(.5,fract(q.x*2.3)); c += vec3(1.6,.85,.35)*smoothstep(.55,.0,length(vec2(fract(q.x/1.9)-.5, (q.y-2.1)*.7)))*.5; float bottle = step(abs(q.y-1.55),.32)*step(.45,r); c = mix(c, mix(vec3(.10,.05,.02), vec3(.55,.30,.10), h21(vec2(floor(q.x*9.), floor(q.y*3.)+id)))*.9, bottle*step(.3,fract(q.x*9.))*smoothstep(.10,.03,px)); }
     else if (kind<2.5) c = stock(q.xy, id, px, c)*(.55+.75*smoothstep(1.2,.1,abs(fract(q.x/2.4)-.5)*2.4)*smoothstep(3.4,1.2,q.y));
     else { c = mix(c, c*.45, step(q.y,.9)*step(.4,r)); c = mix(c, tone*.5+.2, step(.86,r)*step(1.1,q.y)*step(q.y,1.8)); }
@@ -47,6 +51,7 @@ vec3 room0(vec2 p, vec2 size, vec3 d, float depth, float id, float kind, vec3 lc
   } else if (t==ty) { c = kind<.5 ? vec3(.13,.14,.16) : kind<1.5 ? vec3(.17,.10,.06) : kind<2.5 ? (tone.z<.35 ? vec3(.30,.18,.095) : tone.z<.7 ? vec3(.17,.17,.175) : vec3(.36,.345,.32)) : vec3(.26,.18,.11); float sh = fbm(q.xz*1.3+id*9.); c *= .75+.5*sh; c += (kind>1.5?.22:.08)*smoothstep(.5,.0,abs(fract(q.z/2.3)-.5)); }
   else { c = vec3(.40,.39,.37)*(kind<1.5&&kind>.5 ? vec3(.8,.5,.35) : vec3(1.)); if (kind>1.5&&kind<2.5) c = stock(q.zy + vec2(40.,0.), id+3., px*1.6, c*.9)*.85; }
   c *= fall;
+  if (kind<.5) for (int L=0; L<3; L++) { float zf = 1.0 + 2.0*float(L); if (zf > depth-.3 || t*d.z < zf) continue; vec2 f = p + d.xy*(zf/d.z); float e = abs(f.y-(size.y-.20))-.035, run = step(.16, fract(f.x/2.6 + tone.y)); c += vec3(3.4)*smoothstep(aa,-aa,e)*run*(.035/(.035+aa*.6)) + .10*exp(-max(e,0.)*5.)*run; }      // rows of tube lamps seen edge-on
   for (int L=1; L>=0; L--) { float zf = .7 + 1.1*h11(id+float(L)*7.) + 2.6*float(L); if (zf > depth-.4 || t*d.z < zf) continue;
     vec2 f = p + d.xy*(zf/d.z); float w = kind<.5 ? 1.7 : kind<1.5 ? 1.15 : 2.1, s = floor(f.x/w + h11(id*5.+float(L))), x = fract(f.x/w + h11(id*5.+float(L)))*w - w*.5; vec3 h = h23(vec2(s+id*13., float(L)+3.)); float near = 1. - .3*float(L);
     vec3 cloth = mix(vec3(.018,.018,.024), vec3(.16,.145,.13), h.z*h.z*h.z)*near;

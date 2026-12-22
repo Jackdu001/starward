@@ -139,77 +139,37 @@ The ISS054 photo, Eros and Arrokoth files were not used.
 
 ## Stars, Kuiper belt, heliopause, Oort cloud, Alpha Centauri
 
-Scores so far: 5, then 6
+Scores so far: 5, then 6, then 6 (third check, **not passed**, 2026-12-22 2:41 a.m.)
 
-**Good:** Verified improvements on new renders:
-- Oort cloud compression is fixed. At 40.5 s and 44.5 s, re-encoding at 7.5 Mbit/s now gives luma PSNR of 36.4 and 36.9 dB (was 26), and the specks survive as dots.
-- From 44 to 47 s the cloud fits in frame with dark sky around it, the Sun reads, and the label is clear of the words.
-- At 49.0 s the Alpha Centauri frame is handsome: two distinct warm stars with natural glare and a small red Proxima far to one side.
-- The Kuiper view at 28.5 s has real depth and a readable title, and the faint orbit lines are tasteful.
-- In the dive the Sun is now a round star, and the beaded motion blur is gone.
-- tools/check-path.mjs passes.
+**Good:** Third check, rendered fresh: the score is below the bar of 8. tools/check-path.mjs passes. I did not edit any project file.
 
-Housekeeping: my first render command included a stray "rm -rf /nonexistent". A safety check blocked the whole command, so nothing was run or deleted. I re-ran it without the removal. No project files were edited; renders are under out/check-edge-2*.
+What works:
+- The Alpha Centauri close view (48.6-49.4 s) is the best picture in the group. A and B are clearly separate with the right colours, Proxima is small and red far to the side, the glare looks natural and the title reads well. The pair is no longer half cut by the frame edge.
+- The Kuiper belt at 26.5-31 s now has azimuthal clumps and depth, and is calmer behind the heliopause from 34 s.
+- The Oort cloud at 44-46.5 s is softer, with a darker surround, a few comets and a readable title.
+- The outside veil has lost its hard lumpy jellyfish rim.
+- The Milky Way photo is now held after Alpha Centauri, so 50-53 s is no longer pure black.
+- The sampled motion frames (heliopause crossing and Alpha Centauri arrival) show no flicker or jumps in the background.
 
-**Problems at check 2:**
+Status of the earlier defects:
+- Fixed or largely fixed: the jellyfish rim, and the black exit from Alpha Centauri.
+- Partly fixed: the Alpha Centauri arrival and label, the early heliopause boundary, the Kuiper density, and the speckle before the Oort title.
+- Not fixed: the heliopause ribbons, the capsule-shaped stars on exit, the hollow half-faded titles, the salt-and-pepper early sky, and the black dive.
 
-- **blocking, 48.2-48.75 s:** The Alpha Centauri arrival still pops. The title reaches full strength by about 48.4 s over empty sky. At frame 2909 (48.48 s) the pair appears already bright, half cut by the bottom edge, as one capsule-shaped blob. Meanwhile the counter reads 4.40-4.48 ly, then runs back to 4.34. The stars are only clearly separate from about 48.75 to 49.35 s, and are one blob again by 49.45 s. *Fix:* In src/stops/deep.js, ease the look and offset so the pair is already inside the frame, near its final mark, as a faint point by 48.3 s and then grows. Start the glare 'show' ramp in deep.js only once it is on screen. Widen the dist curve so A and B stay resolved until about 49.7 s. Ask the lead to gate the title to about 48.7-49.8 s.
-- **major, 34.1-36.5 s:** The new pass-through threads look like a graphic overlay: smooth, parallel, evenly wide blue and grey silk ribbons, like a curtain or screensaver. They have no grain or depth, they cover the Kuiper ring and Sun, and they look nothing like thin plasma. This is the most artificial-looking picture in the group. *Fix:* In the pass branch of deep-helio.js, cut the intensity to about one third. Break the threads along their length by multiplying with a higher-frequency noise in 'a', so they end and restart. Use two or three wall depths at different scales for parallax, add fine granular texture, and desaturate toward grey-blue. Vary thread width strongly so they are not a set of equal stripes.
-- **major, 31-34 s:** Up to the crossing there is still no visible boundary. At 31, 33 and 34 s the veil cannot be told apart from the Milky Way haze. While the HELIOPAUSE title is up, its ring marker sits on empty sky in the upper right. Stills from 111.6 AU and 119.3 AU are practically identical, then the ribbons switch on just after 120 AU. *Fix:* Start the near-wall term about 1.5 s earlier (around 32.5 s) as very faint structure that grows as the distance to the wall shrinks, peaking at 34 s. Drive its strength from the camera-to-wall distance rather than a time gate. Put the label anchor on a filament that is actually visible.
-- **major, 37-40 s:** From outside, the veil is still a closed bulb with a lumpy bright rim, reading as a jellyfish or soap bubble with a tail. At 37 s it is a muddy blue and brown wash with no readable shape. No title is up when the form finally appears. *Fix:* Feather the rim with a wider, broken w and clamp limb pile-up harder (raise the 18.0 compression factor or clamp per ray). Open and fade the tail side so it cannot close into a capsule. Reduce the brown warm term, which looks dirty at 36-37 s, and fade the 0.85 boost after 35.5 s to about 0.4.
-- **major, 26-36 s:** The Kuiper belt is still neither sparse nor very faint. Specks and soft blobs cover the whole frame at 26.5 and 28.5 s, like snow or lens dust. From 31 to 36 s it is an even, bright grey granular torus that reads like a drawn Saturn ring and dominates the heliopause shot. *Fix:* In deep-kuiper.js, cut the high-inclination and near defocused specks by at least half. Lower beltK to about 0.4 of its current value from 31 to 36 s. Add clumps and gaps in azimuth and a sharper outer edge near 48 AU.
-- **major, 50.3-53 s:** Leaving Alpha Centauri, the frame goes to near-black with small uniform speckle. By 51.5 s it is pure black with hundreds of short faint dashes and a few long thin ones. There is no Milky Way, no depth and no sense of destination, which reads as rain or a screensaver for several seconds. *Fix:* In sky.js, hold the Milky Way photo until the galaxy zone is really on screen (fade about 53-56 s, not by 100 ly). Give near stars a few bright, coloured, large passers-by with strong parallax, and shorten and dim the distant trails so they stay points.
-- **major, 39-43 s:** Between the veil and the Oort title, the frame is uniform speckle edge to edge. At 40.5 s it looks like dust on the sensor, and at 42.8 s like a radial hyperspace or snow effect. At 44-47 s the ball resembles a globular star cluster: identical dots piled toward a bright centre, more dense and glittering than the 'very faint haze' asked for. *Fix:* In deep-oort.js, bring the specks in later and dimmer before 43 s and shorten their trails. Lower speck brightness about 30 percent, let the soft ray-marched haze carry the body, and reduce the inner concentration so there is a darker surround round the Sun.
-- **minor, 49.6-50.3 s:** During the exit, Proxima, the pair and a background star are drawn as short hard capsules or pills (red dash at 49.6 s, white pill at 50.0 s). The beads are gone, but these still look like artefacts. *Fix:* In deep-glare.js, lower brightness in proportion to trail length and taper the trail ends so it reads as blur rather than a solid pill. Slow the exit part of the dist curve a little.
-- **minor, 26.5 s, 48.3 s, 50.0 s:** Half-faded titles still show as hollow outlined lettering (KUIPER BELT, ALPHA CENTAURI). At 26.5 s the Kuiper leader line is nearly invisible against the specks. *Fix:* For the lead, in hud.js: fade fill, stroke and shadow by the same alpha, ideally by drawing the title group to one layer and fading that layer.
-- **minor, 8.6-24.5 s:** The sky is still an even salt-and-pepper speckle. At 8.6 and 15 s no Milky Way is visible, and at 24.5 s it is only just readable, so it would vanish on a phone. *Fix:* In sky.js, lift the diffuse low-frequency term about 1.5-2x (keeping dust lanes dark) and dim the faintest HYG points (m above about 8.5) to cut grain.
-- **minor, 92.2-93.4 s:** The dive is pure black with thin radial dashes and no Milky Way, so it reads as a particle warp effect. The Sun itself is now fine. *Fix:* In sky.js, raise the sky photo gain for 91.6-95 s so the band is faintly present behind the streaks, and soften the streak ends.
-- **minor, 48.75-49.3 s:** The Alpha Centauri leader dot lands in the empty gap between the two stars, next to an unrelated background star, so it seems to label that faint dot. *Fix:* In deep.js, anchor to the brighter star A with a radius that keeps the marker outside its glare, or draw a ring that encircles both stars.
+**Problems at check 3:**
 
-<details><summary>Builder's last report (fix:edge:2)</summary>
-
-SKY + DEEP REPORT
-
-**The voice question ("four swings remain ... camera approaching a body from an awkward side").** I didn't see the message it quotes, so this is my reading. A "swing" is a moment where the view turns quickly. It happens when the camera comes at a planet or asteroid from a direction where it has to whip round to keep it in frame. `check-path` lists such fast turns (for example near Mars, the asteroid and Pluto). I don't know which four were meant, and those stops are outside my files.
-
-**State.** `check-path` and `check-text` pass, and my renders showed no console errors or warnings. I judged stills and contact sheets, not played video. A repeat render differed only in the HUD corner marks.
-
-**Fixed**
-- **Alpha Centauri arrival (blocking):** the pair now appears on its mark from 48.3 s as one faint point, grows, and splits into two. The counter settles from 4.353 to 4.345 instead of jumping to 4.48.
-- **Heliopause crossing:** the smooth ribbons are replaced by dimmer, broken, grainy threads at three depths. They creep in from the edges from about 32.5 s, close over the view and clear by about 36.5 s.
-- **Heliopause from outside:** softer edge, longer fading tail and less brown.
-- **Kuiper belt:** far fewer loose and blurred specks, clumps and gaps, a sharper outer edge, and dimmer once the veil is the subject.
-- **Leaving Alpha Centauri (50.3-54 s):** the near-black stretch is gone. I changed the roll of the Alpha Centauri view, so the turn to the Eagle Nebula now keeps the Milky Way and its dust lanes in view.
-- **Oort cloud:** specks come in later and dimmer with shorter trails, the soft haze carries more of the shape, and the centre is less crowded.
-- **Smaller items:** the Alpha Centauri leader line now stops outside both stars, moving stars are dimmed, the faintest stars are thinned, and the Milky Way light is lifted at 9-21 s.
-
-**Not fully met**
-- The pair stays clearly two until about 49.5 s, not 49.7, because the flight to the pillars in `path.js` takes over.
-- At 49.4-49.6 s the two stars still show short streaks, much dimmer than before.
-- At 37-40 s the veil from outside reads as a soft dim dome. The tail hardly shows because we look from the nose side.
-- The Sun is no longer in the Alpha Centauri shot. That comes with the new roll.
-
-**Checker points I disagree with**
-- **No Milky Way at 8.6 s, 15 s and in the dive:** that is the correct sky. The camera looks 53-83 degrees away from the galaxy's plane there, so brightening it cannot help.
-
-**For the lead**
-1. `src/stops/deep.js` now repeats the Alpha Centauri leg's numbers from `path.js` (47.75-49.0 s, 3000 and 45 AU). If you change that leg, change both.
-2. `hud.js`: half-faded titles still look hollow. Fade fill, stroke and shadow together.
-3. `strings.js`: the Alpha Centauri title could start about 48.4 s (now 48.1).
-4. `src/zones/galaxy.js` is still the stand-in (a large tan disc from about 52 s), so the handover to it is unchecked.
-
-Files changed, all under ``:
-- `src/stops/deep.js`
-- `src/zones/sky.js`
-- `src/zones/deep.js`
-- `src/zones/deep-helio.js`
-- `src/zones/deep-kuiper.js`
-- `src/zones/deep-oort.js`
-- `src/zones/deep-glare.js`
-
-Earlier versions are in `(local temp file)` (`stop-deep.js` there is the old stop file). The `deep-*.js` helpers and `sky.js` were copied there before editing, as was `deep.js`. The latest full-size stills are in `out/sky2f/`; the last Kuiper gap tweak is only in `out/sky2i/`.
-
-</details>
+- **blocking, 33-36.5 s:** The heliopause still reads as a curtain or screensaver. Long wavy blue streaks of similar width wallpaper the whole frame around a dark oval, with brown patches low down. It has no surface, nose, tail or sense of being passed through, only texture that switches to full strength around the edges. It is the most artificial picture in the group. *Fix:* In deep-helio.js, stop drawing full-frame flow lines. Shade one curved wall whose brightness depends on path length through the shell (1/|dot(n,v)| with a clamp), so there is one clear limb or arc that slides across and behind the camera. Cut the thread contrast by at least half, break the threads with higher-frequency noise, keep most of the frame dark and drop the brown term.
+- **major, 31-34 s:** While the HELIOPAUSE title is up there is still no identifiable boundary. The ring marker sits on empty grey Milky Way haze at the upper right at 111.6 AU, 119.3 AU and 133.7 AU, so the label points at nothing. *Fix:* Compute the anchor from a point on the wall that is actually bright on screen (the nose limb or the arc from the fix above) and grow that arc from about 32 s according to camera-to-wall distance.
+- **major, 37-43 s:** From outside, the heliopause is a formless dim blue wash at 37-38 s. It then becomes a small smooth blue ball with a crisp circular edge around the Sun (clear at 1,300 and 4,200 AU), which is exactly the glass-bubble look the brief forbids. It never looks like a stretched shape with a tail. *Fix:* In deep-helio.js, give the outside view a visible blunt nose and a long fading tail (scale the tail axis 2 to 3 times and brighten the limb on the nose side only). Feather the silhouette with noise, and fade the shell out before it is under about 150 px instead of leaving a uniform disc.
+- **major, 49.5-50.3 s:** The exit still looks broken. A, B and their glare slide up out of the top of the frame as short hard pills, the leader line stretches after them, and then the ALPHA CENTAURI title hangs over empty sky for about 0.6 s (roughly 49.6-50.2 s). *Fix:* In src/stops/deep.js, slow the exit and keep the pair in frame while it shrinks. Ask the lead to end the title gate at about 49.6 s. In deep-glare.js, dim in proportion to trail length and taper the ends.
+- **major, 92.2-93.4 s:** The dive is still pure black with radial coloured dashes and no Milky Way. It reads as a hyperspace particle effect. At 92.6 s the Sun is a lone dot at the very bottom edge with almost nothing else in the frame. *Fix:* In sky.js, keep the sky photo faintly visible from 91.6 to 95 s (the current gain is evidently near zero there). Shorten and soften the streaks. Check the Sun's framing against the dive path so it does not sit on the bottom edge.
+- **major, 39-43 s:** The speckle is much reduced, but now these seconds are a near-empty black frame with the Sun dot, a faint Milky Way and one odd clumped comet blob near the bottom (4,200-7,000 AU). There is no sense of an immense cloud arriving, and no title. *Fix:* In deep-oort.js, bring the soft haze in gradually from about 40 s with two or three parallax layers of very faint specks. Replace or remove the clumped blob, which looks like a sprite cluster.
+- **minor, 41-47 s:** The comets have bright heads and clear dust tails at tens of thousands of AU. An astronomer would object, since comets are inactive that far out. They also draw the eye more than the cloud does. *Fix:* In deep-oort.js, draw them as very faint thin orbit streaks without a head or coma, at about a third of the current brightness, or keep any tail only close to the Sun.
+- **minor, 8.6-24.5 s and 50-53 s:** The early sky is still an even salt-and-pepper speckle with no visible Milky Way at 8.6 and 15 s. At 51.5 s the whole sky is covered in fine diagonal hatching, and the few long trails are broken into two segments like '=' marks. *Fix:* In sky.js, lift the diffuse Milky Way term and dim the faintest HYG points. For the trails, stretch each point along its full screen motion per sub-frame so the segments join, and drop trails on the faint stars.
+- **minor, 48.2-48.35 s:** The title is already fading in over empty sky from about 48.1 s. The pair then appears within about two frames (absent at frame 2896, visible at 2898, full glare by 2902), which is a small pop. *Fix:* In deep.js, have the pair visible as a faint point by 48.0 s and ramp its brightness over at least 0.4 s. Ask the lead to start the title at about 48.6 s.
+- **minor, 26.5 s, 48.3 s, 50.0 s:** Half-faded titles still render as hollow outlined lettering (KUIPER BELT, ALPHA CENTAURI). At 26.5 s the Kuiper leader line is broken and barely visible. *Fix:* For the lead, in hud.js: draw the whole title group to one layer and fade that layer with a single alpha.
+- **minor, 26.5-31 s:** The Kuiper belt is still a fairly bright, dense granular band, and uniform specks crowd the top third of the frame at 28.5 s like snow. This is more than the sparse, barely luminous doughnut in the brief. *Fix:* In deep-kuiper.js, lower the brightness about 30 percent and cut the high-inclination and near-camera specks that fill the upper frame.
+- **minor, 48.6-49.4 s:** The leader dot sits just right of star B only, so it reads as naming that one star and not the system. *Fix:* In deep.js, anchor to the midpoint of A and B with a radius that encircles both, or end the leader on a ring around the pair.
 
 ## Pillars of Creation
 

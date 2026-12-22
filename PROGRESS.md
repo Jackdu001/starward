@@ -12,6 +12,7 @@
 - 2026-12-22: all free assets downloaded (618 MB, in `assets/raw`, not committed; `npm run assets` fetches them again).
 - 2026-12-22: foundation built and tested with stand-in shapes: camera path, counter, display, engine, frame saving. `npm run check` tests the path, counter and on-screen text. How to build a zone: `docs/building.md`.
 - 2026-12-22, 2:35 a.m.: four of the five parts have a working version, saved unfinished. Scores out of 10 (pass is 8): Shibuya 5; Earth to Pluto 4; stars to Alpha Centauri 5, then 6; Pillars 5, then 7. **None has passed yet.** The Milky Way part (`src/zones/galaxy.js`) is still a stand-in. Open problems are in `docs/check-notes.md`.
+- 2026-12-22, 2:41 a.m.: stars to Alpha Centauri had its third check: 6 out of 10, **not passed**. Main problem: the heliopause. Reported to Jack; waiting for the decision before fixing that part again. The Milky Way build has started.
 
 ## Next
 1. Finish the parts: fix what is in `docs/check-notes.md`, check again, up to about 5 rounds each. Build the Milky Way part (inside view 50 to 60 s, outside view 80 to 92.6 s).

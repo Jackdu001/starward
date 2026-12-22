@@ -294,7 +294,10 @@ void main(){
     vec3 p = camPos + d*t;
     vec2 ref = toRef(p.xy);
     float G = ground(ref), C = 1.0 - G, mid = oblique*C*smoothstep(740.0, 800.0, ref.x);      // mid: the middle pillar, which we pass at the widest angle
+    // the outline is one drawing pushed back in depth: from the side its smallest nicks would run on as hairs, so it wanders with depth
     vec4 g = geoAt(ref, G);
+    float roam = oblique*C*mix(0.7, 1.0, mid)*(1.0 - smoothstep(0.03, 0.11, abs(g.a)));
+    if (roam > 0.0) { ref += roam*((vec2(vn(p*29.0), vn(p*29.0 + 17.0)) - 0.5)*15.0 + (vec2(vn(p*67.0 + 5.0), vn(p*67.0 + 31.0)) - 0.5)*7.0); g = geoAt(ref, G); }
     float zz = p.z - g.r, th = g.g, sdf = g.a;
     float gap = abs(zz) - th - 0.2, off = -0.2 - sdf;
     if (gap > 0.0 || off > 0.0) { last = max(dt, max(gap*0.45/az, off*0.8/side)); t += last; within = false; continue; }     // empty: stride on
@@ -313,7 +316,9 @@ void main(){
     float m = maskAt(ref + wob*edgeZone*8.0*C, G, lod); if (lit && G > 0.0) m = mix(m, m0, G);
     float dens = smoothstep(-0.012, 0.022, h) * m;
     // close to the outline: the starlight eats the edge into ragged fingers that point back toward the young stars
-    if (sdf < 0.09 && C > 0.0) {
+    // low on the left the photo's cloud simply ends in a clean cut: there it frays out over a third of a light year instead
+    float fray = smoothstep(150.0, 60.0, length((ref - vec2(478.0, 1215.0))*vec2(1.0, 1.35))) * smoothstep(1256.0, 1234.0, ref.y - (ref.x - 478.0)*0.55);
+    if (sdf < 0.09 + 0.28*fray && C > 0.0) {
       vec2 out2 = -vec2(geoAt(ref + vec2(5.0, 0.0), G).a - geoAt(ref - vec2(5.0, 0.0), G).a, geoAt(ref - vec2(0.0, 5.0), G).a - geoAt(ref + vec2(0.0, 5.0), G).a);
       out2 = normalize(out2 + 1e-5);
       float up = smoothstep(-0.35, 0.85, dot(out2, Lx));
@@ -321,21 +326,23 @@ void main(){
       vec3 P = p + (vec3(fbm3(np*8.0+5.0), fbm3(np*8.0+19.0), fbm3(np*8.0+33.0)) - 0.5)*0.13 + (vec3(vn(np*27.0), vn(np*27.0+9.0), vn(np*27.0+21.0)) - 0.5)*0.035;
       float turn = (vn(p*2.6+61.0) - 0.5)*2.2; mat2 Rt = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
       vec2 Lr = Rt*Lx, al = vec2(dot(P.xy, vec2(Lr.y, -Lr.x)), dot(P.xy, Lr));
-      float r1 = fbm3(vec3(al.x*17.0, al.y*15.0, P.z*15.0));
+      float r1 = fbm3(vec3(al.x*17.0 + P.z*13.0, al.y*15.0, P.z*33.0 - al.x*6.0));               // finer in depth than the skin is thick: long blobs would show as the teeth of a comb from the side
       float r2 = vn(P*47.0 + vn(P*19.0)*2.0);
       float er = (0.55 + 0.45*up) * (max(0.0, r1 - 0.40)*0.27 + (r2 - 0.5)*0.034);
+      if (fray > 0.0) er += fray*(0.02 + 0.30*smoothstep(0.30, 0.72, fbm(vec3(p.xy*5.2 + 3.0, p.z*4.0)))*(0.55 + 0.9*r1));
       float sd = sdf - er;
       // the outer skin is thin and patchy
-      float skin = smoothstep(-0.007, 0.012, sd) * mix(sat(0.15 + 1.6*smoothstep(0.33, 0.68, fbm3(np*44.0))), 1.0, smoothstep(0.004, 0.055, sd));
+      float skin = smoothstep(-0.007, 0.012 + 0.10*fray, sd) * mix(sat(0.15 + 1.6*smoothstep(0.33, 0.68, fbm3(np*44.0))), 1.0, smoothstep(0.004, 0.055, sd));
       dens *= mix(skin, 1.0, G);
       float zf = exp(-zz*zz/0.014) * C;
       // the glow standing off the lit edges: broken along its length and bent, or it looks ruled
       vec2 bend = (vec2(fbm3(np*2.7 + 3.0), fbm3(np*2.7 + 47.0)) - 0.5)*0.36;
       vec2 o3 = Rt*out2, Pb = P.xy + bend, along = vec2(dot(Pb, vec2(o3.y, -o3.x)), dot(Pb, o3));
-      float wisp = smoothstep(0.46, 0.80, fbm3(vec3(along.x*10.0, along.y*9.0, 5.0 + P.z*9.0))) * smoothstep(0.36, 0.6, fbm3(vec3(P.xy*5.3, 17.0)));
+      float wisp = smoothstep(0.46, 0.80, fbm3(vec3(along.x*10.0 + P.z*9.0, along.y*9.0, 5.0 + P.z*24.0))) * smoothstep(0.36, 0.6, fbm3(vec3(P.xy*5.3, 17.0 + P.z*14.0)));
       float o1 = min(sd, 0.0);
       float halo = exp(o1/0.022) * (0.4 + 0.9*wisp) + exp(o1/0.085) * wisp * 0.3;
       float outside = 1.0 - smoothstep(-0.006, 0.006, sd);
+      halo *= (1.0 - 0.80*mid) * (1.0 - 0.35*oblique);                     // from the side this glow lies across the flank itself and would look like mould
       vec3 hc = mix(vec3(0.34, 0.80, 0.82), vec3(0.20, 0.34, 0.85), webb);
       col += T * hc * halo * up * zf * dt * az * 3.2 * outside;
       // the thin bright front, where the surface is being boiled off
@@ -344,7 +351,7 @@ void main(){
       float fr = min(front * patchy * up*up * zf * dt * 5.0, max(0.0, 0.55 - frontSum)); frontSum += fr;
       col += T * mix(vec3(1.0, 0.93, 0.50), vec3(0.85, 0.80, 0.68), webb) * fr;
       // evaporating filaments and knots standing off the lit edges
-      float fil = 0.5*smoothstep(0.60, 0.78, fbm(vec3(al.x*26.0, al.y*21.0, P.z*24.0 + 3.0))) * exp(o1/0.035) * outside * up * zf * (1.0 - 0.7*webb);
+      float fil = 0.5*smoothstep(0.60, 0.78, fbm(vec3(al.x*26.0 + P.z*19.0, al.y*21.0, P.z*48.0 + 3.0))) * exp(o1/0.035) * outside * up * zf * (1.0 - 0.7*webb);
       if (fil > 0.01) {
         float fa = 1.0 - exp(-fil*dt*22.0);
         col += T * fa * mix(vec3(0.20, 0.12, 0.07), vec3(0.62, 0.62, 0.36), smoothstep(0.5, 0.75, r2)*exp(o1/0.04));
@@ -372,11 +379,11 @@ void main(){
         rimK = (1.0 - smoothstep(0.003, 0.028, sdf)) * smoothstep(0.0, 0.85, dot(out2, Lx)) * C * (1.0 - mid);
         // a flank the photo never saw: its colour would be one row of pixels drawn out into stripes
         if (oblique*C > 0.0) {
-          const vec2 wx = vec2(7.0, 0.0), wy = vec2(0.0, 7.0);
-          vec4 w1 = geoAt(ref + wx, G), w2 = geoAt(ref - wx, G), w3 = geoAt(ref + wy, G), w4 = geoAt(ref - wy, G);
-          vec2 sl = vec2(w1.r+w1.g-w2.r-w2.g, w3.r+w3.g-w4.r-w4.g) * (110.0/7.0);
-          wall = oblique * C * smoothstep(0.85, 0.50, inversesqrt(1.0 + dot(sl, sl))) * mix(0.35, 1.0, smoothstep(740.0, 800.0, ref.x));
-          edgeOn = wall * smoothstep(0.24, 0.10, sdf) * smoothstep(0.0, 0.4, -dot(out2, normalize(d.xy)));
+          const vec2 wx = vec2(15.0, 0.0), wy = vec2(0.0, 15.0); vec2 rs = toRef(p.xy);                  // measured broadly, or small nicks leave bright scratches
+          vec4 w1 = geoAt(rs + wx, G), w2 = geoAt(rs - wx, G), w3 = geoAt(rs + wy, G), w4 = geoAt(rs - wy, G);
+          vec2 sl = vec2(w1.r+w1.g-w2.r-w2.g, w3.r+w3.g-w4.r-w4.g) * (110.0/15.0), ow = vec2(w2.a - w1.a, w3.a - w4.a); float sure = smoothstep(0.02, 0.07, length(ow));        // along the middle of the column no side is the nearest one
+          wall = oblique * C * smoothstep(0.92, 0.55, inversesqrt(1.0 + dot(sl, sl))) * mix(0.35, 1.0, smoothstep(740.0, 800.0, ref.x));
+          edgeOn = wall * smoothstep(0.24, 0.10, sdf) * smoothstep(0.0, 0.5, -dot(ow/(length(ow) + 1e-5), normalize(d.xy))) * sure;
           // the colour for it comes from the middle of the column, never from the sky beside it
           in0 = ref; for (int k = 0; k < 5; k++) { vec2 gr = vec2(geoAt(in0 + wx, G).a - geoAt(in0 - wx, G).a, geoAt(in0 + wy, G).a - geoAt(in0 - wy, G).a); in0 += gr/(length(gr) + 0.02)*13.0; }
         }
@@ -388,7 +395,7 @@ void main(){
       // thin gas in infrared: one colour per ray, so a feature of the photo cannot smear along it
       if (lit) cr = mix(cr, ref0, max(max(webb, G), oblique*(1.0 - mid)));
       float brow = oblique*C*(1.0 - smoothstep(0.015, 0.075, sdf));                        // the turned edge: rows of pixels drawn out along the line of sight, which looks like fur
-      cr += brow*(vec2(fbm3(np*13.0 + 71.0), fbm3(np*13.0 + 83.0)) - 0.5)*44.0;
+      cr += brow*(vec2(fbm3(np*13.0 + 71.0), fbm3(np*13.0 + 83.0)) - 0.5)*mix(18.0, 40.0, mid);
       float lodc = lod + max(max(2.6*wall, 0.7*mid), 2.6*brow);                           // a steep wall seen from the side: its few photo pixels would show as lines
       vec3 H = hubbleAt(cr, G, lodc);
       vec3 c = H; float thin = 1.0;

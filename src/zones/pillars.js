@@ -12,7 +12,7 @@ import { SCREEN_VERT, SKY_FRAG, BAND_FRAG, SOLID_FRAG, FIELD_VERT, FIELD_FRAG, V
 const DIR = '/assets/large/pillars/';
 const ref = (u, v, z) => [(u - 767) / 220, (800 - v) / 220, z];
 // What the callouts point at (photo px and depth in light years).
-const POINTS = { pillars: [ref(905, 440, 0.75), 0], starlight: [ref(668, 232, -0.55), 0], nursery: [ref(890, 491, 0.82), 0], webb: [ref(598, 345, -0.6), 0] };
+const POINTS = { pillars: [ref(905, 440, 0.75), 0], starlight: [ref(666, 241, -0.62), 0], nursery: [ref(890, 491, 0.82), 0], webb: [ref(474, 318, -0.62), 0] };
 
 async function texture(renderer, file, srgb = true) {
   const t = await new THREE.TextureLoader().loadAsync(DIR + file);
@@ -194,9 +194,9 @@ export async function create(engine) {
       sky.uniforms.infra.value = smooth(75.6, 78.4, t) * (1 - smooth(79.7, 80.9, t));
       volume.uniforms.dusk.value = leaving ? smooth(15, 52, dist) : 0; volume.uniforms.away.value = leaving ? smooth(11.5, 22, dist) : 0;
       // our own deep sky: black close in, then the Milky Way behind the nebula, until the galaxy zone's disk takes over
-      const cover = leaving ? 1 - smooth(80.8, 82.1, t) : sky.uniforms.enclose.value, B = band.uniforms;
-      B.cover.value = cover * smooth(54, 55.6, t); B.level.value = leaving ? smooth(10.6, 20, dist) * (1 + 0.8 * smooth(26, 60, dist)) * Math.max(cover, 0.45 * (1 - smooth(81.7, 82.7, t))) : cover * smooth(15, 42, dist) * smooth(54, 55.6, t);       // its light lingers a little over the dim first view of the disk B.lod.value = Math.max(0, Math.log2(ctx.fov / engine.height / (360 / 8192)) - 0.2);
-      const Q = fieldMat.uniforms; Q.gain.value = leaving ? smooth(10.6, 22, dist) * (3 - 1.6 * smooth(34, 90, dist)) * (1 - smooth(81.3, 82.8, t)) : 1.3 * smooth(15, 30, dist) * (1 - smooth(45, 140, dist)); Q.dist.value = dist; Q.f.value = engine.height / 2 / Math.tan(ctx.fov * DEG / 2);
+      const cover = leaving ? 1 - smooth(81.15, 82.1, t) : sky.uniforms.enclose.value, B = band.uniforms;
+      B.cover.value = cover * smooth(54, 55.6, t); B.level.value = leaving ? smooth(10.6, 20, dist) * (1 + 0.8 * smooth(26, 60, dist) + 0.55 * smooth(38, 75, dist)) * Math.max(cover, 0.24 * (1 - smooth(82.1, 83.0, t))) : cover * smooth(15, 42, dist) * smooth(54, 55.6, t);       // its light lingers a little over the dim first view of the disk B.lod.value = Math.max(0, Math.log2(ctx.fov / engine.height / (360 / 8192)) - 0.2);
+      const Q = fieldMat.uniforms; Q.gain.value = leaving ? smooth(10.6, 22, dist) * (3 + 1.3 * smooth(80, 80.35, t) * (1 - smooth(80.5, 81, t)) - 1.6 * smooth(34, 70, dist) + 0.55 * smooth(81.0, 81.3, t)) * (1 - smooth(81.3, 82.4, t)) : 1.3 * smooth(15, 30, dist) * (1 - smooth(45, 140, dist)); Q.dist.value = dist; Q.f.value = engine.height / 2 / Math.tan(ctx.fov * DEG / 2);
       const face = Math.max(smooth(20, 45, off), smooth(150, 700, dist));
       const c = ctx.camera(0.02, 2e5);
       shared.invProj.value.copy(c.projectionMatrixInverse);
@@ -212,7 +212,7 @@ export async function create(engine) {
       // far away the whole nebula is a small glowing patch: lift it so it reads against the stars
       for (const s of [backStars, frontStars, clusterStars, glow, fieldBehind, fieldBefore]) { s.pts.matrix.copy(turned).setPosition(...mul(toM16, dist / Math.hypot(...toM16))); s.pts.matrixWorldNeedsUpdate = true; }
       // the photos' stars wait until the pillars stand solid, and go again as they shrink
-      starU.gain.value = leaving ? 1 - smooth(16, 60, dist) : 1 - smooth(22, 40, dist);
+      starU.gain.value = leaving ? 1 - smooth(18, 64, dist) : 1 - smooth(22, 40, dist);
       starU.thin.value = smooth(79.9, 80.9, t);                              // the faint crowd goes first
       starU.title.value = smooth(75.6, 76.2, t) * (1 - smooth(79.0, 79.5, t));
       sky.uniforms.backdrop.value = leaving ? 1 - smooth(14, 85, dist) : 1;

@@ -254,6 +254,17 @@ const bgH = background('bg_hubble.jpg', (u, v, o) => sample(hub, u * HS, v * HS,
     for (const [dx, dy] of offs) { const X = x + dx, Y = y + dy, j = Y * BW + X; if (X < 0 || Y < 0 || X >= BW || Y >= BH || hole[j]) continue; for (let c = 0; c < 3; c++) im[i * 3 + c] = clamp(im[i * 3 + c] + (chan[c][j] - lo[c][j]) * soft[i], 0, 255); break; } }
   log(`  red leftovers filled: ${(hole.reduce((s, v) => s + v, 0) / N * 100).toFixed(2)}% of the sky`);
 }
+{ // hair-thin strokes, dots and dark nicks of any colour (spikes of the stars taken out): gas has nothing this fine, so
+  // whatever stands out from the gas a few pixels either side is brought back to it
+  const N = BW * BH, im = bgH.img; let touched = 0;
+  const L = new Float32Array(N); for (let i = 0; i < N; i++) L[i] = im[i * 3] * .35 + im[i * 3 + 1] * .4 + im[i * 3 + 2] * .25;
+  const s = box(L, BW, BH, 1), calm = blur(L, BW, BH, 7), open = blur(morph(morph(s, BW, BH, 6, false), BW, BH, 6, true), BW, BH, 3), shut = blur(morph(morph(s, BW, BH, 6, true), BW, BH, 6, false), BW, BH, 3);
+  const up = s.map((v, i) => v - open[i]), down = s.map((v, i) => shut[i] - v), usual = blur(up, BW, BH, 40), usualD = blur(down, BW, BH, 40);                         // the grain of open gas has its own small ups and downs: only what beats those counts
+  const k = new Float32Array(N); for (let i = 0; i < N; i++) k[i] = Math.max(smooth(8, 14, up[i] - usual[i] * 1.3), smooth(9, 15, down[i] - usualD[i] * 1.3));
+  const w = blur(morph(k, BW, BH, 3, true), BW, BH, 2), lo = [0, 1, 2].map(c => { const a = new Float32Array(N); for (let i = 0; i < N; i++) a[i] = im[i * 3 + c]; return blur(a, BW, BH, 9); });
+  for (let i = 0; i < N; i++) { const f = Math.min(1, w[i] * 1.3); if (f < .02) continue; touched++; const lum = Math.min(open[i] + usual[i], calm[i]) / Math.max(1, calm[i]); for (let c = 0; c < 3; c++) { const grain = clamp(L[i] - s[i], -4, 4); im[i * 3 + c] = clamp(im[i * 3 + c] * (1 - f) + (lo[c][i] * lum + grain) * f, 0, 255); } }
+  log(`  fine strokes calmed: ${(touched / N * 100).toFixed(2)}% of the sky`);
+}
 write('bg_hubble.jpg', BW, BH, bgH.img);
 
 // ---------- Webb: line it up with Hubble ----------

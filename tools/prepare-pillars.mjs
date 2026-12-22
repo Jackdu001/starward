@@ -1,6 +1,7 @@
 // Turns the Hubble and Webb pillar photos into the pieces the pillars zone draws:
 //   hubble.jpg / webb.jpg  star-free colour of the pillar area      mask.png  where the pillars are
-//   bg_hubble.jpg / bg_webb.jpg  the sky behind, pillars painted out  geo.json  depth and thickness of the gas
+//   bg_hubble.jpg / bg_webb.jpg  the sky behind, pillars painted out  geo.bin  depth and thickness of the gas
+//   ground_hubble.jpg / ground_webb.jpg / ground_mask.png / ground_geo.bin  the ridge of dust they stand on (from Webb)
 //   stars.json  every star lifted out of both photos
 // Run: node tools/prepare-pillars.mjs        (needs ffmpeg; no packages)
 import fs from 'node:fs'; import path from 'node:path'; import { execFileSync, spawnSync } from 'node:child_process';
@@ -79,10 +80,51 @@ function liftStars(im, { thresh, radius, big = [], halo = 0.75, keep = () => tru
     const m = Math.max(...c) || 1; for (let i = stars.length - 1; i >= 0; i--) if (Math.hypot(stars[i].x - cx, stars[i].y - cy) < r * 1.3) stars.splice(i, 1);
     stars.push({ x: cx, y: cy, c: c.map(v => v / m), f: r * r * 0.14, peak: 1, spike: len });
     paint(cx, cy, r);
-    for (const a of angles) for (let s = r * 0.7; s < len; s += 1.5) paint(cx + Math.cos(a) * s, cy + Math.sin(a) * s, Math.max(2.2, r * 0.16 * (1 - s / len)));
+    for (const a of angles) for (let s = r * 0.7; s < len; s += 1.5) paint(cx + Math.cos(a) * s, cy + Math.sin(a) * s, Math.max(len > 500 ? 9 : 3, r * 0.16 * (1 - s / len)));
   }
   inpaint(d, w, h, known);
   return stars;
+}
+
+/** Gives filled-in places the fine grain of real gas a little way off, or they show as smooth dots. */
+function regrain(im, w, h, hole, r, k, ok) {
+  const n = w * h, soft = box(hole, w, h, r), ch = [0, 1, 2].map(c => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = im[i * 3 + c]; return a; }), low = ch.map(a => blur(a, w, h, r * 2 + 1));
+  const offs = [[23, 9], [-21, 14], [11, -26], [-31, -17], [47, 5], [-8, 44], [70, -31], [-66, 38]].map(p => p.map(v => Math.round(v * k)));
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = y * w + x; if (soft[i] < .02 || (ok && !ok[i])) continue;
+    for (const [dx, dy] of offs) { const X = x + dx, Y = y + dy, j = Y * w + X; if (X < 0 || Y < 0 || X >= w || Y >= h || soft[j] > .02 || (ok && !ok[j])) continue; for (let c = 0; c < 3; c++) im[i * 3 + c] = clamp(ch[c][i] + (ch[c][j] - low[c][j]) * soft[i], 0, 255); break; } }
+}
+/** Takes the last stars out of a Webb picture, spikes and all: small things bluer or brighter than the gas round them. k: px per ref px; spots: [x, y, radius] to clear by hand;
+ *  min: how far above its surroundings (narrow, wide, all light) something must stand to count; white: least blue against red. */
+function wipeStars(im, w, h, k, ok, { spots = [], keep = null, min = [14, 34, 32], grow = 3, white = .42 } = {}) {
+  const n = w * h, B = new Float32Array(n), L = new Float32Array(n), R = v => Math.max(1, Math.round(v * k)), open = (a, r) => morph(morph(a, w, h, r, false), w, h, r, true);
+  for (let i = 0; i < n; i++) { B[i] = im[i * 3 + 2]; L[i] = im[i * 3] * .4 + im[i * 3 + 1] * .4 + B[i] * .2; }
+  const bs = box(B, w, h, 1), o1 = open(bs, R(5)), o2 = open(bs, R(16)), l1 = open(L, R(3)), bad = new Float32Array(n);
+  for (let i = 0; i < n; i++) bad[i] = B[i] > white * im[i * 3] && (bs[i] - o1[i] > min[0] || bs[i] - o2[i] > min[1] || L[i] - l1[i] > min[2]) ? 1 : 0;
+  for (const [cx, cy, r] of spots) for (let y = Math.max(0, cy - r | 0); y <= Math.min(h - 1, cy + r); y++) for (let x = Math.max(0, cx - r | 0); x <= Math.min(w - 1, cx + r); x++) if ((x - cx) ** 2 + (y - cy) ** 2 < r * r) bad[y * w + x] = 1;
+  const hole = morph(bad, w, h, R(grow), true), known = new Float32Array(n);
+  for (let i = 0; i < n; i++) { if (keep && keep(i % w, i / w | 0)) hole[i] = 0; known[i] = (!ok || ok[i]) && !hole[i] ? 1 : 0; }
+  inpaint(im, w, h, known); regrain(im, w, h, hole, R(2), k, ok);
+}
+
+const h2 = (x, y, s) => { let n = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(s, 974634777); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+const vn2 = (x, y, s) => { const a = Math.floor(x), b = Math.floor(y), u = x - a, v = y - b, p = u * u * (3 - 2 * u), q = v * v * (3 - 2 * v); return (h2(a, b, s) * (1 - p) + h2(a + 1, b, s) * p) * (1 - q) + (h2(a, b + 1, s) * (1 - p) + h2(a + 1, b + 1, s) * p) * q; };
+const fb2 = (x, y, s, n = 5) => { let v = 0, a = 0.5, t = 0; for (let i = 0; i < n; i++) { v += a * vn2(x, y, s + i * 7); t += a; const X = x * 1.62 - y * 1.21 + 3.1; y = x * 1.21 + y * 1.62 + 1.7; x = X; a *= 0.52; } return v / t; };
+/** Carries real gas on past the edge of a photo, without mirroring: pieces of it laid over a triangle grid, each from its own
+ *  place (srcs), turned and scaled its own way. Returns (x, y) => how much brighter or darker than average the gas is there. */
+function quilt(L, w, h, srcs, cell, r, ok = null) {
+  const o = ok ?? new Float32Array(w * h).fill(1), wide = blur(o, w, h, r), sum = blur(L.map((v, i) => v * o[i]), w, h, r), lo = sum.map((v, i) => v / Math.max(.02, wide[i])), safe = ok ? blur(morph(ok, w, h, 40, false), w, h, 22) : o, K = Math.sqrt(3) / 2;
+  return (x, y) => {
+    const wx = (fb2(x / 190, y / 190, 5, 3) - .5) * 130, wy = (fb2(x / 190, y / 190, 25, 3) - .5) * 130;
+    const gy = (y + wy) / (cell * K), gx = (x + wx) / cell - gy * .5, cx = Math.floor(gx), cy = Math.floor(gy), fx = gx - cx, fy = gy - cy;
+    const cor = fx + fy < 1 ? [[cx, cy, 1 - fx - fy], [cx + 1, cy, fx], [cx, cy + 1, fy]] : [[cx + 1, cy + 1, fx + fy - 1], [cx, cy + 1, 1 - fx], [cx + 1, cy, 1 - fy]];
+    let d = 0, s2 = 1e-9;
+    for (const [px, py, w0] of cor) {
+      const s = srcs[(h2(px, py, 3) * srcs.length) | 0], an = (h2(px, py, 4) - .5) * 2.2 - .25, sc = .55 + .35 * h2(px, py, 6), dx = (x + wx - (px + py * .5) * cell) * sc, dy = (y + wy - py * cell * K) * sc, c = Math.cos(an), q = Math.sin(an);
+      const j = clamp(s[1] + q * dx + c * dy | 0, 0, h - 1) * w + clamp(s[0] + c * dx - q * dy | 0, 0, w - 1), k = w0 ** 2.4 * (safe[j] + .001);
+      d += (L[j] / Math.max(24, lo[j]) - 1) * k; s2 += k * k;
+    }
+    return clamp(d / Math.sqrt(s2), -.7, .8);
+  };
 }
 
 // ---------- the Hubble frame ----------
@@ -91,11 +133,26 @@ const RW = 1534, RH = 1600, DEG = Math.PI / 180;
 log('reading Hubble');
 const HS = 3, hub = read('hubble_heic1501a.jpg', RW * HS, RH * HS);
 const spikes4 = [45, 135, 225, 315].map(a => a * DEG);
-const hubBig = [[161, 427, 44, 205], [470, 80, 25, 95], [632, 591, 34, 125], [625, 505, 17, 40], [365, 68, 16, 34], [405, 151, 16, 34], [1068, 127, 16, 34], [1013, 194, 18, 40], [112, 262, 12, 26], [245, 462, 15, 30], [293, 437, 15, 30], [800, 1507, 10, 28], [1437, 1397, 10, 30], [1350, 1186, 9, 22], [1491, 1086, 8, 20], [177, 562, 9, 22], [288, 1470, 8, 20]].map(([x, y, r, l]) => [x * HS, y * HS, r * HS, l * HS, spikes4]);
+const hubBig = [[161, 427, 44, 205], [470, 80, 25, 95], [631, 590, 38, 215], [625, 505, 17, 40], [365, 68, 16, 34], [405, 151, 16, 34], [1068, 127, 16, 34], [1013, 194, 18, 40], [112, 262, 12, 26], [245, 462, 15, 30], [293, 437, 15, 30], [800, 1507, 10, 28], [1437, 1397, 10, 30], [1350, 1186, 9, 22], [1491, 1086, 8, 20], [177, 562, 9, 22], [288, 1470, 8, 20]].map(([x, y, r, l]) => [x * HS, y * HS, r * HS, l * HS, spikes4]);
 // The red newborn star and the lit knots at the middle pillar's head are gas, not stars to be lifted.
 const knot = (x, y) => Math.hypot(x / HS - 892, y / HS - 478) < 48;
 // Two passes: mid-sized pink and orange stars first (colour test keeps gas knots), then the pinpoints.
 const hubStars = [...liftStars(hub, { thresh: 0.17, radius: 20, big: hubBig, halo: 1.0, keep: (c, x, y, peak, fill, long) => c[0] > 0.95 && c[2] > 0.25 && peak > 0.27 && fill > 0.55 && long < 1.45 && !knot(x, y) }), ...liftStars(hub, { thresh: 0.14, radius: 8, halo: 1.0, keep: (c, x, y) => !knot(x, y) })].map(s => ({ ...s, x: s.x / HS, y: s.y / HS, f: s.f / (HS * HS), spike: s.spike / HS }));
+{ // stars that were left in: Hubble's are pink all round, which no gas here is
+  const w = hub.w, h = hub.h, n = w * h, d = hub.d, M = new Float32Array(n); for (let i = 0; i < n; i++) M[i] = (d[i * 3] + d[i * 3 + 2]) / 2 - d[i * 3 + 1];
+  const ms = box(M, w, h, 1), op = morph(morph(ms, w, h, 15, false), w, h, 15, true), bad = new Float32Array(n); for (let i = 0; i < n; i++) bad[i] = ms[i] - op[i] > 20 && !knot(i % w, i / w) ? 1 : 0;
+  const shut = morph(morph(bad, w, h, 8, true), w, h, 8, false), star = new Float32Array(n), seen = new Uint8Array(n), stack = []; let more = 0;
+  for (let s = 0; s < n; s++) { if (!shut[s] || seen[s]) continue; stack.length = 0; stack.push(s); seen[s] = 1; let sx = 0, sy = 0, sw = 0, m = 0, top = 0, pink = 0, x0 = w, x1 = 0, y0 = h, y1 = 0; const c = [0, 0, 0], px = [];
+    while (stack.length) { const i = stack.pop(), x = i % w, y = i / w | 0, l = (d[i * 3] + d[i * 3 + 1] + d[i * 3 + 2]) / 765, q = l * l * l; m++; px.push(i); pink = Math.max(pink, ms[i] - op[i]); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); top = Math.max(top, l); sx += x * q; sy += y * q; sw += q; for (let k = 0; k < 3; k++) c[k] += d[i * 3 + k] * q; for (const j of [i - 1, i + 1, i - w, i + w]) if (j >= 0 && j < n && shut[j] && !seen[j]) { seen[j] = 1; stack.push(j); } }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+    if (m < 24 || top < .52 || pink < 42 || Math.max(bw, bh) > 1.7 * Math.min(bw, bh)) continue; for (const i of px) star[i] = 1; const x = sx / sw / HS, y = sy / sw / HS, k = Math.max(...c); if (hubStars.some(t => Math.hypot(t.x - x, t.y - y) < 4)) continue;
+    hubStars.push({ x, y, c: c.map(v => v / k), f: Math.min(60, m * .45) / (HS * HS), peak: Math.min(1, top), spike: m > 900 ? Math.min(40, Math.sqrt(m) * .5) : 0 }); more++; }
+  const hole = morph(star, w, h, 7, true), known = new Float32Array(n); for (let i = 0; i < n; i++) known[i] = 1 - hole[i]; inpaint(d, w, h, known); regrain(d, w, h, hole, 4, 2.4);
+  log(`  pink stars that were left: ${more}`); }
+{ // three leftovers cleared by hand: a big star's glare with its spikes, and two dark holes in the photo
+  const w = hub.w, h = hub.h, hole = new Float32Array(w * h), known = new Float32Array(w * h);
+  for (const [cx, cy, r, arm] of [[800, 1508, 34, 58], [911, 1384, 16, 0], [905, 1423, 6, 0]]) for (let y = (cy - 60) * HS; y < Math.min(h, (cy + 60) * HS); y++) for (let x = (cx - 60) * HS; x < (cx + 60) * HS; x++) { const X = x / HS - cx, Y = y / HS - cy, d = Math.hypot(X, Y); if (d < r || (d < arm && Math.abs(Math.abs(X) - Math.abs(Y)) < 5)) hole[y * w + x] = 1; }
+  for (let i = 0; i < w * h; i++) known[i] = 1 - hole[i]; inpaint(hub.d, w, h, known); regrain(hub.d, w, h, hole, 5, 5); }
 log(`Hubble stars lifted: ${hubStars.length}`);
 
 // ---------- pillar outline ----------
@@ -125,10 +182,11 @@ function fillPoly(mask, W, H, poly, s, v = 1) {
     xs.sort((a, b) => a - b); for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.max(0, Math.round(xs[i])); x < Math.min(W, Math.round(xs[i + 1])); x++) mask[y * W + x] = v; }
 }
 
-// The pillar area runs 320 ref px below the photo, so the base can fade out instead of stopping at a straight edge.
+// The pillar area runs 320 ref px below the photo, where the ground takes over.
 const CH = 1920, MS = 2560 / RW, MW = 2560, MH = Math.round(CH * MS);
-/** Colour of the pillar area at a ref position; below the photo it mirrors upward, gently bent so no mirror line shows. */
-const coreRef = (u, v, o) => { if (v > RH - 1) { const k = v - (RH - 1); u += Math.sin(v * 0.017) * Math.min(k, 60) * 0.3; v = RH - 1 - k; } return sample(hub, u * HS, v * HS, o); };
+/** Colour of the pillar area at a ref position; below the photo it is the ground's. */
+let under = null;                                                // the ground's picture, once there is one
+const coreRef = (u, v, o) => under && v > 1500 ? under(u, v, o) : sample(hub, u * HS, Math.min(v, RH - 1) * HS, o);
 log('matting');
 const guide = new Uint8Array(MW * MH * 3); { const o = [0, 0, 0]; for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) { coreRef((x + .5) / MS, (y + .5) / MS, o); guide.set(o.map(v => v + 0.5 | 0), (y * MW + x) * 3); } }
 const poly = new Float32Array(MW * MH); fillPoly(poly, MW, MH, outline, MS); for (const g of globules) fillPoly(poly, MW, MH, g, MS);
@@ -149,57 +207,13 @@ function guided(p, r, eps) {
 const q = guided(poly, 16, 6e-4);
 const inner = morph(poly, MW, MH, 24, false), outer = morph(poly, MW, MH, 16, true);
 const matte = new Float32Array(MW * MH); for (let i = 0; i < MW * MH; i++) matte[i] = inner[i] > 0.5 ? 1 : outer[i] < 0.5 ? 0 : smooth(0.4, 0.8, q[i]);
-{ const b = new Uint8Array(MW * MH); for (let i = 0; i < b.length; i++) b[i] = matte[i] * 255 + 0.5; write('mask.png', MW, MH, b, 'gray'); }
 
-// ---------- depth and thickness ----------
-log('depth');
-const GS = 1024 / RW, GW = 1024, GH = Math.round(CH * GS), n = GW * GH;
-const shrink = (a) => { const o = new Float32Array(n); for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { let s = 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) s += a[Math.min(MH - 1, ((y + (j + .5) / 3) / GH * MH) | 0) * MW + Math.min(MW - 1, ((x + (i + .5) / 3) / GW * MW) | 0)]; o[y * GW + x] = s / 9; } return o; };
-const M = shrink(matte);
-// Signed distance to the outline, ref px (positive inside).
-function dist(inside) {
-  const d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = inside(i) ? 1e6 : 0;
-  const pass = (dir) => { for (let k = 0; k < n; k++) { const i = dir > 0 ? k : n - 1 - k, x = i % GW, y = i / GW | 0; if (!d[i]) continue; for (const [dx, dy, c] of [[-1, 0, 1], [0, -1, 1], [-1, -1, 1.4142], [1, -1, 1.4142]]) { const X = x + dx * dir, Y = y + dy * dir; if (X >= 0 && Y >= 0 && X < GW && Y < GH) d[i] = Math.min(d[i], d[Y * GW + X] + c); } } };
-  pass(1); pass(-1); pass(1); return d;
-}
-const din = dist(i => M[i] > 0.5), dout = dist(i => M[i] <= 0.5), sdf = new Float32Array(n); for (let i = 0; i < n; i++) sdf[i] = (din[i] - dout[i]) / GS;
-// Each part of the cloud: outline, depth toward Earth (ly) at its bottom and top, greatest half-thickness (ly), opacity.
-// The left and right pillars point away from us and the middle one tips toward us; the base is nearest.
-const parts = [
-  { p: [[300, 0], [800, 0], [800, 640], [640, 900], [300, 900]], z: [900, -0.1, 200, -0.75], r: 0.42, o: 1 },
-  { p: [[300, 790], [520, 760], [700, 900], [760, 1150], [600, 1210], [300, 1200]], z: [1200, 0.3, 790, 0.15], r: 0.6, o: 1 },
-  { p: [[800, 400], [990, 400], [1000, 560], [925, 700], [930, 1200], [700, 1200], [720, 850]], z: [1200, 0.2, 420, 0.8], r: 0.4, o: 1 },
-  { p: [[960, 640], [1200, 640], [1200, 1010], [1010, 1040], [1000, 820], [925, 800], [925, 750]], z: [1040, -0.2, 660, -0.5], r: 0.24, o: 1 },
-  { p: [[925, 790], [1010, 820], [1010, 1040], [1200, 1000], [1100, 1200], [930, 1200]], z: [1200, -0.05, 800, -0.3], r: 0.2, o: 0.72 },
-  { p: [[0, 1200], [700, 1190], [1150, 1180], [1200, 1915], [0, 1915]], z: [1800, 0.85, 1200, 0.35], r: 0.75, o: 0.97 },
-  { p: [[1200, 1340], [1420, 1340], [1420, 1540], [1090, 1540], [1090, 1340]], z: [1540, 0.6, 1340, 0.6], r: 0.05, o: 1 },
-];
-const zc = new Float32Array(n), R = new Float32Array(n).fill(0.3), O = new Float32Array(n).fill(1), W = new Float32Array(n);
-for (const s of parts) { const m = new Float32Array(n); fillPoly(m, GW, GH, s.p, GS); for (let i = 0; i < n; i++) if (m[i]) { const v = (i / GW | 0) / GS, k = clamp((v - s.z[0]) / (s.z[2] - s.z[0])); zc[i] = s.z[1] + (s.z[3] - s.z[1]) * k; R[i] = s.r; O[i] = s.o; W[i] = 1; } }
-// Blend between parts, then spread the values past the outline so the soft edge has a depth too.
-const spread = (a, r) => { const num = new Float32Array(n), den = new Float32Array(n); for (let i = 0; i < n; i++) { const k = W[i] * (M[i] > 0.3 ? 1 : 0.001); num[i] = a[i] * k; den[i] = k; } const N = blur(num, GW, GH, r), D = blur(den, GW, GH, r), Nw = blur(num, GW, GH, r * 6), Dw = blur(den, GW, GH, r * 6); return N.map((v, i) => D[i] > 1e-4 ? v / D[i] : Dw[i] > 1e-7 ? Nw[i] / Dw[i] : 0); };
-const zs = spread(zc, 9), rs = spread(R, 7), os = spread(O, 6);
-// Relief from the photo: lit knots stand forward, dark lanes sit back.
-const lum = new Float32Array(n); { const o = [0, 0, 0]; for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { coreRef((x + .5) / GS, (y + .5) / GS, o); lum[y * GW + x] = (o[0] * .4 + o[1] * .4 + o[2] * .2) / 255; } }
-const l1 = blur(lum, GW, GH, 2), l2 = blur(lum, GW, GH, 14);
-const geo = new Float32Array(n * 4);
-const T0 = new Float32Array(n); for (let i = 0; i < n; i++) { const d = Math.max(0, sdf[i]) / 220, r = Math.max(0.05, rs[i]), k = Math.min(1, d / r); T0[i] = 0.018 + 0.95 * r * Math.sqrt(1 - (1 - k) ** 2); }
-const T = blur(T0, GW, GH, 3);
-for (let i = 0; i < n; i++) { geo[i * 4] = zs[i] + clamp((l1[i] - l2[i]) * 0.55, -0.09, 0.11) * clamp(sdf[i] / 24); geo[i * 4 + 1] = T[i]; geo[i * 4 + 2] = os[i]; geo[i * 4 + 3] = sdf[i] / 220; }
-fs.writeFileSync(path.join(OUT, 'geo.json'), JSON.stringify({ w: GW, h: GH, data: Buffer.from(geo.buffer).toString('base64') }));
 
-// ---------- Hubble colour and background ----------
-log('Hubble colour');
-const CW = 4608, CHH = Math.round(CH * CW / RW);
-{ const out = Buffer.alloc(CW * CHH * 3), o = [0, 0, 0]; for (let y = 0; y < CHH; y++) for (let x = 0; x < CW; x++) { coreRef((x + .5) * RW / CW, (y + .5) * RW / CW, o); const i = (y * CW + x) * 3; out[i] = o[0] + .5; out[i + 1] = o[1] + .5; out[i + 2] = o[2] + .5; } // the little red knot by the newborn star is painted out: the zone draws the star itself
-  { const s = CW / RW, x0 = (892 * s - 130) | 0, y0 = (484 * s - 130) | 0, n = 260, crop = new Uint8Array(n * n * 3), known = new Float32Array(n * n).fill(1);
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = ((y + y0) * CW + x + x0) * 3, r = Math.hypot(x - 130, y - 130); crop.set(out.subarray(i, i + 3), (y * n + x) * 3); known[y * n + x] = r < 50 ? 0 : 1; }
-    inpaint(crop, n, n, known);
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!known[y * n + x]) out.set(crop.subarray((y * n + x) * 3, (y * n + x) * 3 + 3), ((y + y0) * CW + x + x0) * 3); }
-  write('hubble.jpg', CW, CHH, out); }
+let gA = null;                                                   // how solid the ground is, once it is known
 // Background canvas: ref x from -1233 to 2767, y from -500 to 2000.
 const BX = -1233, BY = -500, BW = 4096, BH = 2560, BS = BW / 4000;
-const matteAt = (u, v) => { const x = (u * MS) | 0, y = (v * MS) | 0; return x < 0 || y < 0 || x >= MW || y >= MH ? 0 : matte[y * MW + x]; };
+const groundAt = (u, v) => gA && v > 1600 ? gA[clamp(v - QY | 0, 0, QH - 1) * QW + clamp(u - QX | 0, 0, QW - 1)] : 0;
+const matteAt = (u, v) => { if (v > 1600 && gA) return groundAt(u, v); const x = (u * MS) | 0, y = (v * MS) | 0; return x < 0 || y < 0 || x >= MW || y >= MH ? 0 : matte[y * MW + x]; };
 /** Builds a background: the photo (via get), pillars painted out, carried on past its edges by mirroring into a smooth fill. */
 function background(name, get, has) {
   const img = new Uint8Array(BW * BH * 3), known = new Float32Array(BW * BH), o = [0, 0, 0];
@@ -216,12 +230,12 @@ function background(name, get, has) {
   return { img, grown };
 }
 const bgH = background('bg_hubble.jpg', (u, v, o) => sample(hub, u * HS, v * HS, o), (u, v) => u > 2 && u < RW - 2 && v > 2 && v < RH - 2);
-{ // past the photo: only a narrow bent mirror, then the smooth fill (the zone draws fresh wisps over it)
-  const src = { w: BW, h: BH, d: Uint8Array.from(bgH.img) }, o = [0, 0, 0], x0 = (0 - BX) * BS, x1 = (RW - BX) * BS - 1, y0 = (0 - BY) * BS, y1 = (RH - BY) * BS - 1;
-  const fold = (p, a, b) => { const L = b - a, m = ((p - a) % (2 * L) + 2 * L) % (2 * L); return a + (m > L ? 2 * L - m : m); };
-  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) { const out = Math.max(x0 - x, x - x1, y0 - y, y - y1, 0); if (!out) continue; const k = Math.min(out, 120) / 120;
-    const wx = x + (Math.sin(y * 0.013) * 50 + Math.sin(y * 0.041 + x * 0.017) * 20) * k, wy = y + (Math.sin(x * 0.011) * 50 + Math.sin(x * 0.037 + y * 0.019) * 20) * k;
-    sample(src, fold(wx, x0 + 6, x1 - 6), fold(wy, y0 + 6, y1 - 6), o); const f = 1 - smooth(0, 300, out), i = (y * BW + x) * 3; for (let c = 0; c < 3; c++) bgH.img[i + c] = bgH.img[i + c] * (1 - f) + o[c] * f; }
+{ // past the photo: the smooth fill, with pieces of the photo's own gas laid over it, each turned and scaled its own way
+  const N = BW * BH, L = new Float32Array(N); for (let i = 0; i < N; i++) L[i] = bgH.img[i * 3] * .35 + bgH.img[i * 3 + 1] * .4 + bgH.img[i * 3 + 2] * .25;
+  const sx = u => (u - BX) * BS, sy = v => (v - BY) * BS, out = (x, y) => Math.max(sx(0) - x, x - sx(RW), sy(0) - y, y - sy(RH)), detail = quilt(L, BW, BH, [[190, 700], [170, 1000], [180, 1250], [1300, 300], [1310, 560], [1290, 800], [1300, 1050], [1280, 1320], [560, 90]].map(([u, v]) => [sx(u), sy(v)]), 340, 70);
+  // the colours at the photo's edge run on outward, wavering, and only slowly give way to the smooth fill
+  const run = [0, 1, 2].map(c => { const a = new Float32Array(N); for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) { const o = Math.max(0, out(x, y)), w = Math.min(1, o / 200), X = clamp(x + (fb2(x / 300, y / 300, 31, 3) - .5) * 700 * w, sx(0) + 6, sx(RW) - 6) | 0, Y = clamp(y + (fb2(x / 300, y / 300, 41, 3) - .5) * 700 * w, sy(0) + 6, sy(RH) - 6) | 0; a[y * BW + x] = bgH.img[(Y * BW + X) * 3 + c]; } return blur(a, BW, BH, 34); });
+  for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) { const o = out(x, y), k = smooth(-110, 10, o); if (k <= 0) continue; const j = y * BW + x, i = j * 3, f = k * (1 - .8 * smooth(100, 900, o)), d = 1 + Math.min(.42, detail(x, y)) * 1.2 * k; for (let c = 0; c < 3; c++) bgH.img[i + c] = clamp((bgH.img[i + c] * (1 - f) + run[c][j] * f) * d, 0, 255); }
 }
 { // soft red discs, spike stubs and dashes that the star pass left in the sky: anything small that is redder than the
   // gas around it, or a thin bright stroke, is filled in from its surroundings and given the grain of open sky
@@ -291,7 +305,156 @@ for (const [thresh, radius] of [[0.09, 9], [0.055, 6]]) {
 }
 const inW = (u, v) => { const X = T2[0] * u + T2[1] * v + T2[2], Y = T2[3] * u + T2[4] * v + T2[5]; return X > 2 && Y > 2 && X < WW - 3 && Y < WH - 3; };
 const webAt = (u, v, o) => sample(webb, T2[0] * u + T2[1] * v + T2[2], T2[3] * u + T2[4] * v + T2[5], o);
-{ const w = 3072, h = Math.round(CH * w / RW), out = Buffer.alloc(w * h * 3), o = [0, 0, 0]; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { webAt((x + .5) * RW / w, (y + .5) * RW / w, o); const i = (y * w + x) * 3; out[i] = o[0] + .5; out[i + 1] = o[1] + .5; out[i + 2] = o[2] + .5; } write('webb.jpg', w, h, out); }
+// ---------- the ground the pillars stand on ----------
+// Hubble's frame stops just below the pillars' foot. Webb's covers the great ridge of dust they rise from, about five light
+// years further down. That ridge is taken from the Webb photo, recoloured for the Hubble look, and carried on past Webb's own
+// frame (down and to the left) with pieces of its own gas, turned and scaled, never mirrored.
+log('the ground');
+const QX = -1500, QY = 1200, QW = 3900, QH = 2200, QN = QW * QH;              // ref px, one texel each
+const wB = new Uint8Array(QN * 3), wOk = new Float32Array(QN);
+{ const o = [0, 0, 0]; for (let y = 0; y < QH; y++) for (let x = 0; x < QW; x++) { const u = x + QX + .5, v = y + QY + .5, i = y * QW + x, X = T2[0] * u + T2[1] * v + T2[2], Y = T2[3] * u + T2[4] * v + T2[5]; if (X < 12 || Y < 12 || X > WW - 14 || Y > WH - 14) continue; webAt(u, v, o); wB[i * 3] = o[0] + .5; wB[i * 3 + 1] = o[1] + .5; wB[i * 3 + 2] = o[2] + .5; wOk[i] = 1; } }
+wipeStars(wB, QW, QH, 1, wOk, { spots: [[1070, 2093, 30], [950, 2085, 24], [1288, 2100, 20], [925, 2043, 18], [540, 1275, 22], [953, 2337, 18], [805, 1490, 34], [825, 1465, 22], [1160, 2050, 14]].map(([u, v, r]) => [u - QX, v - QY, r]) });
+const qL = new Float32Array(QN); for (let i = 0; i < QN; i++) qL[i] = wB[i * 3] * .4 + wB[i * 3 + 1] * .4 + wB[i * 3 + 2] * .2;
+/** Piecewise line through [u, v] points, held flat past its ends. */
+const line = pts => u => { if (u <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (u <= pts[i][0]) { const [a, b] = [pts[i - 1], pts[i]], k = (u - a[0]) / (b[0] - a[0]), s = k * k * (3 - 2 * k) * .5 + k * .5; return a[1] + (b[1] - a[1]) * s; } return pts.at(-1)[1]; };
+// The top of the ridge to the left of the pillars' foot, and of the near, solid mass in front.
+const crest = line([[-1500, 2560], [-1150, 2330], [-820, 2250], [-520, 2080], [-280, 2015], [-60, 1905], [130, 1850], [255, 1740], [345, 1615], [362, 1560]]);
+const mass = line([[-1500, 2760], [-900, 2480], [-420, 2230], [0, 2050], [200, 1960], [420, 1845], [620, 1838], [700, 1870], [745, 1790], [800, 1705], [840, 1705], [868, 1800], [905, 1930], [930, 2060], [985, 2180], [1090, 2260], [1190, 2310], [1380, 2430], [1600, 2600], [2000, 2790], [2400, 2900]]);
+log('  carrying the gas on past the photo');
+{ // pieces of real gas laid over a triangle grid, each from its own place in the ridge, turned and scaled its own way
+  const srcs = [[655, 1960], [700, 2060], [560, 1905], [800, 2160], [880, 2250], [800, 2290], [960, 2330], [890, 2380], [760, 1990], [640, 1880], [1010, 2370], [600, 1700], [520, 1700], [680, 1660]];
+  const detail = quilt(qL, QW, QH, srcs.map(([u, v]) => [u - QX, v - QY]), 330, 80, wOk);
+  // the mean colour of the ridge at each brightness
+  const lut = Array.from({ length: 256 }, () => [0, 0, 0, 0]);
+  for (let y = 1750 - QY; y < 2500 - QY; y += 2) for (let x = 450 - QX; x < 1150 - QX; x += 2) { const i = y * QW + x; if (!wOk[i] || y + QY < mass(x + QX)) continue; const l = lut[qL[i] | 0]; for (let c = 0; c < 3; c++) l[c] += wB[i * 3 + c]; l[3]++; }
+  const pal = lut.map((_, k) => { const s = [0, 0, 0]; let n = 0; for (let j = 0; j < 256; j++) { const w = Math.exp(-(((j - k) / 9) ** 2)); for (let c = 0; c < 3; c++) s[c] += lut[j][c] * w; n += lut[j][3] * w; } return n > 5 ? s.map(v => v / n) : null; });
+  let a = pal.findIndex(Boolean), b = pal.findLastIndex(Boolean); for (let k = 0; k < 256; k++) if (!pal[k]) pal[k] = k < a ? pal[a].map(v => v * k / a) : pal[b].map(v => Math.min(255, v * k / b));
+  const near = blur(wOk, QW, QH, 40);
+  for (let y = 0; y < QH; y++) for (let x = 0; x < QW; x++) {
+    const i = y * QW + x, out = 1 - smooth(0.55, 1.0, near[i]); if (out <= 0) continue;
+    const u = x + QX, v = y + QY, d = detail(x, y);
+    // big shapes: soft billows, a little brighter where the top of the ridge faces the young stars, fading with distance
+    const qx = u / 520 + (fb2(u / 600, v / 600, 61, 3) - .5) * 1.6, qy = v / 520 + (fb2(u / 600, v / 600, 71, 3) - .5) * 1.6;
+    const big = fb2(qx * 1.5, qy * 1.5, 90, 4), fold = 1 - Math.abs(fb2(qx * 1.1 + 4, qy * 1.1, 95, 4) * 2 - 1);
+    const t = v - crest(u) + (big - .5) * 420, top = smooth(-160, 60, t) * Math.exp(-Math.max(0, t) / 330);
+    const far = Math.max(0, Math.hypot(Math.min(0, u - 420), Math.max(0, v - 2400)) - 40) / 1300;
+    const l = clamp((34 + 62 * smooth(.3, .7, big) + 34 * smooth(.72, .98, fold) + 40 * top) * (1 + d) * (1 - .5 * smooth(0, 1, far)), 4, 235), c = pal[l | 0];
+    for (let k = 0; k < 3; k++) wB[i * 3 + k] = wB[i * 3 + k] * (1 - out) + c[k] * out;
+    qL[i] = qL[i] * (1 - out) + l * out;
+  }
+}
+/** The same gas as visible light would show it: Webb's structure in Hubble's browns, dimmer and softer, with gold on the crests. */
+const hB = new Uint8Array(QN * 3);
+{
+  const lo = blur(qL, QW, QH, 70), P = [[0, 14, 7, 7], [.32, 44, 20, 15], [.62, 84, 47, 31], [.9, 113, 75, 49], [1.2, 146, 104, 67], [1.6, 190, 150, 92], [2.4, 226, 194, 128]];
+  for (let y = 0; y < QH; y++) for (let x = 0; x < QW; x++) {
+    const i = y * QW + x, u = x + QX, v = y + QY, l = qL[i], blue = clamp((wB[i * 3 + 2] - wB[i * 3] * .8) / 60);
+    const down = 1 - .38 * smooth(1700, 2700, v) - .16 * smooth(300, -900, u);
+    let k = (Math.pow(l / Math.max(24, lo[i]), 1.05) * (.45 + .55 * Math.min(1.5, lo[i] / 95))) * (.9 + .35 * (fb2(u / 240, v / 240, 130, 4) - .5) * 2) * down;
+    k = clamp(k * (1 - .35 * blue), 0, 2.39); let j = 0; while (k > P[j + 1][0]) j++;
+    const f = (k - P[j][0]) / (P[j + 1][0] - P[j][0]); for (let c = 0; c < 3; c++) hB[i * 3 + c] = P[j][c + 1] + (P[j + 1][c + 1] - P[j][c + 1]) * f + .5;
+  }
+}
+{ // where the two photos meet, the ground takes on Hubble's own brightness and tint, column by column, and lets go of it further down
+  const V0 = 1490, V1 = 1594, mean = (get) => { const m = [0, 1, 2].map(() => new Float32Array(RW)), o = [0, 0, 0]; for (let u = 0; u < RW; u++) { for (let v = V0; v < V1; v += 4) { get(u + .5, v + .5, o); for (let c = 0; c < 3; c++) m[c][u] += o[c]; } } return m.map(a => blur(blur(a, RW, 1, 22), RW, 1, 30)); };
+  const mh = mean((u, v, o) => sample(hub, u * HS, v * HS, o)), mg = mean((u, v, o) => { const i = ((v - QY | 0) * QW + (u - QX | 0)) * 3; o[0] = hB[i]; o[1] = hB[i + 1]; o[2] = hB[i + 2]; });
+  const o = [0, 0, 0];
+  for (let y = 0; y < QH; y++) { const v = y + QY + .5, k = v < 1540 ? 1 : Math.exp(-(((v - 1540) / 330) ** 1.3)); if (k < .004) continue;
+    for (let x = 0; x < QW; x++) { const u = x + QX + .5, U = clamp(u, 400, 1040) | 0, i = (y * QW + x) * 3; for (let c = 0; c < 3; c++) hB[i + c] = clamp(hB[i + c] * clamp(mh[c][U] / mg[c][U], .5, 2.4) ** k, 0, 255);
+      // and just above the photo's last rows the photo itself shows
+      if (u > 1 && u < RW - 1 && v < RH - 1) { const w = 1 - smooth(1500, 1592, v + (fb2(u / 60, v / 60, 151, 4) - .5) * 90 * smooth(1599, 1570, v)); if (w > 0) { sample(hub, u * HS, v * HS, o); for (let c = 0; c < 3; c++) hB[i + c] = hB[i + c] * (1 - w) + o[c] * w; } } } }
+}
+log('  ground: outline and depth');
+// The top edge of the whole ridge, left to right; everything under it is ground, thinning out into the nebula with distance.
+const leftFoot = line([[345, 1615], [356, 1598], [405, 1500], [425, 1430]]), rightTop = line([[1045, 1430], [1050, 1500], [1057, 1550], [1080, 1598], [1150, 1622], [1240, 1640], [1310, 1680], [1365, 1722], [1400, 1800], [1436, 1990], [1560, 2140], [1750, 2270], [2000, 2440], [2400, 2650]]);
+const top = u => u < 345 ? crest(u) : u < 425 ? leftFoot(u) : u < 1045 ? 1430 : rightTop(u);
+const ZW = QW >> 2, ZH = QH >> 2, ZN = ZW * ZH, gIn = new Float32Array(ZN), mIn = new Float32Array(ZN);
+for (let y = 0; y < ZH; y++) for (let x = 0; x < ZW; x++) { const u = (x + .5) * 4 + QX, v = (y + .5) * 4 + QY, k = smooth(1590, 1720, v), w = (fb2(u / 120, v / 120, 171, 4) - .5) * 90 * k, w2 = (fb2(u / 120, v / 120, 181, 4) - .5) * 90 * k; gIn[y * ZW + x] = v + w > top(u + w2 * .6) ? 1 : 0; mIn[y * ZW + x] = v + w * .4 > mass(u + w2 * .3) ? 1 : 0; }
+const edt = (a, w, h) => { const d = new Float32Array(a.length); for (let i = 0; i < d.length; i++) d[i] = a[i] > .5 ? 1e6 : 0; const pass = s => { for (let k = 0; k < d.length; k++) { const i = s > 0 ? k : d.length - 1 - k, x = i % w, y = i / w | 0; if (!d[i]) continue; for (const [dx, dy, c] of [[-1, 0, 1], [0, -1, 1], [-1, -1, 1.4142], [1, -1, 1.4142]]) { const X = x + dx * s, Y = y + dy * s; if (X >= 0 && Y >= 0 && X < w && Y < h) d[i] = Math.min(d[i], d[Y * w + X] + c); } } }; pass(1); pass(-1); return d; };
+const gd = edt(gIn, ZW, ZH), gdo = edt(gIn.map(v => 1 - v), ZW, ZH), md = edt(mIn, ZW, ZH), gs = blur(Float32Array.from(gd, (v, i) => (v - gdo[i]) * 4), ZW, ZH, 1), ms = blur(Float32Array.from(md, v => v * 4), ZW, ZH, 3);
+const at4 = (a, x, y) => { x = clamp(x / 4 - .5, 0, ZW - 1.01); y = clamp(y / 4 - .5, 0, ZH - 1.01); const a0 = x | 0, b0 = y | 0, f = x - a0, g = y - b0, i = b0 * ZW + a0; return (a[i] * (1 - f) + a[i + 1] * f) * (1 - g) + (a[i + ZW] * (1 - f) + a[i + ZW + 1] * f) * g; };
+const loL = blur(qL, QW, QH, 24); gA = new Float32Array(QN);
+for (let y = 0; y < QH; y++) for (let x = 0; x < QW; x++) {
+  const i = y * QW + x, u = x + QX, v = y + QY, s = at4(gs, x, y); if (s < -60) continue;
+  const rough = (qL[i] - loL[i]) * .45 + (fb2(u / 34, v / 34, 191, 4) - .5) * 46;
+  let a = smooth(-6, 34, s + rough);
+  const ex = u < 700 ? (700 - u) / 1650 : (u - 700) / 1150, ey = Math.max(0, v - 1850) / 1080, r = Math.hypot(ex, ey);
+  const far = (1 - r) * .95 + (fb2(u / 340 + 3, v / 340 + u / 900, 201, 5) - .5) * 1.35 + (qL[i] - loL[i]) / 260, dim = .42 + .58 * smooth(-.1, .75, far);
+  a *= smooth(-.36, .42, far); for (let c = 0; c < 3; c++) { hB[i * 3 + c] *= dim; wB[i * 3 + c] *= dim; }   // it sinks into shadow as it thins out
+  // the lobe on the right is only a thin veil; its hollow is nearly clear
+  const thin = smooth(60, -70, at4(ms, x, y) * 1 - 1 + (at4(mIn, x, y) > .5 ? 0 : -80)) * smooth(840, 960, u);
+  a *= 1 - thin * (.34 + .36 * smooth(110, 50, loL[i]));
+  gA[i] = a;
+}
+{ const b = new Uint8Array(QN); for (let i = 0; i < QN; i++) b[i] = gA[i] * 255 + .5; write('ground_mask.png', QW, QH, b, 'gray'); }
+write('ground_hubble.jpg', QW, QH, hB); write('ground_webb.jpg', QW, QH, wB);
+{ const gi = { w: QW, h: QH, d: hB }; under = (u, v, o) => sample(gi, u - QX, v - QY, o); }
+const gz = new Float32Array(ZN), gt = new Float32Array(ZN), q4 = new Float32Array(ZN);
+for (let y = 0; y < ZH; y++) for (let x = 0; x < ZW; x++) { let s = 0; for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) s += qL[(y * 4 + j) * QW + x * 4 + i]; q4[y * ZW + x] = s / 16 / 255; }
+const r1 = blur(q4, ZW, ZH, 2), r2 = blur(q4, ZW, ZH, 16);
+for (let y = 0; y < ZH; y++) for (let x = 0; x < ZW; x++) {
+  const i = y * ZW + x, u = (x + .5) * 4 + QX, v = (y + .5) * 4 + QY, m = smooth(0, 150, ms[i]) * smooth(1600, 1760, v), d = Math.max(0, gs[i]);
+  const lean = Math.max(0, v - 1600) / 1000;                                // the ridge comes toward us as it goes down
+  gz[i] = .683 + lean * 1.25 + m * (.55 + lean * .5) - (1 - m) * smooth(900, 1300, u) * .35 * smooth(1590, 1750, v);
+  const R = .55 + .35 * m, k = Math.min(1, d / 230); gt[i] = .03 + .95 * R * Math.sqrt(1 - (1 - k) ** 2);
+}
+const gz2 = blur(gz, ZW, ZH, 9), gt2 = blur(gt, ZW, ZH, 5), gGeo = new Float32Array(ZN * 4);
+for (let i = 0; i < ZN; i++) { const e = clamp(gs[i] / 80); gGeo[i * 4] = gz2[i] + clamp((r1[i] - r2[i]) * 1.0, -.16, .2) * e; gGeo[i * 4 + 1] = gt2[i]; gGeo[i * 4 + 2] = 1; gGeo[i * 4 + 3] = gs[i] / 220; }
+fs.writeFileSync(path.join(OUT, 'ground_geo.bin'), Buffer.concat([Buffer.from(new Float32Array([ZW, ZH]).buffer), Buffer.from(gGeo.buffer)]));
+// From the photo's last rows down, the pillars' own pieces run on into that ground.
+for (let y = Math.floor(1560 * MS); y < MH; y++) for (let x = 0; x < MW; x++) { const u = x / MS, v = y / MS, k = smooth(1560, 1600, v), i = y * MW + x; matte[i] = matte[i] * (1 - k) + gA[(v - QY | 0) * QW + (u - QX | 0)] * k; }
+
+{ const b = new Uint8Array(MW * MH); for (let i = 0; i < b.length; i++) b[i] = matte[i] * 255 + 0.5; write('mask.png', MW, MH, b, 'gray'); }
+
+// ---------- depth and thickness ----------
+log('depth');
+const GS = 1024 / RW, GW = 1024, GH = Math.round(CH * GS), n = GW * GH;
+const shrink = (a) => { const o = new Float32Array(n); for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { let s = 0; for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) s += a[Math.min(MH - 1, ((y + (j + .5) / 3) / GH * MH) | 0) * MW + Math.min(MW - 1, ((x + (i + .5) / 3) / GW * MW) | 0)]; o[y * GW + x] = s / 9; } return o; };
+const M = shrink(matte);
+// Signed distance to the outline, ref px (positive inside).
+function dist(inside) {
+  const d = new Float32Array(n); for (let i = 0; i < n; i++) d[i] = inside(i) ? 1e6 : 0;
+  const pass = (dir) => { for (let k = 0; k < n; k++) { const i = dir > 0 ? k : n - 1 - k, x = i % GW, y = i / GW | 0; if (!d[i]) continue; for (const [dx, dy, c] of [[-1, 0, 1], [0, -1, 1], [-1, -1, 1.4142], [1, -1, 1.4142]]) { const X = x + dx * dir, Y = y + dy * dir; if (X >= 0 && Y >= 0 && X < GW && Y < GH) d[i] = Math.min(d[i], d[Y * GW + X] + c); } } };
+  pass(1); pass(-1); pass(1); return d;
+}
+const din = dist(i => M[i] > 0.5), dout = dist(i => M[i] <= 0.5), sd0 = new Float32Array(n); for (let i = 0; i < n; i++) sd0[i] = (din[i] - dout[i]) / GS;
+const sdf = blur(sd0, GW, GH, 1);                               // rounded off, or the outline shows the grid it was measured on
+// Each part of the cloud: outline, depth toward Earth (ly) at its bottom and top, greatest half-thickness (ly), opacity.
+// The left and right pillars point away from us and the middle one tips toward us; the base is nearest.
+const parts = [
+  { p: [[300, 0], [800, 0], [800, 640], [640, 900], [300, 900]], z: [900, -0.1, 200, -0.75], r: 0.42, o: 1 },
+  { p: [[300, 790], [520, 760], [700, 900], [760, 1150], [600, 1210], [300, 1200]], z: [1200, 0.3, 790, 0.15], r: 0.6, o: 1 },
+  { p: [[800, 400], [990, 400], [1000, 560], [925, 700], [930, 1200], [700, 1200], [720, 850]], z: [1200, 0.2, 420, 0.8], r: 0.4, o: 1 },
+  { p: [[960, 640], [1200, 640], [1200, 1010], [1010, 1040], [1000, 820], [925, 800], [925, 750]], z: [1040, -0.2, 660, -0.5], r: 0.24, o: 1 },
+  { p: [[925, 790], [1010, 820], [1010, 1040], [1200, 1000], [1100, 1200], [930, 1200]], z: [1200, -0.05, 800, -0.3], r: 0.2, o: 0.72 },
+  { p: [[0, 1200], [700, 1190], [1150, 1180], [1200, 1915], [0, 1915]], z: [1800, 0.85, 1200, 0.35], r: 0.75, o: 0.97 },
+  { p: [[1200, 1340], [1420, 1340], [1420, 1540], [1090, 1540], [1090, 1340]], z: [1540, 0.6, 1340, 0.6], r: 0.05, o: 1 },
+];
+const zc = new Float32Array(n), R = new Float32Array(n).fill(0.3), O = new Float32Array(n).fill(1), W = new Float32Array(n);
+for (const s of parts) { const m = new Float32Array(n); fillPoly(m, GW, GH, s.p, GS); for (let i = 0; i < n; i++) if (m[i]) { const v = (i / GW | 0) / GS, k = clamp((v - s.z[0]) / (s.z[2] - s.z[0])); zc[i] = s.z[1] + (s.z[3] - s.z[1]) * k; R[i] = s.r; O[i] = s.o; W[i] = 1; } }
+// Blend between parts, then spread the values past the outline so the soft edge has a depth too.
+const spread = (a, r) => { const num = new Float32Array(n), den = new Float32Array(n); for (let i = 0; i < n; i++) { const k = W[i] * (M[i] > 0.3 ? 1 : 0.001); num[i] = a[i] * k; den[i] = k; } const N = blur(num, GW, GH, r), D = blur(den, GW, GH, r), Nw = blur(num, GW, GH, r * 6), Dw = blur(den, GW, GH, r * 6); return N.map((v, i) => D[i] > 1e-4 ? v / D[i] : Dw[i] > 1e-7 ? Nw[i] / Dw[i] : 0); };
+const zs = spread(zc, 9), rs = spread(R, 7), os = spread(O, 6);
+// Relief from the photo: lit knots stand forward, dark lanes sit back.
+const lum = new Float32Array(n); { const o = [0, 0, 0]; for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) { coreRef((x + .5) / GS, (y + .5) / GS, o); lum[y * GW + x] = (o[0] * .4 + o[1] * .4 + o[2] * .2) / 255; } }
+const l1 = blur(lum, GW, GH, 2), l2 = blur(lum, GW, GH, 14);
+const geo = new Float32Array(n * 4);
+const T0 = new Float32Array(n); for (let i = 0; i < n; i++) { const d = Math.max(0, sdf[i]) / 220, r = Math.max(0.05, rs[i]), k = Math.min(1, d / r); T0[i] = 0.018 + 0.95 * r * Math.sqrt(1 - (1 - k) ** 2); }
+const T = blur(T0, GW, GH, 3);
+for (let i = 0; i < n; i++) { geo[i * 4] = zs[i] + clamp((l1[i] - l2[i]) * 0.55, -0.09, 0.11) * clamp(sdf[i] / 24); geo[i * 4 + 1] = T[i]; geo[i * 4 + 2] = os[i]; geo[i * 4 + 3] = sdf[i] / 220; }
+fs.writeFileSync(path.join(OUT, 'geo.bin'), Buffer.concat([Buffer.from(new Float32Array([GW, GH]).buffer), Buffer.from(geo.buffer)]));
+
+// ---------- Hubble colour and background ----------
+log('Hubble colour');
+const CW = 4608, CHH = Math.round(CH * CW / RW);
+{ const out = Buffer.alloc(CW * CHH * 3), o = [0, 0, 0]; for (let y = 0; y < CHH; y++) for (let x = 0; x < CW; x++) { coreRef((x + .5) * RW / CW, (y + .5) * RW / CW, o); const i = (y * CW + x) * 3; out[i] = o[0] + .5; out[i + 1] = o[1] + .5; out[i + 2] = o[2] + .5; } // the little red knot by the newborn star is painted out: the zone draws the star itself
+  { const s = CW / RW, x0 = (892 * s - 130) | 0, y0 = (484 * s - 130) | 0, n = 260, crop = new Uint8Array(n * n * 3), known = new Float32Array(n * n).fill(1);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { const i = ((y + y0) * CW + x + x0) * 3, r = Math.hypot(x - 130, y - 130); crop.set(out.subarray(i, i + 3), (y * n + x) * 3); known[y * n + x] = r < 50 ? 0 : 1; }
+    inpaint(crop, n, n, known);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!known[y * n + x]) out.set(crop.subarray((y * n + x) * 3, (y * n + x) * 3 + 3), ((y + y0) * CW + x + x0) * 3); }
+  write('hubble.jpg', CW, CHH, out); }
+
+{ const w = 3072, h = Math.round(CH * w / RW), out = Buffer.alloc(w * h * 3), o = [0, 0, 0]; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { webAt((x + .5) * RW / w, (y + .5) * RW / w, o); const i = (y * w + x) * 3; out[i] = o[0] + .5; out[i + 1] = o[1] + .5; out[i + 2] = o[2] + .5; } wipeStars(out, w, h, w / RW, null, { min: [44, 80, 70], grow: 2, white: .6, keep: (x, y) => Math.hypot(x * RW / w - 892, y * RW / w - 478) < 46 }); write('webb.jpg', w, h, out); }
 { // blend check for the eye
   const w = 767, h = 800, out = Buffer.alloc(w * 3 * h * 3), a = [0, 0, 0], b = [0, 0, 0];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = x * 2, v = y * 2; sample(hub, u * HS, v * HS, a); webAt(u, v, b); for (let c = 0; c < 3; c++) { out[(y * w * 3 + x) * 3 + c] = a[c]; out[(y * w * 3 + w + x) * 3 + c] = b[c]; out[(y * w * 3 + 2 * w + x) * 3 + c] = ((x / 48 | 0) + (y / 48 | 0)) % 2 ? a[c] : b[c]; } }
@@ -301,13 +464,17 @@ const webAt = (u, v, o) => sample(webb, T2[0] * u + T2[1] * v + T2[2], T2[3] * u
   const near = blur(cover, BW, BH, 170), deep = [12, 18, 40];             // past what Webb saw: deep blue-black sky
   for (let i = 0; i < BW * BH; i++) { const k = smooth(0.08, 0.85, near[i]); for (let c = 0; c < 3; c++) bg.img[i * 3 + c] = bg.img[i * 3 + c] * k + deep[c] * (1 - k); }
   // The sky sheet must carry no stars of its own (they would ride on it as a flat ball of glitter when we pull back):
-  // the zone draws every star. Lift what is left, then shave off any thin point or spike.
-  for (const [thresh, radius] of [[0.05, 18], [0.03, 10]]) log(`  stars lifted off the Webb sky: ${liftStars({ w: BW, h: BH, d: bg.img }, { thresh, radius, halo: 1.3 }).length}`);
+  // the zone draws every star.
+  wipeStars(bg.img, BW, BH, BS, null, { min: [7, 24, 22], white: 0 }); wipeStars(bg.img, BW, BH, BS * .6, null, { min: [7, 24, 22], white: 0 });
   for (let c = 0; c < 3; c++) {
     const a = new Float32Array(BW * BH); for (let i = 0; i < a.length; i++) a[i] = bg.img[i * 3 + c];
-    const open = morph(morph(a, BW, BH, 16, false), BW, BH, 16, true), even = blur(morph(morph(open, BW, BH, 20, true), BW, BH, 20, false), BW, BH, 16);
+    const even = box(morph(morph(a, BW, BH, 5, false), BW, BH, 5, true), BW, BH, 3);
     for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) { const i = y * BW + x, h = Math.sin((x >> 1) * 12.9898 + (y >> 1) * 78.233) * 43758.5453; bg.img[i * 3 + c] = clamp(even[i] + (h - Math.floor(h) - 0.5) * 5, 0, 255); }
   }
+  // where the pillars were painted out the fill meets the real sky softly, and three glows of removed stars are smoothed away
+  const seam = blur(morph(bg.grown, BW, BH, 26, true), BW, BH, 40), balls = [[157, 430, 110], [363, -110, 70], [1057, 770, 90]].map(([u, v, r]) => [(u - BX) * BS, (v - BY) * BS, r * BS]);
+  for (let c = 0; c < 3; c++) { const a = new Float32Array(BW * BH); for (let i = 0; i < a.length; i++) a[i] = bg.img[i * 3 + c]; const wide = blur(a, BW, BH, 48), grit = blur(a, BW, BH, 5);
+    for (let y = 0; y < BH; y++) for (let x = 0; x < BW; x++) { const i = y * BW + x; let k = .88 * smooth(.02, .7, seam[i]); for (const [bx, by, r] of balls) k = Math.max(k, 1 - smooth(.45, 1, Math.hypot(x - bx, y - by) / r)); if (k > 0) bg.img[i * 3 + c] = clamp(a[i] - k * (grit[i] - wide[i]) , 0, 255); } }
   write('bg_webb.jpg', BW, BH, bg.img); }
 
 // ---------- stars ----------

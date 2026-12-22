@@ -2,10 +2,11 @@
 // Draws into its own buffer: sky behind, far stars, the pillars (ray-marched), near stars, veils; then "develops" it
 // into the shared picture. Pieces come from tools/prepare-pillars.mjs.
 import * as THREE from 'three';
-import { LY, DEG, rng, clamp, smooth, mul, dot, norm, cross, rotate, curve, logCurve, quatApply, quatInv } from '../core/math.js';
+import { LY, DEG, rng, clamp, smooth, mul, dot, norm, cross, rotate, logCurve } from '../core/math.js';
 import { state, rel as pathRel } from '../core/path.js';
-import { FRAME, toWorld, pillars as stop } from '../stops/pillars.js';
-import { SCREEN_VERT, SKY_FRAG, VOLUME_FRAG, VEIL_FRAG, STAR_VERT, STAR_FRAG, DEVELOP_FRAG, GLOW_VERT, GLOW_FRAG } from './pillars-shaders.js';
+import { SHUTTER } from '../core/look.js';
+import { FRAME, toWorld } from '../stops/pillars.js';
+import { SCREEN_VERT, SKY_FRAG, VOLUME_FRAG, VEIL_FRAG, STAR_VERT, STAR_FRAG, DEVELOP_FRAG, PINK_VERT, PINK_FRAG, GLOW_VERT, GLOW_FRAG } from './pillars-shaders.js';
 
 const DIR = '/assets/large/pillars/';
 const ref = (u, v, z) => [(u - 767) / 220, (800 - v) / 220, z];
@@ -20,12 +21,14 @@ async function texture(renderer, file, srgb = true) {
 
 export async function create(engine) {
   const r = engine.renderer;
-  const [colH, colW, bgH, bgW, maskTex, geo, stars] = await Promise.all([
+  const depth = async file => {                        // width, height, then per pixel: middle depth, half thickness, density, distance inside the outline
+    const a = new Float32Array(await (await fetch(DIR + file)).arrayBuffer()), w = a[0], h = a[1], data = a.subarray(2), tex = new THREE.DataTexture(data, w, h, THREE.RGBAFormat, THREE.FloatType);
+    return { w, h, data, tex: Object.assign(tex, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true }) };
+  };
+  const [colH, colW, bgH, bgW, maskTex, gndH, gndW, gndMask, geo, gnd, stars] = await Promise.all([
     texture(r, 'hubble.jpg'), texture(r, 'webb.jpg'), texture(r, 'bg_hubble.jpg'), texture(r, 'bg_webb.jpg'), texture(r, 'mask.png', false),
-    fetch(DIR + 'geo.json').then(x => x.json()), fetch(DIR + 'stars.json').then(x => x.json())]);
-  const bytes = Uint8Array.from(atob(geo.data), c => c.charCodeAt(0)), geoData = new Float32Array(bytes.buffer);
-  const geoTex = new THREE.DataTexture(geoData, geo.w, geo.h, THREE.RGBAFormat, THREE.FloatType);
-  Object.assign(geoTex, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, needsUpdate: true });
+    texture(r, 'ground_hubble.jpg'), texture(r, 'ground_webb.jpg'), texture(r, 'ground_mask.png', false), depth('geo.bin'), depth('ground_geo.bin'), fetch(DIR + 'stars.json').then(x => x.json())]);
+  const geoData = geo.data, geoTex = geo.tex;
 
   { const i = Math.round(890 / 1534 * geo.w), j = Math.round(491 / 1920 * geo.h), k = (j * geo.w + i) * 4, z = geoData[k] + geoData[k + 1] - 0.06; POINTS.nursery[0] = ref(890, 491, z); }
 
@@ -43,24 +46,28 @@ export async function create(engine) {
   const shared = { noiseTex: u(noiseTex), invProj: u(new THREE.Matrix4()), viewToFrame: u(new THREE.Matrix3()), camPos: u(new THREE.Vector3()), webb: u(0), photo: u(0), nebula: u(0) };
   const premult = { transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
   const full = (frag, uniforms, extra = {}) => new THREE.ShaderMaterial({ vertexShader: SCREEN_VERT, fragmentShader: frag, uniforms: { ...shared, ...uniforms }, depthTest: false, depthWrite: false, toneMapped: false, ...extra });
-  const sky = full(SKY_FRAG, { bgH: u(bgH), bgW: u(bgW), maskTex: u(maskTex), colH: u(colH), colW: u(colW), face: u(0), backdrop: u(1), enclose: u(0), thinOut: u(0), camDirF: u(new THREE.Vector3()), camRightF: u(new THREE.Vector3()), camUpF: u(new THREE.Vector3()) });
-  const volume = full(VOLUME_FRAG, { colH: u(colH), colW: u(colW), maskTex: u(maskTex), geoTex: u(geoTex), pix: u(0.001), jit: u(0) }, premult);
+  const sky = full(SKY_FRAG, { bgH: u(bgH), bgW: u(bgW), face: u(0), backdrop: u(1), enclose: u(0), thinOut: u(0), foot: u(0), rose: u(0), camDirF: u(new THREE.Vector3()), camRightF: u(new THREE.Vector3()), camUpF: u(new THREE.Vector3()) });
+  const volume = full(VOLUME_FRAG, { colH: u(colH), colW: u(colW), maskTex: u(maskTex), geoTex: u(geoTex), gndH: u(gndH), gndW: u(gndW), gndMask: u(gndMask), gndGeo: u(gnd.tex), solid: u(1), flatK: u(0), pix: u(0.001), jit: u(0), dusk: u(0) }, premult);
   const veils = full(VEIL_FRAG, { banks: u(0) }, premult);
   const develop = new THREE.ShaderMaterial({ vertexShader: SCREEN_VERT, fragmentShader: DEVELOP_FRAG, uniforms: { src: u(null), curveInv: u(curveInv), fade: u(1) }, depthTest: false, depthWrite: false, ...premult });
 
   // ---------- stars ----------
   // Positions are laid out so that from the reveal point (10.5 ly out) every star sits where the photo has it.
   const mAt = (x, y) => { const i = Math.round(x / 1534 * geo.w), j = Math.round(y / 1920 * geo.h); if (i < 0 || j < 0 || i >= geo.w || j >= geo.h) return null; const k = (j * geo.w + i) * 4; return geoData[k + 3] > -0.03 ? [geoData[k], geoData[k + 1]] : null; };
+  const gAt = (x, y) => { const i = Math.round((x + 1500) / 4), j = Math.round((y - 1200) / 4); if (y < 1500 || i < 0 || j < 0 || i >= gnd.w || j >= gnd.h) return null; const k = (j * gnd.w + i) * 4; return gnd.data[k + 3] > 0 ? [gnd.data[k], gnd.data[k + 1]] : null; };
   const S = rng(91), back = [], front = [];
   const push = (list, p, c, info) => list.push([p, c, info]);
-  const webbF = stars.filter(s => s[7] === 1 && !s[6]).map(s => s[5]).sort((a, b) => a - b), mostly = webbF[webbF.length * 0.8 | 0] ?? 0, K = rng(4471);
+  const webbF = stars.filter(s => s[7] === 1 && !s[6]).map(s => s[5]).sort((a, b) => a - b), mostly = webbF[webbF.length * 0.8 | 0] ?? 0, K = rng(4471), CELL = 110, held = new Map();
+  const cell = (x, y) => Math.floor(x / CELL) * 1000 + Math.floor(y / CELL), few = (() => { const n = new Map(); for (const s of stars) if (s[7] === 1 && !s[6]) n.set(cell(s[0], s[1]), (n.get(cell(s[0], s[1])) ?? 0) + 1); const v = [...n.values()].sort((a, b) => a - b); return (v[v.length * 0.5 | 0] ?? 0) * 0.42; })();
   for (const [x, y, cr, cg, cb, f, spike, set] of stars) {
     if (set === 1 && !spike && f < mostly && K() < 0.6) continue;           // half the faint ones are enough
-    const over = mAt(x, y), a = S(), b = S(), big = spike > 0;
+    if (set === 1 && !spike) { const c = cell(x + 30 * Math.sin(y * 0.031), y + 30 * Math.sin(x * 0.027)), n = held.get(c) ?? 0; if (n >= few * (0.75 + 0.5 * K())) continue; held.set(c, n + 1); }
+    const over = y > 1560 ? gAt(x, y) : mAt(x, y), a = S(), b = S(), big = spike > 0;
     let z = over ? (a < (set ? 0.55 : 0.0) ? over[0] - over[1] - 0.15 - b * 2.2 : over[0] + over[1] + 0.12 + b * 0.7) : big ? -1.8 + b * 2.6 : a < 0.82 ? -3.6 + b * 3.4 : -0.2 + b * 2.8;
     const k = (10.5 - z) / 10.5, p = [(x - 767) / 220 * k, (800 - y) / 220 * k, z];
-    const lin = [cr, cg, cb].map(v => v ** 2.2);
-    push(z < (over ? over[0] : 0.2) ? back : front, p, lin, [f, spike, set, S()]);
+    // Webb's upper left corner is crowded with bright yellow stars that would read as a clump beside the pillars: calmer there
+    const calm = set === 1 && !spike ? clamp((230 - x) / 160) : 0, white = Math.max(cr, cg, cb), lin = [cr, cg, cb].map(v => (v + (white - v) * 0.55 * calm) ** 2.2);
+    push(z < (over ? over[0] : 0.2) ? back : front, p, lin, [Math.hypot(x - 929.5, y - 430.3) < 5 ? 0 : f * (1 - 0.5 * calm), spike, set, S()]);      // one star right in front of the newborn star's pillar head would steal its scene
   }
   // A field of faint stars far behind and all around, for depth as the camera moves.
   for (let i = 0; i < 17000; i++) {
@@ -82,7 +89,7 @@ export async function create(engine) {
     for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) for (let k = count[j * NX + i]; k < typical; k++) {
       if (S() < 0.72) continue;
       const s = webb[S() * webb.length | 0], z = -3.6 + S() * 3.4, q = (10.5 - z) / 10.5, x = X0 + (i + S()) * C, y = Y0 + (j + S()) * C;
-      push(back, [(x - 767) / 220 * q, (800 - y) / 220 * q, z], [s[2], s[3], s[4]].map(v => v ** 2.2), [s[5], 0, 1, S()]);
+      if (gAt(x, y)) continue; push(back, [(x - 767) / 220 * q, (800 - y) / 220 * q, z], [s[2], s[3], s[4]].map(v => v ** 2.2), [s[5], 0, 1, S()]);
     }
   }
   // The young cluster that lights the nebula, and stars scattered through it, seen on the way in.
@@ -91,7 +98,7 @@ export async function create(engine) {
     const hot = i < 260, g = () => (S() + S() + S() - 1.5) * (hot ? 5 : 24), p = [g() + (hot ? -5 : 0), g() + (hot ? 9 : 0), g() * 0.8 - 8];
     push(cluster, p, hot || S() < 0.35 ? [0.6, 0.75, 1] : [1, 0.82, 0.62], [hot ? 0.5 + 6 * S() ** 5 : 0.1 + 1.5 * S() ** 6, 0, 2, S()]);
   }
-  const starU = { webb: shared.webb, camPos: shared.camPos, gain: u(1), scale: u(engine.height / 1080), res: u(new THREE.Vector2(engine.width, engine.height)), weightH: u(1), weightW: u(0), title: u(0), thin: u(0) };
+  const starU = { webb: shared.webb, camPos: shared.camPos, gain: u(1), scale: u(engine.height / 1080), res: u(new THREE.Vector2(engine.width, engine.height)), weightH: u(1), weightW: u(0), title: u(0), thin: u(0), mvPrev: u(new THREE.Matrix4()) };
   const starMat = new THREE.ShaderMaterial({ vertexShader: STAR_VERT, fragmentShader: STAR_FRAG, uniforms: starU, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthTest: false, depthWrite: false, toneMapped: false });
   const basis = new THREE.Matrix4().set(FRAME[0][0], FRAME[1][0], FRAME[2][0], 0, FRAME[0][1], FRAME[1][1], FRAME[2][1], 0, FRAME[0][2], FRAME[1][2], FRAME[2][2], 0, 0, 0, 0, 1);
   const starScene = list => {
@@ -106,69 +113,70 @@ export async function create(engine) {
   const glowMat = new THREE.ShaderMaterial({ vertexShader: GLOW_VERT, fragmentShader: GLOW_FRAG, uniforms: { size: u(10), k: u(0) }, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthTest: false, depthWrite: false, toneMapped: false });
   const glow = starScene([[[0, 0, 0], [1, 1, 1], [0, 0, 0, 0]]]); glow.pts.material = glowMat;
 
+  const pinkMat = new THREE.ShaderMaterial({ vertexShader: PINK_VERT, fragmentShader: PINK_FRAG, uniforms: { noiseTex: shared.noiseTex, radius: u(1), k: u(0), fine: u(1) }, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, depthTest: false, depthWrite: false, toneMapped: false });
+  const pinkMesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), pinkMat), pinkScene = new THREE.Scene(); pinkMesh.frustumCulled = false; pinkMesh.matrixAutoUpdate = false; pinkScene.add(pinkMesh);
+
   const buf = new THREE.WebGLRenderTarget(engine.width, engine.height, { type: THREE.HalfFloatType, depthBuffer: false });
   develop.uniforms.src.value = buf.texture;
   const rot = new THREE.Matrix4(), m3 = new THREE.Matrix3(), inverseBasis = basis.clone().transpose();
   let fade = 0;
 
-  // ---------- the way out ----------
-  // The camera's real leg to the galaxy crosses thousands of light years in three seconds, so the nebula would vanish in one.
-  // For the picture only (the counter stays true) this zone shrinks it evenly instead: its own distance, seen from about
-  // the side we photographed it from, at a place on screen that drifts smoothly to where it really is at 86 s.
-  const shrinkTo = logCurve([[79.3, 10.4], [80, 13], [81, 24], [82, 55], [83, 140], [84, 360], [85, 760], [86, 1200], [87, 1500]]);
-  const screenAt = t => { const s = state(t), c = quatApply(quatInv(s.q), pathRel(s, 'm16')); return [c[0] / -c[2], c[1] / -c[2]]; };
-  const from = screenAt(81), to = screenAt(86), along = curve([[81, 0], [86, 1]], 0, 0);
-  /** Where this zone's picture is taken from: camera in frame light years, the turn that puts it in place, and the vector to the middle. */
-  const view = ctx => {
-    const t = ctx.t; let toM16 = ctx.rel('m16');
-    const distT = Math.hypot(...toM16) / LY, w = smooth(81, 82, t) * (1 - smooth(85, 86, t));
-    if (w > 0) {                                       // the real line dips out of frame for two seconds: hold it up
-      const q = ctx.state.q, c = quatApply(quatInv(q), toM16), k = along(t), x = c[0] / -c[2], y = c[1] / -c[2];
-      const v = norm([x + (from[0] + (to[0] - from[0]) * k - x) * w, y + (from[1] + (to[1] - from[1]) * k - y) * w, -1]);
-      toM16 = mul(quatApply(q, v), distT * LY);
-    }
-    const dirT = norm(FRAME.map(a => -dot(toM16, a) / LY));
-    if (t <= 79.2) return { cam: mul(dirT, distT), dist: distT, turn: null, toM16 };
-    const own = FRAME.map(a => dot(stop.offset(t), a) / LY); own[1] += 3 * smooth(80, 85, t);
-    const dirV = norm(own), m = smooth(79.4, 80.3, t), dist = distT * (1 - m) + shrinkTo(t) * m;
-    const axis = cross(dirV, dirT), sn = Math.hypot(...axis), turn = sn > 1e-6 ? { axis: norm(axis), angle: Math.atan2(sn, dot(dirV, dirT)) } : null;
-    return { cam: mul(dirV, dist), dist, turn, toM16 };
+  // ---------- where the picture is taken from ----------
+  // Arriving, simply where the camera is. Leaving, the road climbs out of the disk and would soon show the pillars from a side
+  // no telescope has seen: the whole nebula then turns along with us, so that we never look at it from more than about 34 degrees
+  // off the line from Earth. It starts to matter only when the pillars are about 200 pixels tall and shrinking.
+  // Its size on screen is staged as well: the real climb races through 5,000 light years in two seconds, so the nebula would be gone
+  // in half a second. The picture shrinks it evenly instead and joins the true size again as a small pink cloud (the counter stays true).
+  const MOST = 34 * DEG, staged = logCurve([[79.4, 11], [80, 16.5], [80.6, 30], [81.2, 62], [81.7, 125], [82.2, 280], [82.7, 700], [83.2, 1800]]);
+  /** Camera in frame light years, its distance, the turn that puts the nebula in place, and the vector to its middle (metres). */
+  const view = s => {
+    const toM16 = pathRel(s, 'm16'), real = Math.hypot(...toM16) / LY, dist = Math.exp(Math.log(real) + (Math.log(staged(s.t)) - Math.log(real)) * smooth(79.4, 80.2, s.t)), dir = norm(FRAME.map(a => -dot(toM16, a) / LY)), k = smooth(79.3, 80.3, s.t);
+    if (k <= 0) return { cam: mul(dir, dist), dist, turn: null, toM16 };
+    const off = Math.acos(clamp(dir[2], -1, 1)), angle = (off - MOST * Math.tanh(off / MOST)) * k, axis = norm(cross([0, 0, 1], dir));
+    return { cam: mul(rotate(dir, axis, -angle), dist), dist, turn: angle > 1e-6 ? { axis, angle } : null, toM16 };
   };
-  const turnM = new THREE.Matrix4(), turned = new THREE.Matrix4();
+  const turnM = new THREE.Matrix4(), turned = new THREE.Matrix4(), axisV = new THREE.Vector3(), quatV = new THREE.Quaternion(), prevM = new THREE.Matrix4();
+  const place = (v, m) => { if (v.turn) turnM.makeRotationAxis(axisV.set(...v.turn.axis), v.turn.angle); else turnM.identity(); return m.multiplyMatrices(basis, turnM); };
+  // The pink cloud it ends as: its radius on screen, in 1080p pixels, until its true size (140 light years) takes over.
+  const cloudPx = logCurve([[82.0, 125], [82.5, 72], [83, 36], [83.5, 17], [84, 9.5], [84.6, 5], [85.2, 2.6]]);
 
   return {
     prerender(ctx) {
       const t = ctx.t;
-      fade = smooth(54, 55.6, t) * (1 - smooth(86, 87, t));
       // where the picture is taken from, in this zone's own light years
-      const { cam, dist, turn, toM16 } = view(ctx), off = Math.acos(clamp(cam[2] / dist, -1, 1)) / DEG;
+      const now = view(ctx.state), { cam, dist, turn, toM16 } = now, leaving = t > 78, off = Math.acos(clamp(cam[2] / dist, -1, 1)) / DEG;
       shared.camPos.value.set(...cam);
       shared.webb.value = smooth(75.3, 79.0, t);
-      // photographs only hold from near Earth's side and from close by
-      // (the angle only matters once well away: close in, the camera swings wide of the frame's origin but still looks along the photo)
-      shared.photo.value = (1 - smooth(30, 120, dist)) * (1 - smooth(42, 62, off) * smooth(7, 14, dist));
+      fade = smooth(54, 55.6, t) * (leaving ? 1 - smooth(650, 2000, dist) : 1);
+      // the photographed sky holds from close by only; the pillars themselves hold for as long as they can be made out
+      shared.photo.value = 1 - smooth(30, 120, dist);
+      volume.uniforms.solid.value = 1 - (leaving ? smooth(75, 110, dist) : smooth(70, 100, dist));
+      volume.uniforms.flatK.value = smooth(50, 68, dist) * (1 - (leaving ? smooth(85, 200, dist) : smooth(260, 520, dist)));
       shared.nebula.value = 1;
-      sky.uniforms.enclose.value = 1 - smooth(25, 110, dist);
-      sky.uniforms.thinOut.value = Math.max(1 - smooth(57.0, 58.6, t), smooth(81.3, 82.8, t));
+      sky.uniforms.enclose.value = 1 - (leaving ? smooth(45, 210, dist) : smooth(25, 110, dist));
+      sky.uniforms.thinOut.value = leaving ? smooth(90, 420, dist) : 1 - smooth(57.0, 58.6, t);
+      sky.uniforms.foot.value = 2 * Math.tan(ctx.fov * DEG / 2) / engine.height * (dist + 7);
+      sky.uniforms.rose.value = leaving ? 0.92 * smooth(55, 330, dist) : 0;
+      volume.uniforms.dusk.value = leaving ? 0.8 * smooth(28, 105, dist) : 0;
       const face = Math.max(smooth(20, 45, off), smooth(150, 700, dist));
       const c = ctx.camera(0.02, 2e5);
       shared.invProj.value.copy(c.projectionMatrixInverse);
       rot.makeRotationFromQuaternion(c.quaternion).premultiply(inverseBasis);
       // turn: takes the side we look from (dirV) to the direction the nebula really lies in
-      if (turn) turnM.makeRotationAxis(new THREE.Vector3(...turn.axis), turn.angle); else turnM.identity();
-      turned.copy(turnM).transpose(); rot.premultiply(turned); shared.viewToFrame.value.setFromMatrix4(rot);
-      turned.multiplyMatrices(basis, turnM);
-      const k = dist / Math.hypot(...toM16);             // staged distance over true distance, per metre
+      place(now, turned); shared.viewToFrame.value.setFromMatrix4(rot.premultiply(turnM.transpose()));
+      // where everything stood one blended moment ago, for the star streaks
+      const before = state(Math.max(54, t - SHUTTER / 60 / ctx.count)), was = view(before);
+      place(was, prevM).setPosition(...mul(was.toM16, was.dist / Math.hypot(...was.toM16))); prevM.premultiply(rot.makeRotationFromQuaternion(quatV.set(...before.q).conjugate())); starU.mvPrev.value.copy(prevM);
       const e = shared.viewToFrame.value.elements;
       sky.uniforms.camDirF.value.set(-e[6], -e[7], -e[8]); sky.uniforms.face.value = face;
       volume.uniforms.pix.value = 2 * Math.tan(ctx.fov * DEG / 2) / engine.height; volume.uniforms.jit.value = ((ctx.sub + 0.5) / ctx.count + ctx.frame * 0.618034) % 1;
       // far away the whole nebula is a small glowing patch: lift it so it reads against the stars
-      for (const s of [backStars, frontStars, clusterStars, glow]) { s.pts.matrix.copy(turned).setPosition(toM16[0] * k, toM16[1] * k, toM16[2] * k); s.pts.matrixWorldNeedsUpdate = true; }
-      const leaving = t > 78;
-      starU.gain.value = 1 - (leaving ? smooth(11, 36, dist) : smooth(40, 200, dist));
+      for (const s of [backStars, frontStars, clusterStars, glow]) { s.pts.matrix.copy(turned).setPosition(...mul(toM16, dist / Math.hypot(...toM16))); s.pts.matrixWorldNeedsUpdate = true; }
+      // the photos' stars wait until the pillars stand solid, and go again as they shrink
+      starU.gain.value = leaving ? 1 - smooth(9.5, 34, dist) : 1 - smooth(22, 40, dist);
       starU.thin.value = smooth(79.3, 80.6, t);                              // the faint crowd goes first
       starU.title.value = smooth(75.6, 76.2, t) * (1 - smooth(79.0, 79.5, t));
-      sky.uniforms.backdrop.value = leaving ? 1 - smooth(14, 110, dist) : 1;
+      sky.uniforms.backdrop.value = leaving ? 1 - smooth(14, 85, dist) : 1;
       veils.uniforms.banks.value = leaving ? 0 : 1 - smooth(35, 130, dist);
       clusterMat.uniforms.gain.value = (leaving ? 0 : 1) * smooth(14, 45, dist) * (1 - smooth(250, 1100, dist)) * (1 - smooth(35, 55, off));
       glowMat.uniforms.size.value = 26 * engine.height / 1080; glowMat.uniforms.k.value = smooth(1200, 5000, dist);
@@ -178,7 +186,7 @@ export async function create(engine) {
       // star positions are relative to the frame's origin, the shader needs the camera in the same terms
       r.setRenderTarget(buf); r.render(backStars.scene, ctx.camera(0.02, 2e5));
       if (clusterMat.uniforms.gain.value > 0) { r.setRenderTarget(buf); r.render(clusterStars.scene, ctx.camera(0.02, 2e5)); }
-      if (shared.photo.value > 0) engine.pass(volume, buf);
+      if (volume.uniforms.solid.value + volume.uniforms.flatK.value > 0) engine.pass(volume, buf);
       if (dist < 260) engine.pass(veils, buf);
       r.setRenderTarget(buf); r.render(frontStars.scene, ctx.camera(0.02, 2e5));
       if (glowMat.uniforms.k.value > 0) { r.setRenderTarget(buf); r.render(glow.scene, ctx.camera(0.02, 2e5)); }
@@ -186,11 +194,17 @@ export async function create(engine) {
     },
     render(ctx) {
       if (fade > 0) { develop.uniforms.fade.value = fade; engine.pass(develop, ctx.target); }
+      const s = ctx.t > 80 ? pathRel(ctx.state, 'm16') : null, dist = s && Math.hypot(...s) / LY, k = s ? smooth(82.1, 82.9, ctx.t) * (1 - smooth(86.2, 87, ctx.t)) : 0;
+      if (k > 0) {
+        const per = engine.height / 2 / Math.tan(ctx.fov * DEG / 2) / dist, size = Math.max(140, cloudPx(ctx.t) * engine.height / 1080 / per), px = size * per, p = pinkMat.uniforms;
+        p.radius.value = size * Math.max(1, 1.25 * engine.height / 1080 / px); p.k.value = k * 0.48 * Math.min(1, px / (1.25 * engine.height / 1080)) ** 2; p.fine.value = smooth(2, 6, px);
+        pinkMesh.matrix.makeTranslation(...mul(s, 1 / LY)); pinkMesh.matrixWorldNeedsUpdate = true; ctx.draw(pinkScene, 1, 4e6);
+      }
       for (const [name, [p, radius]] of Object.entries(POINTS)) { const at = ctx.rel('m16', toWorld(...p)); ctx.label(name, at, radius * LY); }
     },
     dispose() {
-      for (const t of [colH, colW, bgH, bgW, maskTex, geoTex, noiseTex, curveInv]) t.dispose();
-      for (const m of [sky, volume, veils, develop, starMat, clusterMat, glowMat]) m.dispose();
+      for (const t of [colH, colW, bgH, bgW, maskTex, geoTex, gndH, gndW, gndMask, gnd.tex, noiseTex, curveInv]) t.dispose();
+      for (const m of [sky, volume, veils, develop, starMat, clusterMat, glowMat, pinkMat]) m.dispose(); pinkMesh.geometry.dispose();
       for (const s of [backStars, frontStars, clusterStars, glow]) s.g.dispose(); buf.dispose();
     },
   };

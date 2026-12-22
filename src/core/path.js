@@ -1,5 +1,5 @@
 // The one camera move. state(t) is a pure function of time: position (anchor + offset), direction, zoom, counter.
-import { AU, LY, KM, add, sub, mul, len, norm, curve, smoother, slerpQuat, slerpDir, lookQuat, lerp } from './math.js';
+import { AU, LY, KM, add, sub, mul, len, norm, dot, cross, rotate, curve, smooth, smoother, slerpQuat, slerpDir, lookQuat, lerp } from './math.js';
 import { ANCHORS, between2, NORTH, UP } from './space.js';
 import { shibuya, landing, topUp, DIVE } from '../stops/shibuya.js';
 import { mars, vesta, pluto } from '../stops/planets.js';
@@ -19,6 +19,12 @@ const leg = (a, b, t0, t1, ra, rb, mid = []) => {
 };
 /** The same leg with a later start: keys are [time, log of how much of the leg is let through]; 0 means all of it. */
 const held = (g, keys) => { const k = curve(keys, 0, 0), end = keys.at(-1)[0]; return { ...g, ratio: t => t >= end ? g.ratio(t) : g.ratio(t) * Math.exp(k(t)) }; };
+/** The same leg, but leaving along the way we came in and only then climbing out of the disk: the straight line would first carry us
+ *  back toward the Sun, and the counter with it. keys: [light years from a, degrees off the line from a to Earth]; past the last key it is the straight line. */
+const climb = (g, keys) => { const k = curve(keys.map(([d, a]) => [Math.log(d * LY), a * Math.PI / 180])), start = Math.log(keys[0][0] * LY), end = Math.log(keys.at(-1)[0] * LY); return { ...g, bend(p) {
+  const v = between2(g.a.anchor, [0, 0, 0], p.anchor, p.off), home = norm(between2(g.a.anchor, [0, 0, 0], 'earth', [0, 0, 0])), d = Math.log(len(v)), now = Math.acos(dot(home, v) / len(v)), w = smooth(start, start + 1, d) * (1 - smooth(end - 0.9, end, d));
+  return w > 0 ? { anchor: p.anchor, off: add(p.off, sub(rotate(v, norm(cross(home, v)), (k(d) - now) * w), v)) } : p;
+} }; };
 const legs = [
   leg(shibuya, mars, 9.25, 11.15, 48000 * KM, 14000 * KM),
   leg(mars, vesta, 11.3, 13.2, 14000 * KM, 1500 * KM),
@@ -26,7 +32,7 @@ const legs = [
   leg(pluto, outward, 23.6, 27, 5000 * KM, 0.5 * AU),
   { a: outward, b: alphacen, t0: 47.6, t1: 47.6 },          // same place on both sides of the join: alphacen.offset flies the rest
   held(leg(alphacen, pillars, 49.3, 60.5, 45 * AU, 25 * LY, [[50.3, 0.0015], [54, 0.19], [57, 0.86]]), [[50, -16], [50.6, -9], [51, -3.6], [51.4, -1.3], [51.9, -0.25], [52.4, 0]]),
-  leg(pillars, galaxy, 79.2, 87, 12 * LY, 30000 * LY, [[82.6, 0.12], [84.4, 0.6]]),
+  climb(leg(pillars, galaxy, 79.2, 87, 12 * LY, 30000 * LY, [[82.6, 0.12], [84.4, 0.6]]), [[10.5, 5], [20, 14], [40, 30], [80, 47], [160, 63.9], [320, 76.1], [500, 80.1], [700, 81.8], [1000, 82.2], [1600, 81.1], [2400, 78.2], [3500, 73.7], [5000, 67.8], [8000, 58.5], [16000, 50.6], [36000, 48]]),
   { a: galaxy, b: landing, t0: DIVE, t1: DIVE + 0.6, ratio: t => { const w = smoother(DIVE, DIVE + 0.6, t); return w / (1 - w); } },
 ];
 function place(t) {
@@ -35,9 +41,10 @@ function place(t) {
     if (t <= g.t0) return { anchor: cur.anchor, off: cur.offset(t) };
     if (t < g.t1) {
       const R = g.ratio(t), ao = g.a.offset(t), bo = g.b.offset(t);
-      return R < 1
+      const p = R < 1
         ? { anchor: g.a.anchor, off: add(ao, mul(between2(g.a.anchor, ao, g.b.anchor, bo), R / (1 + R))) }
         : { anchor: g.b.anchor, off: add(bo, mul(between2(g.b.anchor, bo, g.a.anchor, ao), 1 / (1 + R))) };
+      return g.bend ? g.bend(p) : p;
     }
     cur = g.b;
   }
@@ -53,7 +60,7 @@ const looks = [
   { t0: 16.2, t1: 18.0, look: pluto.look },
   { t0: 23.5, t1: 27.2, look: outward.look },
   { t0: 49.3, t1: 54.5, look: pillars.look },
-  { t0: 80.6, t1: 85.6, look: galaxy.look },
+  { t0: 81, t1: 85.6, look: galaxy.look, live: true },          // live: the camera keeps following the Pillars while it turns to the galaxy
   { t0: 90.5, t1: 92.0, look: t => ({ anchor: 'earth', offset: [0, 0, 0], up: slerpDir([1, 0, 0], topUp(t), smoother(91.8, 93.8, t)) }) },   // one look all the way home, so the Sun and Earth stay in the middle
   { t0: 94.6, t1: 96, look: landing.look },
 ];
@@ -64,6 +71,7 @@ const aimAt = (l, t, p) => { const k = l.look(t); return lookQuat(between2(p.anc
 function orientTo(i, t, p) {
   const l = looks[i], q = aimAt(l, t, p);
   if (i === 0) return q;
+  if (l.live && t < l.t1) return slerpQuat(orientTo(i - 1, t, p), q, smoother(l.t0, l.t1, t));
   frozen[i] ??= orientTo(i - 1, l.t0, place(l.t0));
   return t >= l.t1 ? q : slerpQuat(frozen[i], q, smoother(l.t0, l.t1, t));
 }

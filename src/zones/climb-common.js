@@ -15,7 +15,10 @@ export const HAZE = /* glsl */`
 vec4 cityHaze(float d, float hc, float h){
   const float H = 900.; float lo = max(min(hc,h),0.), hi = max(max(hc,h),1.); float mean = hi-lo < 1. ? exp(-lo/H) : H*(exp(-lo/H)-exp(-hi/H))/(hi-lo);
   float k = 1. - exp(-d*mean/26000.);
-  return vec4(vec3(.030,.021,.022), k);
+  // Seen from a rooftop, the drizzle pales the far blocks as it does in the city zone, so nothing stands out black.
+  float low = 1. - smoothstep(48., 420., hc);
+  float kr = (1. - exp(-max(d-66., 0.)*.0068*exp(-max(mix(hc,h,.65),0.)/260.)))*.93*low;
+  return vec4(mix(vec3(.030,.021,.022), vec3(.062,.046,.056), kr), 1. - (1.-k)*(1.-kr));
 }`;
 
 /** The moments one zone draws for one engine moment. At the fastest part of the climb the ground moves 100 pixels a frame:

@@ -33,10 +33,10 @@ vec3 envAt(vec3 d, float lod){ vec2 uv = vec2(atan(d.z, d.x)*.1591549+.5, asin(c
 // City haze: warm near the lamps, blue-grey higher up.
 vec3 haze(vec3 c, vec3 p){
   vec3 v = p - uCam; float d = length(v); float yMid = max(mix(uCam.y, p.y, .65), 0.);
-  float k = (1. - exp(-max(d-68., 0.) * .0050 * exp(-yMid/170.))) * .92;     // drizzle: each block further back is paler
+  float k = (1. - exp(-max(d-66., 0.) * .0068 * exp(-yMid/260.))) * .93;     // drizzle: each block further back is paler
   k *= 1. - .62*smoothstep(48., 130., uCam.y);                              // thinner once the camera is above the rooftops
   vec3 glow = lightAt(mix(uCam.xz, p.xz, .72));
-  vec3 fc = mix(vec3(.082,.054,.062), vec3(.040,.049,.084), clamp(yMid/75., 0., 1.)) + min(glow, vec3(1.2))*.075*exp(-yMid/45.);
+  vec3 fc = mix(vec3(.092,.060,.064), vec3(.052,.047,.068), clamp(yMid/80., 0., 1.)) + min(glow, vec3(1.2))*.075*exp(-yMid/45.);
   return mix(c, fc, k);
 }`;
 

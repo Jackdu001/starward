@@ -2,7 +2,7 @@
 import { KM, LY, logCurve, smoother, add, sub, mul, norm, slerpDir } from '../core/math.js';
 import { enu, UP, NORTH, ANCHORS } from '../core/space.js';
 import { galaxy } from './galaxy.js';
-export const VIEW = { e: 52, n: -48, u: 44, aim: [-8, 19, 8] };       // rooftop spot by the station, looking north-west
+export const VIEW = { e: 52, n: -48, u: 44, aim: [-8, 19, 15] };       // rooftop spot by the station, looking north-west
 const start = enu(VIEW.e, VIEW.n, VIEW.u), aim = enu(...VIEW.aim);
 // Slowest between 1.5 and 3 km, so the cloud deck is seen and flown through.
 const climb = logCurve([[4, VIEW.u], [4.6, 82], [5.15, 420], [5.65, 1400], [6.3, 3300], [6.75, 22 * KM], [7.25, 600 * KM], [8.6, 38000 * KM], [10, 48000 * KM], [12, 60000 * KM]], 0);

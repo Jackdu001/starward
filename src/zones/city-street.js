@@ -139,7 +139,7 @@ export function street(U, grid) {
   const leafR = rng(8), clumps = [tag(new THREE.CylinderGeometry(0.09, 0.17, 3.4, 7).translate(0, 1.7, 0), 8)];
   // some thirty twig clusters of small flat leaves, with gaps of dark between them
   for (let c = 0; c < 34; c++) { let x, y, z; do { x = leafR() * 2 - 1; y = leafR() * 2 - 1; z = leafR() * 2 - 1; } while (x * x + y * y + z * z > 1);
-    for (let i = 0; i < 46; i++) { const g = new THREE.CircleGeometry(0.075 + leafR() * 0.06, 4); g.scale(1, 0.55, 1); g.rotateX(leafR() * 3.14 - 1.57); g.rotateY(leafR() * 6.28); g.rotateZ(leafR() * 2 - 1);
+    for (let i = 0; i < 46; i++) { const g = new THREE.CircleGeometry(0.085 + leafR() * 0.065, 6); g.scale(1, 0.42, 1); g.rotateX(leafR() * 3.14 - 1.57); g.rotateY(leafR() * 6.28); g.rotateZ(leafR() * 2 - 1);
       g.translate(x * 1.75 + (leafR() - 0.5) * 0.85, 4.35 + y * 1.3 + (leafR() - 0.5) * 0.55, z * 1.75 + (leafR() - 0.5) * 0.85); clumps.push(tag(g, 9)); }
     const br = new THREE.CylinderGeometry(0.02, 0.05, 1, 4), v = new THREE.Vector3(x * 1.75, 1.35 + y * 1.3, z * 1.75), l = v.length(); br.translate(0, 0.5, 0); br.scale(1, l, 1); br.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize())); br.translate(0, 3, 0); clumps.push(tag(br, 8)); }
   const trees = [], spot = (x, z, k = 1) => { if (!solid(x, z) && kerb(x, z) > 1.2 && !onWalk(x, z, 2)) { trees.push({ x, z, a: leafR() * 6, s: [k, k * (0.85 + leafR() * 0.35), k] }); splats.push([x + 0.6, z + 0.6, [0.2, 0.17, 0.09], 2]); } };

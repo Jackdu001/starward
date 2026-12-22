@@ -15,6 +15,8 @@
 - 2026-12-22, 2:41 a.m.: stars to Alpha Centauri had its third check: 6 out of 10, **not passed**. Main problem: the heliopause. Jack said to fix it again with Opus. Started 2:45 a.m.: one Opus 5.6 fixer at extra effort with a new heliopause design (one faint curved wall of light instead of wavy lines), then one fresh Opus check (its fourth). The Milky Way build has started.
 - 2026-12-22, 2:50 a.m.: two shared fixes done and tested: half-faded titles no longer look hollow, and an empty moment no longer keeps the last picture. Second checks: Shibuya 6, Earth to Pluto 7 (both being fixed again).
 - 2026-12-22, 3:00 a.m.: Pillars had its third check (by Opus): 7 out of 10, **not passed**. The middle (62 to 79 s) is close; the arrival, the base of the pillars and the departure (79 to 85.5 s) are not. Reported to Jack; waiting for the decision before fixing that part again. The counter running backwards at 81 to 82.6 s is a shared path fix.
+- 2026-12-22, 3:03 a.m.: Shibuya had its third check (the first by Opus): 5 out of 10, **not passed**, 8 major problems. Reported to Jack; waiting for the decision before fixing that part again. Two of the listed faults are shared ones for the lead: the camera jerk at 4.30 s (also 80.60 and 91.80 s) in path.js, and the small credit line.
+- 2026-12-22, 3:03 a.m. (by voice): Jack said to fix the Pillars again with Opus. One Opus fixer, then one fresh Opus check; report the score after it. The Milky Way's first version is built and having its first check.
 
 ## Next
 1. Finish the parts: fix what is in `docs/check-notes.md`, check again, up to about 5 rounds each. Build the Milky Way part (inside view 50 to 60 s, outside view 80 to 92.6 s).

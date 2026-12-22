@@ -29,12 +29,18 @@ uniform float uT; varying vec3 vP, vN;
 void walkTo(vec3 p, vec3 n, float limb){
   float spd = aGait.x, ph = spd*uT*4.4/aGait.z + aGait.y; float go = step(.05, spd);
   vec3 q = p, m = n;
+  float v1 = fract(aGait.y*7.13), v2 = fract(aGait.y*13.7);
+  float stride = .65 + .6*v1;
   if (limb > .5 && limb < 4.5) { float side = limb < 2.5 ? 0. : 3.14159; float a = ph + side;
     if (limb==2. || limb==4.) { float k = -(.12 + .85*max(0.,cos(a)))*go; float c = cos(k), s = sin(k); vec2 d = q.zy - vec2(0., .50); q.z = d.x*c - d.y*s; q.y = .50 + d.y*c + d.x*s; m.zy = vec2(m.z*c - m.y*s, m.y*c + m.z*s); }
-    float h = (.46*sin(a) + .03)*go; float c = cos(h), s = sin(h); vec2 d = q.zy - vec2(0., .92); q.z = d.x*c - d.y*s; q.y = .92 + d.y*c + d.x*s; m.zy = vec2(m.z*c - m.y*s, m.y*c + m.z*s);
-  } else if (limb > 4.5) { float side = limb < 5.5 ? 3.14159 : 0.; float h = .34*sin(ph+side)*go; if (limb > 5.5 && mod(aGait.w, 2.) >= 1.) h = 1.05;
+    float h = (.46*sin(a)*stride + .03)*go; float c = cos(h), s = sin(h); vec2 d = q.zy - vec2(0., .92); q.z = d.x*c - d.y*s; q.y = .92 + d.y*c + d.x*s; m.zy = vec2(m.z*c - m.y*s, m.y*c + m.z*s);
+  } else if (limb > 4.5) { float side = limb < 5.5 ? 3.14159 : 0.; float h = .34*sin(ph+side)*(.3 + 1.3*v2)*go; if (limb > 5.5 && mod(aGait.w, 2.) >= 1.) h = 1.05;
     float c = cos(h), s = sin(h); vec2 d = q.zy - vec2(0., 1.42); q.z = d.x*c - d.y*s; q.y = 1.42 + d.y*c + d.x*s; m.zy = vec2(m.z*c - m.y*s, m.y*c + m.z*s); }
-  q.y += (abs(cos(ph))*.035 - .02)*go; q *= aGait.z;
+  q.y += (abs(cos(ph))*.035 - .02)*go;
+  float lean = smoothstep(.85, 1.5, q.y);
+  q.z += lean*(go*(.02 + .1*v2) + (1.-go)*step(.5,v1)*.07);                 // hurrying, or bent over a phone
+  q.x += lean*(v1 - .5)*.09 + q.x*(v2 - .5)*.22;
+  q *= aGait.z;
   vec2 f = aWay.zw; if (go < .5) { float sw = .12*sin(uT*.6 + aGait.y*3.); f = vec2(f.x*cos(sw) - f.y*sin(sw), f.x*sin(sw) + f.y*cos(sw)); }
   vec2 at = aWay.xy + aWay.zw*spd*uT;
   vP = vec3(at.x + f.y*q.x + f.x*q.z, q.y, at.y - f.x*q.x + f.y*q.z);

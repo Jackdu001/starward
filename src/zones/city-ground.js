@@ -107,6 +107,9 @@ export async function ground(engine, U) {
     // glints of lamp light on the gritty surface
     float gl = step(.985, h21(floor(xz*38.))) * (1.-pool) * (1.-walk) * smoothstep(90., 30., dist);
     c += gl * L * .35;
+    float steep = smoothstep(.72,.95,V.y) * (1. - smoothstep(30., 70., length(xz)));
+    c *= 1. + steep*(.45 + .5*white);
+    c += steep*(vec3(.010,.011,.016) + white*vec3(.035));
     float edge = 1. - smoothstep(250., 438., length(xz));   // melts into the climb zone's ground, never a hard disc
     gl_FragColor = vec4(haze(c, vP)*edge, edge);
   }`, {}, own);

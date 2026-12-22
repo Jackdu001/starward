@@ -51,7 +51,9 @@ void main(){
     vec2 tile = vec2(u,y)/vec2(.9,.45); alb *= 1. - .25*(step(.93,fract(tile.y))+step(.95,fract(tile.x)))*clamp(1.-fwu*3.,0.,1.)*step(1.5,style);
     vec3 L = streetLight(vP, n);
     vec3 amb = skyAmb(n)*1.5 + vec3(.010,.009,.011);
-    c = alb*(amb + L*.5);
+    c = alb*(amb + L*.75);
+    // warm bounce off the wet street and signs, fading up the wall, so no tower front goes to solid black
+    c += (base*.6+.06) * vec3(.050,.032,.028) * (exp(-y/34.)*.9 + .12) * (.45+.75*abs(n.x*.6+n.z*.8));
     float G = 4.6;
     if (y > G && y < H - .9 && W > 2.2) {
       float fh = style==0.?3.7 : style==1.?3.5 : style==5.?3.9 : 3.15+.5*s2;
@@ -69,6 +71,7 @@ void main(){
       float p = style==0.?.34 : style==1.?.22 : style==2.?.27 : style==3.?.30 : style==4.?.36 : .78;
       p *= .55 + .9*h11(j*7.31+s*97.);
       if (length(vP.xz - vec2(38., -15.)) < 11. && (j == 6. || j == 9. || j == 10.)) p = .8;   // a few busy floors in the block on the right
+      if (h11(j*3.77+s*53.) > .91) p = .86;                        // now and then a whole floor is still at work
       float on = step(h21(key), p);
       vec3 lc = lampCol(h21(key+3.1));
       if (style==5.) lc = h21(key+9.)<.5? vec3(.95,.97,1.) : lampCol(h21(key+3.1));
@@ -94,6 +97,9 @@ void main(){
         c = mix(c, glass, win*(1.-far));
       }
       if (far > 0.) { float cover = (b.x-a.x)*(b.y-a.y)/(cw*fh); c = mix(c, c*(1.-cover*.6*inside) + lampCol(s3)*p*cover*.42*inside, far); }
+      // pilasters between the bays: one lit edge, one in shadow
+      float fin = style==1.? .05 : .11, fx = fract(bx)*cw, res = 1. - smoothstep(.04,.14,fwu);
+      c *= 1. + inside*res*(1.-win)*(.9*(1.-smoothstep(fin*.5, fin*.5+fwu, fx)) - .4*(1.-smoothstep(fin*.5, fin*.5+fwu, cw-fx)));
       // floor slabs, sills and a fin or two
       float sill = (1.-smoothstep(.0,.14+fwy, abs(cell.y - a.y + .08))) * inside * step(1.5,style);
       c += sill*alb*(amb*1.2+L*.25)*.8;

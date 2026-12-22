@@ -24,6 +24,8 @@ export class Hud {
   }
   line(pts, color, alpha, width = 1.6) { const g = this.g; g.strokeStyle = color; g.globalAlpha = alpha; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); }
   reticle(x, y, a, grow) { const g = this.g; g.strokeStyle = ORANGE; g.globalAlpha = a; g.lineWidth = 1.8; const r = 15 + 14 * (1 - grow); for (const q of [0, 1, 2, 3]) { g.beginPath(); g.arc(x, y, r, q * Math.PI / 2 + 0.28, (q + 1) * Math.PI / 2 - 0.28); g.stroke(); } g.beginPath(); g.arc(x, y, 2, 0, 7); g.fillStyle = ORANGE; g.fill(); }
+  /** The big ring for YOU ARE HERE: a dark edge under a thick bright stroke, so it reads on a phone over a bright spiral arm. */
+  ring(x, y, a, grow) { const g = this.g, r = 27 + 22 * (1 - grow); for (const [w, c, k] of [[9, 'rgb(4,7,14)', 0.5], [3.8, ORANGE, 1]]) { g.strokeStyle = c; g.lineWidth = w; g.globalAlpha = k * a; for (const q of [0, 1, 2, 3]) { g.beginPath(); g.arc(x, y, r, q * Math.PI / 2 + 0.2, (q + 1) * Math.PI / 2 - 0.2); g.stroke(); } } g.globalAlpha = a; g.fillStyle = WHITE; g.beginPath(); g.arc(x, y, 3.4, 0, 7); g.fill(); }
   frame(a) {                                              // four quiet corner marks
     const g = this.g, m = 38, l = 58, r = 20; g.lineWidth = 2;
     for (const [x, y, sx, sy, c] of [[m, m, 1, 1, ORANGE], [1920 - m, m, -1, 1, BLUE], [m, 1080 - m, 1, -1, BLUE], [1920 - m, 1080 - m, -1, -1, ORANGE]]) {
@@ -43,14 +45,21 @@ export class Hud {
     g.reset(); g.setTransform(this.s, 0, 0, this.s, 0, 0); this.g = g; try { draw(); } finally { this.g = main; }
     main.save(); main.setTransform(1, 0, 0, 1, 0, 0); main.globalAlpha = alpha; main.drawImage(L, 0, 0); main.restore();
   }
-  callout(c, t, p) { this.group(fade(t, c.t0, c.t1) * (p?.[3] ?? 1), () => this.calloutBody(c, t, p)); }
+  callout(c, t, p, q) { this.group(fade(t, c.t0, c.t1) * (p?.[3] ?? 1), () => { this.calloutBody(c, t, p); if (q) this.second(c, t, q); }); }
+  /** A quiet ring and a short line from the top of a title to a second, smaller body it names. */
+  second(c, t, q) {
+    const [x, y] = c.at, a = fade(t, c.also.t0, c.also.t1); if (a <= 0 || q[0] < 20 || q[0] > 1900 || q[1] < 20 || q[1] > 1060) return;
+    const g = this.g, r = Math.max((q[2] ?? 0) + 9, 17), ex = x + c.also.x, ey = y - 10, d = Math.hypot(ex - q[0], ey - q[1]) || 1;
+    g.strokeStyle = ORANGE; g.lineWidth = 1.8; g.globalAlpha = 0.85 * a; g.beginPath(); g.arc(q[0], q[1], r, 0, 7); g.stroke();
+    if (d > r + 8) this.line([[q[0] + (ex - q[0]) / d * (r + 3), q[1] + (ey - q[1]) / d * (r + 3)], [ex, ey]], ORANGE, 0.75 * a);
+  }
   calloutBody(c, t, p) {
     const a = 1, grow = smooth(c.t0, c.t0 + 0.55, t);
     if (c.tag) {
-      if (!p) return; const right = p[0] < 1500, dx = right ? 1 : -1, r = (p[2] ?? 0) + 16, x0 = p[0] + dx * r * 0.71, y0 = p[1] - r * 0.71, x1 = x0 + dx * 34, y1 = y0 - 34, al = right ? 'left' : 'right';
-      if (!p[2]) this.reticle(p[0], p[1], 0.9 * a, grow);
-      this.line([[x0, y0], [x1, y1], [x1 + dx * 26, y1]], ORANGE, 0.8 * a);
-      const w = this.text(c.en, x1 + dx * 36, y1 + 11, 34, { alpha: a, weight: 700, space: 1.5, align: al, bold: 1.2 }); this.text(c.zh, x1 + dx * (36 + w + 12), y1 + 11, 30, { alpha: a, weight: 700, font: ZH, color: BLUE, align: al }); return;
+      if (!p) return; const right = p[0] < 1500, dx = right ? 1 : -1, B = c.big ? 1.3 : 1, r = (p[2] ?? 0) + (c.big ? 31 : 16), x0 = p[0] + dx * r * 0.71, y0 = p[1] - r * 0.71, x1 = x0 + dx * 34 * B, y1 = y0 - 34 * B, al = right ? 'left' : 'right';
+      if (c.big) this.ring(p[0], p[1], a, grow); else if (!p[2]) this.reticle(p[0], p[1], 0.9 * a, grow);
+      this.line([[x0, y0], [x1, y1], [x1 + dx * 26, y1]], ORANGE, (c.big ? 1 : 0.8) * a, c.big ? 3 : 1.6);
+      const w = this.text(c.en, x1 + dx * 36, y1 + 11 * B, 34 * B, { alpha: a, weight: 700, space: 1.5, align: al, bold: 1.2 * B }); this.text(c.zh, x1 + dx * (36 + w + 12), y1 + 11 * B, 30 * B, { alpha: a, weight: 700, font: ZH, color: BLUE, align: al }); return;
     }
     const [x, y] = c.at, W = Math.max(this.measure(c.en, 700, 66, EN, 3), 300), left = c.side ? c.side === 'left' : p && p[0] < x + W / 2;   // side: keeps the line on one end when its target passes the middle of the title
     if (p) {
@@ -74,12 +83,16 @@ export class Hud {
     });
     this.group(f(0.25), () => this.text(c.place, x + 4, y + 182, 40, { weight: 700, space: 1 })); this.group(0.95 * f(0.4), () => this.text(c.line, x + 4, y + 236, 32, { weight: 600 })); this.group(f(1.0), () => this.text(c.ask, x + 4, y + 330, 44, { weight: 700, color: ORANGE, space: 0.5 }));
   }
+  credits() {
+    const g = this.g, n = CREDITS.lines.length, y = 1038 - (n - 1) * 36, gr = g.createLinearGradient(0, y - 110, 0, y - 10); gr.addColorStop(0, 'rgba(4,7,14,0)'); gr.addColorStop(1, 'rgba(4,7,14,0.72)'); g.fillStyle = gr; g.fillRect(0, y - 110, 1920, 1080 - y + 110);
+    CREDITS.lines.forEach((l, i) => this.text(l, 1808, y + i * 36, 26, { weight: 700, align: 'right', space: 0.2 }));
+  }
   /** labels: name -> [x, y, radius] in 1920x1080 pixels. */
   draw(s, labels) {
     const g = this.g, t = s.t; g.reset(); g.setTransform(this.s, 0, 0, this.s, 0, 0);
+    if (t >= CREDITS.t0) this.group(fade(t, CREDITS.t0, CREDITS.t1, 0.3, 0.25), () => this.credits());   // under the counter, so its shade never dims the numbers
     if (t < TITLE_CARD.t1) this.titleCard(t); this.frame(1); this.counter(s, 1);
-    for (const c of CALLOUTS) if (t >= c.t0 && t <= c.t1) this.callout(c, t, labels[c.to]);
-    if (t >= CREDITS.t0) { const a = smooth(CREDITS.t0, CREDITS.t0 + 0.3, t); g.fillStyle = 'rgba(4,7,14,0.5)'; g.globalAlpha = a; g.fillRect(0, 1016, 1920, 64); CREDITS.lines.forEach((l, i) => this.text(l, 960, 1041 + i * 25, 17.5, { alpha: a, weight: 600, align: 'center', space: 0.1 })); }
+    for (const c of CALLOUTS) if (t >= c.t0 && t <= c.t1) this.callout(c, t, labels[c.to], c.also && labels[c.also.to]);
     g.globalAlpha = 1;
   }
 }

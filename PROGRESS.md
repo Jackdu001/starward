@@ -40,6 +40,7 @@
   10. 51.3 to 51.9 s, lumpy trails: leave out the sub-pixel jitter for long trails.
   Way of working: test in a separate copy of the project first and copy files over only when they render without errors, because the other helpers' pictures use these files too.
 - 2026-12-22: Planets had its fourth check: 7 out of 10, **not passed**. One major problem, at 93.28 to 93.58 s on the way home: Earth shows as a black dot in its own glow, then carries a flat brown square over Japan (the edge of the detailed lamp sheet in earth.js). Everything else is minor. Jack agreed to another Opus round ("planet repair with opus if you want"): one Opus fixer is running, then one fresh Opus check (check 5, pictures to out/check-planets-5); report the score, and if it is under 8 wait for Jack.
+- 2026-12-22: **Edge PASSED its sixth check: 8 out of 10**, no blocking or major defects. The small points left are in docs/check-notes.md; do the easy ones with the joins and do not start another Edge round. The strongest is the wall looking a little like a planet's horizon at 35.3 to 36.3 s.
 
 ## Next
 1. Finish the parts: fix what is in `docs/check-notes.md`, check again, up to about 5 rounds each. Build the Milky Way part (inside view 50 to 60 s, outside view 80 to 92.6 s).

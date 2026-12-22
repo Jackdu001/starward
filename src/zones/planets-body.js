@@ -8,6 +8,7 @@ export const KIND = { mars: 0, venus: 1, jupiter: 2, saturn: 3, uranus: 4, neptu
 const FRAG = `${NOISE}
 uniform sampler2D map, ring; uniform vec3 uC, uSun, uDot3; uniform mat3 uBody; uniform float uPix, uFlat, uFade, uDot, uRing; uniform int uKind;
 const float PI = 3.14159265;
+const vec2 SPOT = vec2(.365, .389);                 // the Great Red Spot on the Jupiter map
 
 // Craters: one possible pit per cell. Returns (height, gradient).
 vec4 craters(vec3 p, float seed){
@@ -22,11 +23,14 @@ vec4 craters(vec3 p, float seed){
   }
   return sum; }
 
+float shell(float h, float at, float w, float fp){ float s = max(w, fp*.9); return exp(-pow((h - at)/s, 2.))*w/s; }
+
 float ringAlpha(float r, out vec3 colour){
   float u = (r*60268. - 74050.)/66450.; colour = vec3(0.);
   if (u <= 0. || u >= 1.) return 0.;
   float w = max(fwidth(u), 1./8192.); vec4 t = textureGrad(ring, vec2(u,.5), vec2(w,0.), vec2(0.));
-  colour = pow(t.rgb, vec3(2.2)); return t.a;
+  colour = pow(t.rgb, vec3(2.2)); colour = mix(vec3(dot(colour, vec3(.3,.6,.1))), colour, .4)*vec3(1.05,1.,.92);
+  float inner = 1. - smoothstep(.2, .28, u); colour = mix(colour, vec3(.16,.135,.11), inner*.7); return t.a*(1. - .5*inner);
 }
 
 // Distance along the ray to the flattened globe in body space (equator radius 1); d need not be unit length.
@@ -55,13 +59,13 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     vec3 nb = normalize(n - (east*g + north*h)*1.3 - (g3 - n*dot(g3,n)));
     float fine = mix(.5, vnoise(p*140.), smoothstep(.007,.003,fp))*.7 + mix(.5, vnoise(p*300.), smoothstep(.003,.0012,fp))*.3;
     alb *= (.84 + .32*fine) * vec3(1.02, 1.0, .86);
-    alb = mix(vec3(dot(alb, vec3(.3,.6,.1))), alb, .74)*vec3(.98,1.05,.93);
-    float ice = smoothstep(1.27, 1.36, lat + (vnoise(p*14.)-.5)*.22 + (vnoise(p*50.)-.5)*.09);
-    alb = mix(alb, vec3(.66,.63,.6), ice);
+    alb = mix(vec3(dot(alb, vec3(.3,.6,.1))), alb, .68)*vec3(.93,1.14,.88);
+    float ice = smoothstep(1.23, 1.33, lat + (vnoise(p*14.)-.5)*.22 + (vnoise(p*50.)-.5)*.09);
+    alb = mix(alb, vec3(.58,.54,.5)*(.7 + .6*vnoise(p*38.))*(.85 + .3*fine), ice*.93);
     float l = max(dot(nb,L), 0.)*smoothstep(-.08,.12,mu0);
     vec3 col = alb*pow(max(l,0.), .9)*pow(mu+.05, -.08)*1.75;
     float air = pow(1. - mu, 2.6);
-    col = mix(col, vec3(.46,.31,.2)*smoothstep(-.12,.5,mu0)*.8, air*.65);
+    col = mix(col, vec3(.45,.34,.21)*smoothstep(-.12,.5,mu0)*.8, air*.65);
     col += vec3(.16,.22,.36)*pow(1.-mu, 7.)*smoothstep(-.1,.4,mu0)*.35;
     res = col; }
   else if (uKind == 1) {                                   // Venus: a soft, pale cream cloud ball
@@ -73,7 +77,9 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     res = alb*pow(soft, 1.05)*(.62 + .38*sqrt(mu))*1.25 + vec3(.2,.19,.16)*pow(1.-mu,4.)*smoothstep(-.15,.4,mu0); }
   else if (uKind == 2 || uKind == 3) {
     vec3 alb = pow(tex, vec3(2.2));
-    if (uKind == 2) { float l = dot(alb, vec3(.3,.6,.1)); alb = max(mix(vec3(l), alb, 1.18), 0.)*vec3(1.04,.99,.92); }
+    if (uKind == 2) { float l = dot(alb, vec3(.3,.6,.1)); alb = max(mix(vec3(l), alb, 1.18), 0.)*vec3(1.04,.99,.92);
+      vec2 spot = (uv - SPOT)/vec2(.022,.030); spot.x -= floor(spot.x*.022 + .5)/.022;
+      alb *= mix(vec3(1.), vec3(.95,.66,.55), exp(-pow(dot(spot,spot), 2.))); }
     else { float l = dot(alb, vec3(.3,.6,.1)); alb = mix(vec3(l), alb, .85)*vec3(1.06,1.,.86); }
     alb *= .93 + .14*vnoise(vec3(p.xy*9., p.z*70.) + vnoise(p*14.)*1.5);
     vec3 col = alb*lambert*limb*2.3;
@@ -99,7 +105,7 @@ vec3 surface(vec3 p, vec3 n, vec3 V, vec3 L, float fp){
     alb *= .94 + .12*vnoise(p*230.);
     vec3 col = alb*(1.3*l/(l+mu+.05) + .55*l)*.95;
     col += vec3(.10,.17,.34)*pow(1.-mu, 3.)*smoothstep(-.1,.5,mu0)*.45;
-    res = col + alb*.028*vec3(.8,.9,1.15); }
+    res = col + alb*.028*vec3(.8,.9,1.15) + alb*vec3(.026,.038,.064)*(.3 + .7*mu)*(1. - smoothstep(-.1,.2,mu0)); }
   else {                                               // Charon: grey, cratered, with a dull reddish cap on the pole and a long rift.
   vec4 c1 = craters(p*5., 21.), c2 = craters(p*13., 31.), c3 = craters(p*34., 41.);
   vec3 g3 = c1.yzw*.16 + c2.yzw*.11 + c3.yzw*.07*smoothstep(.02,.006,fp);
@@ -132,16 +138,19 @@ void main(){
   if (tc > 0. && pp > 1.) {
     vec3 up = normalize(ro + rd*tc); float h = pp - 1., sunUp = smoothstep(-.25, .5, dot(up, L)), fwd = max(dot(normalize(rd), normalize(L)), 0.);
     vec3 hz = vec3(0.);
-    if (uKind == 0) hz = vec3(.4,.27,.18)*exp(-h/.007)*sunUp*.3 + vec3(.2,.3,.5)*exp(-h/.018)*sunUp*.07;
+    if (uKind == 0) hz = vec3(.4,.3,.2)*exp(-h/.009)*sunUp*.28;
     if (uKind == 1) hz = vec3(.55,.5,.38)*exp(-h/.012)*sunUp*.6;
-    if (uKind == 6) {                                  // thin layered haze, brightest on the Sun's side when we look back through it
-      float wide = fp*3., layers = 1. + .45*sin(h*520.)*exp(-pow(wide*520./3., 2.)) + .3*sin(h*260. + 2.)*exp(-pow(wide*260./3., 2.));
+    if (uKind == 6) {                                  // thin separate haze layers, brightest toward the hidden Sun
+      float layers = .10*exp(-h/.022) + shell(h,.003,.0030,fp) + .55*shell(h,.014,.0026,fp) + .34*shell(h,.027,.0032,fp) + .2*shell(h,.044,.005,fp);
       vec3 across = L - rd*dot(L, rd)/dot(rd, rd);
-      float side = length(across) > 1e-4 ? dot(normalize(q), normalize(squash(across))) : 0.;
-      float near = exp(-h/.009) + .28*exp(-h/.04);
-      hz = vec3(.24,.42,.78)*near*layers*(.05*sunUp + pow(fwd, 8.)*(.32 + .55*pow(.5 + .5*side, 3.))); }
+      float side = length(across) > 1e-4 ? .5 + .5*dot(normalize(q), normalize(squash(across))) : .5;
+      float back = pow(fwd, 2.5);
+      hz = mix(vec3(.20,.38,.80), vec3(.62,.70,.86), pow(side, 6.)*back)*layers*(.03*sunUp + back*(.2 + 4.2*pow(side, 4.))); }
     col += hz*(1. - alpha);
-  } else if (uKind == 6 && cov > 0.) col += vec3(.14,.26,.55)*pow(max(dot(normalize(rd),normalize(L)),0.), 8.)*smoothstep(.95, 1., pp)*.4;
+  } else if (uKind == 6 && cov > 0.) {
+    vec3 across = L - rd*dot(L, rd)/dot(rd, rd);
+    col += vec3(.14,.26,.55)*pow(max(dot(normalize(rd),normalize(L)),0.), 3.)*smoothstep(.93, 1., pp)*(.08 + .5*pow(max(dot(normalize(q), normalize(squash(across))), 0.), 3.));
+  }
   // Rings: in front of or behind the globe.
   if (uRing > 0. && abs(rd.z) > 1e-5) {
     float tr = -ro.z/rd.z;

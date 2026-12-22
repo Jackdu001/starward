@@ -64,31 +64,34 @@ void main(){ vP = position; vN = normal; vUv = uv; vRim = rim; vS = uShadow*vec4
 const FRAG = `precision highp float; ${NOISE}
 in vec3 vP, vN; in vec2 vUv; in vec4 vS; in float vRim; out vec4 frag;
 uniform sampler2D map, shadow; uniform vec3 uSun, uEye; uniform float uFade;
-// height field of small craters; returns (height, gradient) per cell unit
+// height field of small craters; returns (height, gradient) per cell unit. Sizes and depths vary widely, outlines are uneven.
 vec4 craters(vec3 p, float seed){
   vec3 i = floor(p - .5); vec4 sum = vec4(0.);
   for (int z=0; z<2; z++) for (int y=0; y<2; y++) for (int x=0; x<2; x++){
-    vec3 c = i + vec3(x,y,z); float h = hash13(c + seed); if (h < .3) continue;
-    vec3 o = c + .5 + (vec3(hash13(c+seed+1.7), hash13(c+seed+9.2), hash13(c+seed+4.4)) - .5)*.6;
-    float rad = .12 + .34*pow(hash13(c+seed+2.9), 2.); vec3 d = p - o; float l = length(d), q = l/rad; if (q > 1.6) continue;
-    float bowl = q < 1. ? q*q - 1. : 0., rim = .42*exp(-pow((q-1.)/.2, 2.));
-    float dh = (q < 1. ? 2.*q : 0.) - rim*2.*(q-1.)/.04;
-    sum += vec4((bowl + rim)*rad, dh*d/max(l,1e-4));
+    vec3 c = i + vec3(x,y,z); float h = hash13(c + seed); if (h < .45) continue;
+    vec3 o = c + .5 + (vec3(hash13(c+seed+1.7), hash13(c+seed+9.2), hash13(c+seed+4.4)) - .5)*.8;
+    float rad = .08 + .40*pow(hash13(c+seed+2.9), 3.), age = hash13(c+seed+6.3); vec3 d = p - o; float l = length(d), q = l/rad; if (q > 1.6) continue;
+    float depth = .35 + .65*age, bowl = q < 1. ? q*q - 1. : 0., rim = .25*age*exp(-pow((q-1.)/.28, 2.));
+    float dh = (q < 1. ? 2.*q : 0.) - rim*2.*(q-1.)/.0784;
+    sum += vec4((bowl + rim)*rad*depth, dh*depth*d/max(l,1e-4));
   }
   return sum; }
+// a different tilt for every layer, so the cells never line up with each other
+const mat3 TILT = mat3(.00,.80,.60, -.80,.36,-.48, -.60,-.48,.64);
 void main(){
   vec3 n = normalize(vN), V = normalize(uEye - vP);
   float fp = max(length(fwidth(vP)), 1.);          // model units per pixel
-  vec3 g = vec3(0.); float fresh = 0., dark = 0.; float sc = 70.;
-  for (int o=0;o<4;o++){ float vis = smoothstep(1.5, 4., sc*.3/fp); if (vis > 0.) { vec4 c = craters(vP/sc, 13.*float(o)); g += c.yzw*(.14 + .015*float(o))*vis; fresh += max(c.x,0.)*vis; dark += min(c.x,0.)*vis; } sc /= 3.1; }
-  float e = 3.;
-  for (int o=0;o<3;o++){ float s = o==0 ? 45. : o==1 ? 14. : 4.5; float vis = smoothstep(1., 3., s/fp); if (vis <= 0.) continue;
-    float a = vnoise(vP/s); g += vec3(vnoise((vP+vec3(s*.25,0,0))/s)-a, vnoise((vP+vec3(0,s*.25,0))/s)-a, vnoise((vP+vec3(0,0,s*.25))/s)-a)*1.1*vis; }
+  vec3 g = vec3(0.); float fresh = 0., dark = 0.; float sc = 130.; mat3 M = TILT;
+  for (int o=0;o<4;o++){ float vis = smoothstep(2., 6., sc*.3/fp); if (vis > 0.) { vec3 q = M*vP/sc; q += (vec3(vnoise(q*2.7), vnoise(q*2.7+5.), vnoise(q*2.7+11.)) - .5)*.22;
+      vec4 c = craters(q, 13.*float(o)); g += (c.yzw*M)*.12*vis; fresh += max(c.x,0.)*vis; dark += min(c.x,0.)*vis; } sc /= 2.7; M = TILT*M; }
+  M = TILT;
+  for (int o=0;o<3;o++){ float s = o==0 ? 61. : o==1 ? 23. : 8.; float vis = smoothstep(2., 6., s/fp); if (vis <= 0.) continue;
+    vec3 q = M*vP/s; float a = vnoise(q); g += (vec3(vnoise(q+vec3(.25,0,0))-a, vnoise(q+vec3(0,.25,0))-a, vnoise(q+vec3(0,0,.25))-a)*M)*.8*vis; M = TILT*M; }
   g -= n*dot(g,n);
   vec3 nb = normalize(n - g);
   // shadow from the whole body
   vec3 s = vS.xyz/vS.w*.5 + .5; float lit = 0.;
-  for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) { float z = textureLod(shadow, s.xy + vec2(x,y)/3072., 0.).r; lit += s.z - .0015 < z ? 1. : 0.; }
+  for (int y=-1;y<=1;y++) for (int x=-1;x<=1;x++) { float z = textureLod(shadow, s.xy + vec2(x,y)/3072., 0.).r; lit += s.z - .0022 - .004*(1. - clamp(dot(n,uSun),0.,1.)) < z ? 1. : 0.; }
   lit /= 9.;
   vec3 tex = texture(map, vUv).rgb; float t = dot(tex, vec3(.3,.6,.1));
   float tone = vnoise(vP/520.)*.6 + vnoise(vP/150.)*.4;

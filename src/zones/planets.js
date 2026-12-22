@@ -1,6 +1,6 @@
 // Stops 2 to 5: Mars and Venus, Vesta, the four giants, Pluto and Charon.
 import * as THREE from 'three';
-import { ANCHORS, ECL_NORTH, EQ_NORTH, equatorial } from '../core/space.js';
+import { ANCHORS, ECL_NORTH } from '../core/space.js';
 import { state, rel } from '../core/path.js';
 import { sub, add, mul, norm, cross, dot, len, rotate, quatApply, smooth, curve, clamp, rng, DEG, AU, KM } from '../core/math.js';
 import { texture } from './earth-ray.js';
@@ -32,7 +32,9 @@ export async function create(engine) {
 
   // Mars is where the path says. Venus is placed for the shot, further off, lit from the same side.
   const marsSun = sunOf(ANCHORS.mars);
-  const Mars = body(engine, 'mars', { radius: 3390e3, flat: 0.9941, axes: axes(equatorial(317.7, 52.9), from(11.3, 'mars'), -62), sun: marsSun, map: mars, dot: [0.9, 0.55, 0.3] });
+  // The pole is tipped toward the camera and the Sun for the shot, so the ice cap can be seen.
+  const vm = view(11.2), marsPole = norm(add(mul(vm.u, 0.85), add(mul(marsSun, 0.3), mul(vm.f, -0.3))));
+  const Mars = body(engine, 'mars', { radius: 3390e3, flat: 0.9941, axes: axes(marsPole, from(11.3, 'mars'), -62), sun: marsSun, map: mars, dot: [0.9, 0.55, 0.3] });
   const v1 = view(10.9), venusAt = add(from(10.9, 'mars'), mul(v1.ray(1475, 315), 175000 * KM));     // relative to Mars
   const Venus = body(engine, 'venus', { radius: 6052e3, axes: axes(ECL_NORTH, mul(venusAt, -1), 0), sun: marsSun, map: venus, dot: [1, 0.95, 0.8] });
 
@@ -56,7 +58,7 @@ export async function create(engine) {
   const giantSun = norm(add(mul(g.f, -0.66), add(mul(g.r, -0.68), mul(g.u, 0.32))));
   const giants = [
     { name: 'jupiter', D: 4.2, km: 69911, flat: 0.935, at: [500, 615], pole: add(g.u, add(mul(g.r, -0.07), mul(g.f, -0.1))), lon: -34, map: jupiter },
-    { name: 'saturn', D: 8.5, km: 60268, flat: 0.902, at: [1375, 665], pole: add(g.u, add(mul(g.r, 0.25), mul(g.f, -0.42))), lon: 0, map: saturn, ring: ringTex, tag: 1.2, sun: norm(add(giantSun, mul(g.u, 0.45))) },
+    { name: 'saturn', D: 8.5, km: 60268, flat: 0.902, at: [1375, 665], pole: add(g.u, add(mul(g.r, 0.25), mul(g.f, -0.42))), lon: 0, map: saturn, ring: ringTex, tag: 1.2, sun: norm(add(giantSun, mul(norm(add(g.u, add(mul(g.r, 0.25), mul(g.f, -0.42)))), -0.23))) },
     { name: 'uranus', D: 18.2, km: 25362, flat: 0.977, at: [880, 325], pole: add(g.r, add(mul(g.u, 0.25), mul(g.f, -0.55))), lon: 0, map: uranus },
     { name: 'neptune', D: 29, km: 24622, flat: 0.983, at: [1045, 505], pole: add(g.u, add(mul(g.r, -0.45), mul(g.f, -0.2))), lon: 0, map: neptune },
   ];

@@ -6,6 +6,14 @@ import { ecliptic, ECL_NORTH } from '../core/space.js';
 import { specks, gauss, ADD, QUAD_VERT } from './deep-common.js';
 
 const E1 = ecliptic(0, 0), E2 = ecliptic(90, 0), N = ECL_NORTH;
+/** One hairline circle round a centre: the Moon's path, for the last stretch of the dive home. X, Y: two unit vectors in its plane; r in metres. */
+export function circle(X, Y, r) {
+  const pos = []; for (let i = 0; i < 720; i++) for (const j of [i, i + 1]) { const t = j / 720 * 6.2831853; for (let c = 0; c < 3; c++) pos.push(X[c] * Math.cos(t) + Y[c] * Math.sin(t)); }
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  const mat = new THREE.LineBasicMaterial({ ...ADD, color: new THREE.Color() }), line = new THREE.LineSegments(geo, mat); line.frustumCulled = false; const scene = new THREE.Scene(); scene.add(line);
+  return { dispose() { geo.dispose(); mat.dispose(); }, draw(ctx, centre, k) { if (k <= 0.001) return; line.position.set(...centre.map(v => v / r)); mat.color.setRGB(0.3, 0.45, 0.7).multiplyScalar(0.035 * k); ctx.draw(scene, 0.0005, 2000); } };
+}
+
 export function kuiper(engine) {
   const R = rng(3050), G = gauss(R), n = 60000, data = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) {
@@ -57,21 +65,27 @@ void main(){
 }`,
   });
 
+  // Hairline orbits: first the four giants, then the four inner planets, which only the dive home comes close enough to need.
   const pos = [];
-  for (const a of [5.2, 9.6, 19.2, 30.1]) for (let i = 0; i < 720; i++) for (const j of [i, i + 1]) { const t = j / 720 * 6.2831853; for (let c = 0; c < 3; c++) pos.push((E1[c] * Math.cos(t) + E2[c] * Math.sin(t)) * a); }
-  const lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  for (const a of [5.2, 9.6, 19.2, 30.1, 0.39, 0.72, 1, 1.52]) for (let i = 0; i < 720; i++) for (const j of [i, i + 1]) { const t = j / 720 * 6.2831853; for (let c = 0; c < 3; c++) pos.push((E1[c] * Math.cos(t) + E2[c] * Math.sin(t)) * a); }
+  const lineGeo = new THREE.BufferGeometry(), GIANTS = 4 * 1440; lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   const lineMat = new THREE.LineBasicMaterial({ ...ADD, color: new THREE.Color(0.35, 0.5, 0.75) });
   const lines = new THREE.LineSegments(lineGeo, lineMat); lines.frustumCulled = false; const lineScene = new THREE.Scene(); lineScene.add(lines);
 
   return {
     dispose() { dots.dispose(); haze.dispose(); lineGeo.dispose(); lineMat.dispose(); },
-    draw(ctx, cam, sun, sunPrev, k, orbitK) {
+    /** The orbits alone, all eight. */
+    orbits(ctx, sun, k) {
+      if (k <= 0.001) return;
+      lineGeo.setDrawRange(0, Infinity); lines.position.set(...sun.map(v => v / AU)); lineMat.color.setRGB(0.3, 0.45, 0.7).multiplyScalar(0.035 * k); ctx.draw(lineScene, 0.002, 2000);
+    },
+    draw(ctx, cam, sun, sunPrev, k, orbitK, stretch = 1) {
       if (k <= 0.001) return;
       const S = sun.map(v => v / AU);
       u.cam.value.copy(cam.view); u.sun.value.set(...S); u.tanH.value = cam.tanH; u.res.value.set(ctx.width, ctx.height); u.jit.value.set(...ctx.jitter); u.seed.value = ctx.sub * 17.13; u.k.value = 0.00095 * k;
       engine.pass(haze, ctx.target);
-      if (orbitK > 0.001) { lines.position.set(...S); lineMat.color.setRGB(0.3, 0.45, 0.7).multiplyScalar(0.035 * orbitK * k); ctx.draw(lineScene, 0.05, 2000); }
-      dots.draw(ctx, cam, sun, sunPrev, AU, k);
+      if (orbitK > 0.001) { lineGeo.setDrawRange(0, GIANTS); lines.position.set(...S); lineMat.color.setRGB(0.3, 0.45, 0.7).multiplyScalar(0.035 * orbitK * k); ctx.draw(lineScene, 0.05, 2000); }
+      dots.draw(ctx, cam, sun, sunPrev, AU, k, stretch);
     },
   };
 }

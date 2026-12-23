@@ -47,17 +47,25 @@ const REST = 50, centre = toWorld(ray(505, 575));
 const at = (x, y, depth) => { const d = toWorld(ray(x, y)); return sub(mul(d, (REST + depth) / dot(d, centre)), mul(centre, REST)); };
 const sep = sub(at(640, 700, 9), at(385, 465, -9)), k = 23 / len(sep);      // true separation 23 AU
 export const PAIR = { A: mul(sep, -0.45 * k * AU), B: mul(sep, 0.55 * k * AU) };
-// The last stretch, 47.6 s on, is flown from here alone: the camera is always P AU from the pair, with the pair in the
-// direction `toPair`. The pair starts straight behind the camera, comes up at the left as one bright point about 47.9 s,
+// The last stretch, from JOIN on, is flown from here alone: the camera is always P AU from the pair, with the pair in the
+// direction `toPair`. The pair starts straight behind the camera, comes up at the left as one bright point about 47.6 s,
 // grows and parts, rests, then falls back until it is one point again before the race to the Eagle Nebula begins.
-const JOIN = 47.6, D0 = (len(sub(ANCHORS.alphacen, ANCHORS.sun)) - r(JOIN)) / AU;
-const P = logCurve([[JOIN, D0], [47.7, D0 - 2500], [47.83, 100000], [47.98, 34000], [48.2, 6800], [48.42, 1350], [48.65, 330], [48.88, 100], [49.1, 54], [49.35, REST], [49.6, 53], [49.85, 80], [50.1, 260], [50.35, 1200], [50.6, 7000], [50.85, 32000], [51.1, 110000]], 0);
+export const JOIN = 46.9;
+const WHOLE = len(sub(ANCHORS.alphacen, ANCHORS.sun)) / AU, D0 = WHOLE - r(JOIN) / AU;
 // Where the pair sits on the frame, given for the view as it is before it starts turning on to the Eagle Nebula (path.js,
 // 49.3 s). On screen that is: at rest at x 505, then a slow drift through the middle as the pair shrinks to a point. The
 // drift is as far right as it takes for the distance from Earth not to run backwards while the camera falls back.
 const mark = [[48, 470, 560], [49, 500, 574], [49.3, 506, 572], [49.5, 516, 569], [49.7, 557, 559], [49.9, 635, 536], [50.1, 701, 498], [50.3, 729, 446], [50.5, 714, 378], [50.7, 680, 292], [50.9, 641, 185], [51.1, 594, 56]];
 const px = curve(mark.map(m => [m[0], m[1]])), py = curve(mark.map(m => [m[0], m[2]]));
-const toPair = t => slerpDir(toAC, quatApply(turning(t), ray(px(t), py(t))), smoother(47.6, 48.04, t));
+// Until the view has nearly finished turning, the pair keeps its place among the stars and comes in from the left with them.
+const still = t => t < 47.8 ? 48.05 : t < 48.3 ? 48.05 + (t - 47.8) ** 2 : t;
+function aside(t) { const s = still(t); return quatApply(turning(s), ray(px(s), py(s))); }
+function toPair(t) { return slerpDir(toAC, aside(t), smoother(46.85, 47.85, t)); }
+// The leap itself: P as a share of the way to the point on that line of sight nearest the Sun. While the share only falls and the
+// line only swings outward, the distance from the Sun can only grow, and it does so over most of a second instead of in a jerk.
+const ARRIVED = 48.42, share = logCurve([[JOIN, D0 / WHOLE], [47.4, 0.625], [47.65, 0.59], [47.85, 0.39], [48.0, 0.21], [48.2, 0.088], [ARRIVED, 1350 / (WHOLE * dot(aside(ARRIVED), toAC))]], -0.017);
+const P = t => t < ARRIVED ? share(t) * WHOLE * dot(toPair(t), toAC) : beside(t);
+const beside = logCurve([[48.2, 6800], [48.42, 1350], [48.65, 330], [48.88, 100], [49.1, 54], [49.35, REST], [49.6, 53], [49.85, 80], [50.1, 260], [50.35, 1200], [50.6, 7000], [50.85, 32000], [51.1, 110000]], 0);
 /** From 52.4 s on this must stay as it is: the race to the Eagle Nebula starts from here. */
 const settled = mul(quatApply(framed, ray(430, 590)), -2000 * AU);
 const acOffset = t => t >= 52.4 ? settled : add(mul(mul(toPair(t), -P(t) * AU), 1 - smoother(51.1, 52.4, t)), mul(settled, smoother(51.1, 52.4, t)));

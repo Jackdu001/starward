@@ -23,10 +23,10 @@ export function specks(data, { sigma, ref, falloff, cap, minD, defocus = 0, phas
   const geo = new THREE.InstancedBufferGeometry(), ib = new THREE.InstancedInterleavedBuffer(data, 5);
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
   geo.setAttribute('p', new THREE.InterleavedBufferAttribute(ib, 3, 0)); geo.setAttribute('mc', new THREE.InterleavedBufferAttribute(ib, 2, 3)); geo.instanceCount = data.length / 5;
-  const u = { sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: { value: new THREE.Vector2() }, jit: { value: new THREE.Vector2() }, k: { value: 1 }, S: { value: 1 }, part: { value: new THREE.Vector2(0, 1) } };
+  const u = { sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: { value: new THREE.Vector2() }, jit: { value: new THREE.Vector2() }, k: { value: 1 }, S: { value: 1 }, part: { value: new THREE.Vector2(0, 1) }, trail: { value: trail }, gone: { value: 1 } };
   const mat = new THREE.ShaderMaterial({
-    ...ADD, uniforms: u, defines: { SIGMA: sigma.toFixed(3), REF: ref.toFixed(5), FALLOFF: falloff.toFixed(3), CAP: cap.toFixed(4), MIND: minD.toFixed(5), DEFOCUS: defocus.toFixed(5), PHASE: phase.toFixed(3), TRAIL: trail.toFixed(1), FLOOR: floor.toFixed(5) },
-    vertexShader: `attribute vec3 p; attribute vec2 mc; uniform vec3 sun, sunPrev; uniform mat3 view, viewPrev; uniform float f, k, S; uniform vec2 res, jit, part;
+    ...ADD, uniforms: u, defines: { SIGMA: sigma.toFixed(3), REF: ref.toFixed(5), FALLOFF: falloff.toFixed(3), CAP: cap.toFixed(4), MIND: minD.toFixed(5), DEFOCUS: defocus.toFixed(5), PHASE: phase.toFixed(3), FLOOR: floor.toFixed(5) },
+    vertexShader: `attribute vec3 p; attribute vec2 mc; uniform vec3 sun, sunPrev; uniform mat3 view, viewPrev; uniform float f, k, S, trail, gone; uniform vec2 res, jit, part;
 varying vec3 col; varying vec2 q; varying float len, sig, soft;
 void main(){
   vec3 a = view * (p + sun), b = viewPrev * (p + sunPrev);
@@ -35,7 +35,7 @@ void main(){
   vec2 s1 = res * 0.5 + a.xy / -a.z * f - vec2(jit.x, -jit.y);
   vec2 s0 = b.z < -0.05 * MIND ? res * 0.5 + b.xy / -b.z * f - vec2(jit.x, -jit.y) : s1;
   vec2 dir = s1 - s0; len = length(dir);
-  float whole = len * part.y / S, hold = min(1.0, TRAIL / max(whole, 1e-3));
+  float whole = len * part.y / S, hold = min(1.0, trail / max(whole, 1e-3));
   s1 -= dir * (part.x + 0.5 - 0.5 * part.y) * (1.0 - hold); dir *= hold; len *= hold;
   dir = len > 1e-3 ? dir / len : vec2(1.0, 0.0);
   float blur = DEFOCUS > 0.0 ? min(DEFOCUS / d, 7.0) : 0.0;           // near specks fall out of focus
@@ -43,7 +43,7 @@ void main(){
   float peak = min(mc.x * pow(REF / d, FALLOFF), CAP) * smoothstep(0.35 * MIND, MIND, d) * k;
   if (PHASE > 0.0) { vec3 toSun = view * sun; peak *= 1.0 + PHASE * pow(max(dot(normalize(a), normalize(toSun)), 0.0), 6.0); }
   peak *= (SIGMA * SIGMA) / (SIGMA * SIGMA + blur * blur * 0.8);
-  peak *= sig * 2.5 / (sig * 2.5 + len * 0.8) * pow(hold, 0.6) * (1.0 - smoothstep(180.0, 420.0, whole));
+  peak *= sig * 2.5 / (sig * 2.5 + len * 0.8) * pow(hold, 0.6) * (1.0 - smoothstep(180.0 * gone, 420.0 * gone, whole));
   if (FLOOR > 0.0) peak *= smoothstep(0.5 * FLOOR, 1.5 * FLOOR, peak);   // too faint to be seen one by one: left to the haze
   if (peak < 0.0006) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   soft = blur;
@@ -66,7 +66,8 @@ ${TRAIL}void main(){
   return {
     scene, u, dispose() { geo.dispose(); mat.dispose(); },
     /** cam: {view, viewPrev, f, jit, width, height} from the zone; sun, sunPrev: camera-relative metres; unit in metres. */
-    draw(ctx, cam, sun, sunPrev, unit, k) {
+    draw(ctx, cam, sun, sunPrev, unit, k, stretch = 1) {      // stretch: how much longer a trail may be than usual, for the dive home
+      u.trail.value = trail * stretch; u.gone.value = stretch;
       u.sun.value.set(...sun).multiplyScalar(1 / unit); u.sunPrev.value.set(...sunPrev).multiplyScalar(1 / unit);
       u.view.value.copy(cam.view); u.viewPrev.value.copy(cam.viewPrev); u.f.value = cam.f; u.jit.value.set(...ctx.jitter); u.res.value.set(ctx.width, ctx.height); u.S.value = ctx.height / 1080; u.k.value = k; u.part.value.set(ctx.sub, ctx.count);
       ctx.draw(scene, 0.1, 10);

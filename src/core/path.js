@@ -3,7 +3,7 @@ import { AU, LY, KM, DEG, add, sub, mul, len, norm, dot, cross, rotate, curve, s
 import { ANCHORS, between2, NORTH, UP } from './space.js';
 import { shibuya, landing, topUp, DIVE } from '../stops/shibuya.js';
 import { mars, vesta, pluto } from '../stops/planets.js';
-import { outward, alphacen } from '../stops/deep.js';
+import { outward, alphacen, JOIN } from '../stops/deep.js';
 import { pillars } from '../stops/pillars.js';
 import { galaxy } from '../stops/galaxy.js';
 export const DURATION = 97, FPS = 60, FRAMES = 5820;
@@ -30,7 +30,7 @@ const legs = [
   leg(mars, vesta, 11.3, 13.2, 14000 * KM, 1500 * KM),
   leg(vesta, pluto, 16.3, 21.6, 700 * KM, 8000 * KM, [[18, 0.02], [19.8, 0.765]]),
   leg(pluto, outward, 23.6, 27, 5000 * KM, 0.5 * AU),
-  { a: outward, b: alphacen, t0: 47.6, t1: 47.6 },          // same place on both sides of the join: alphacen.offset flies the rest
+  { a: outward, b: alphacen, t0: JOIN, t1: JOIN },          // same place on both sides of the join: alphacen.offset flies the rest
   held(leg(alphacen, pillars, 49.3, 60.5, 45 * AU, 25 * LY, [[50.3, 0.0015], [54, 0.19], [57, 0.86]]), [[50, -16], [50.6, -9], [51, -3.6], [51.4, -1.3], [51.9, -0.25], [52.4, 0]]),
   climb(leg(pillars, galaxy, 79.2, 87, 12 * LY, 30000 * LY, [[82.6, 0.12], [84.4, 0.6]]), [[10.5, 5], [20, 14], [40, 30], [80, 47], [160, 63.9], [320, 76.1], [500, 80.1], [700, 81.8], [1000, 82.2], [1600, 81.1], [2400, 78.2], [3500, 73.7], [5000, 67.8], [8000, 58.5], [16000, 50.6], [36000, 48]]),
   { a: galaxy, b: landing, t0: DIVE, t1: DIVE + 0.6, ratio: t => { const w = smoother(DIVE, DIVE + 0.6, t); return w / (1 - w); } },
@@ -55,19 +55,21 @@ const at = (anchor, offset = [0, 0, 0], up = UP) => () => ({ anchor, offset, up 
 const looks = [
   { t0: -1, t1: 0, look: shibuya.look },
   { t0: 4.0, t1: 6.4, look: t => ({ anchor: 'earth', offset: [0, 0, 0], up: topUp(t) }) },
-  { t0: 9.2, t1: 11.2, look: mars.look },
-  { t0: 11.2, t1: 13.0, look: vesta.look },
+  { t0: 9.2, t1: 11.2, look: mars.look, hold: t => Math.max(t, 11.2) },
+  { t0: 11.2, t1: 13.2, look: vesta.look, hold: t => t < 13 ? 13.3 : t < 13.6 ? 13.3 + (t - 13) ** 2 / 1.2 : t },
   { t0: 16.2, t1: 18.0, look: pluto.look },
   { t0: 23.5, t1: 27.2, look: outward.look },
   { t0: 49.3, t1: 54.5, look: pillars.look },
   { t0: 81, t1: 85.6, look: galaxy.look, live: true },          // live: the camera keeps following the Pillars while it turns to the galaxy
-  { t0: 90.5, t1: 92.0, look: t => ({ anchor: 'earth', offset: [0, 0, 0], up: slerpDir([1, 0, 0], topUp(t), smoother(91.8, 93.8, t)) }) },   // one look all the way home, so the Sun and Earth stay in the middle
+  { t0: 90.5, t1: 92.0, look: t => ({ anchor: 'earth', offset: [0, 0, 0], up: slerpDir([1, 0, 0], topUp(t), smoother(90.6, 92.7, t)) }) },   // one look all the way home, so the Sun and Earth stay in the middle
   { t0: 94.6, t1: 96, look: landing.look },
 ];
 const fov = curve([[0, 44], [4, 44], [7, 40], [48, 40], [56, 42], [62, 38], [80, 38], [88, 40], [91, 40], [94, 40], [96, 44], [97, 44]]);
 // When a new look starts, the old one is frozen, so flying past something never whips the camera round.
 const frozen = [];
-const aimAt = (l, t, p) => { const k = l.look(t); return lookQuat(between2(p.anchor, p.off, k.anchor, k.offset), k.up); };
+// hold: while the camera is still on its way, it already turns to where it will look on arrival, and only then follows the target.
+// Aiming at the target itself from the start swings the view too far and back again, as the camera comes in beside it.
+const aimAt = (l, time, here) => { const t = l.hold ? l.hold(time) : time, p = t === time ? here : place(t), k = l.look(t); return lookQuat(between2(p.anchor, p.off, k.anchor, k.offset), k.up); };
 function orientTo(i, t, p) {
   const l = looks[i], q = aimAt(l, t, p);
   if (i === 0) return q;

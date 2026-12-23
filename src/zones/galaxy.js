@@ -109,7 +109,7 @@ export async function create(engine) {
       if (arm <= 0 && disk <= 0 && t < 91) return;
       const c = lens(0.5, 4e6), tanH = Math.tan(ctx.fov * DEG / 2), v = vol.uniforms, target = ctx.target;
       // the disk opens up gradually after the dark sky around the Pillars, instead of switching on
-      const open = inside || falling ? 1 : lerp(0.4, 1, smooth(81.6, 82.9, t));
+      const open = inside || falling ? 1 : lerp(0.4, 1, smooth(81.1, 82.9, t));
       const dt = SHUTTER / 60 / ctx.count * shut, prev = state(Math.max(0, t - dt)), Q = camG(prev);
       shared.camP.value.set(...P); eye.invProj.value.copy(c.projectionMatrixInverse); eye.camRot.value.setFromMatrix4(c.matrixWorld);
       viewMatrix(now.q, move.view.value); viewMatrix(prev.q, move.viewPrev.value); move.f.value = ctx.height / 2 / tanH; camPrev.value.set(...Q);
@@ -123,7 +123,7 @@ export async function create(engine) {
         b.lod.value = Math.max(0, Math.log2(ctx.fov / ctx.height / (360 / 8192)) - 0.2); engine.pass(back, target);
       }
       if (disk > 0) { v.fade.value = disk; v.gain.value = open * lerp(0.6, 1.0, smooth(81, 84.8, t)) * (1 - 0.3 * smooth(91.78, 92.2, t)); v.oldK.value = lerp(0.16, 0.9, smooth(1000, 55000, height)); v.low.value = 1 - smooth(3500, 15000, height); v.home.value = falling ? smooth(91.2, 91.7, t) * (1 - smooth(91.88, 92.24, t)) : 0; v.knot.value = falling ? smooth(90.9, 91.6, t) : 0; engine.pass(vol, target);
-        specks.uniforms.fade.value = disk; specks.uniforms.k.value = open * lerp(2.4, 0.9, smooth(2500, 14000, height)) * smooth(500, 2200, height); specks.uniforms.clump.value = 1 - 0.8 * smooth(3000, 30000, height); specks.uniforms.trail.value = 1; specks.uniforms.cap.value = falling ? 8 : 5; if (specks.uniforms.k.value > 0) engine.pass(specks, target); }
+        specks.uniforms.fade.value = disk; specks.uniforms.k.value = open * lerp(2.4, 0.9, smooth(2500, 14000, height)) * smooth(250, 2400, height); specks.uniforms.clump.value = 1 - 0.8 * smooth(3000, 30000, height); specks.uniforms.trail.value = 1; specks.uniforms.cap.value = falling ? 8 : 5; if (specks.uniforms.k.value > 0) engine.pass(specks, target); }
       if (!inside && t > 82) { const f = farMat.uniforms.fade.value = smooth(83, 86.5, t) * (1 - smooth(90.9, 91.6, t)); if (f > 0) draw(farScene); }
 
       // stars of the whole galaxy; from inside only those within a few thousand light years

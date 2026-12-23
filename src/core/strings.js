@@ -6,11 +6,11 @@ export const CALLOUTS = [
   { id: 'earthmoon', t0: 7.7, t1: 10.0, en: 'EARTH AND MOON', zh: '地球与月球', to: 'earth', at: [1240, 720], also: { to: 'moon', t0: 8.1, t1: 9.6, x: 60 } },
   { id: 'venusmars', t0: 10.35, t1: 12.2, en: 'VENUS AND MARS', zh: '金星与火星', to: 'mars', side: 'right', at: [140, 230] },
   { id: 'asteroid', t0: 13.2, t1: 16.4, en: 'ASTEROID BELT', zh: '小行星带', line: 'Mostly empty space', to: 'vesta', at: [1180, 220] },
-  { id: 'jupiter', t0: 17.7, t1: 20.1, en: 'JUPITER', zh: '木星', to: 'jupiter', tag: true },
-  { id: 'saturn', t0: 17.7, t1: 20.1, en: 'SATURN', zh: '土星', to: 'saturn', tag: true },
-  { id: 'uranus', t0: 17.7, t1: 20.1, en: 'URANUS', zh: '天王星', to: 'uranus', tag: true },
-  { id: 'neptune', t0: 17.7, t1: 20.1, en: 'NEPTUNE', zh: '海王星', to: 'neptune', tag: true },
-  { id: 'pluto', t0: 21.0, t1: 24.0, en: 'PLUTO', zh: '冥王星', to: 'pluto', at: [1240, 250] },
+  { id: 'jupiter', t0: 17.35, t1: 20.1, en: 'JUPITER', zh: '木星', to: 'jupiter', tag: true },
+  { id: 'saturn', t0: 17.68, t1: 20.1, en: 'SATURN', zh: '土星', to: 'saturn', tag: true },
+  { id: 'uranus', t0: 17.45, t1: 20.1, en: 'URANUS', zh: '天王星', to: 'uranus', tag: true },
+  { id: 'neptune', t0: 17.55, t1: 20.1, en: 'NEPTUNE', zh: '海王星', to: 'neptune', tag: true },
+  { id: 'pluto', t0: 21.2, t1: 24.0, en: 'PLUTO', zh: '冥王星', to: 'pluto', at: [1240, 250] },
   { id: 'kuiper', t0: 26.3, t1: 29.5, en: 'KUIPER BELT', zh: '柯伊伯带', line: 'Icy worlds past Neptune', to: 'kuiper', at: [140, 250] },
   { id: 'heliopause', t0: 32.5, t1: 35.5, en: 'HELIOPAUSE', zh: '日球层顶', line: 'Where the solar wind stops', to: 'heliopause', at: [1150, 250] },
   { id: 'oort', t0: 42.6, t1: 46.5, en: 'OORT CLOUD', zh: '奥尔特云', line: 'Predicted, never directly seen', to: 'oort', at: [140, 240] },
@@ -24,7 +24,7 @@ export const CALLOUTS = [
   { id: 'here', t0: 87.0, t1: 90.8, en: 'YOU ARE HERE', zh: '你在这里', to: 'sun', tag: true, big: true },
 ];
 export const COUNTER = { label: 'FROM EARTH', au: 'AU', ly: 'LIGHT YEARS' };
-export const CREDITS = { t0: 95.2, t1: 97, lines: [
+export const CREDITS = { t0: 95.4, t1: 97, lines: [
   'Pillars, Webb view: NASA, ESA, CSA, STScI; J. DePasquale, A. Koekemoer, A. Pagan (STScI)',
   'Pillars, Hubble view: NASA, ESA/Hubble and the Hubble Heritage Team',
   'Earth, planets and galaxy: NASA; Solar System Scope (CC BY 4.0)',

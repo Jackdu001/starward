@@ -190,14 +190,14 @@ export async function create(engine) {
       sky.uniforms.enclose.value = 1 - (leaving ? smooth(45, 210, dist) : smooth(25, 110, dist));
       sky.uniforms.thinOut.value = leaving ? smooth(90, 420, dist) : 1 - smooth(57.0, 58.6, t);
       sky.uniforms.foot.value = 2 * Math.tan(ctx.fov * DEG / 2) / engine.height * (dist + 7);
-      sky.uniforms.rose.value = leaving ? 0.92 * smooth(55, 330, dist) : 0;
+      sky.uniforms.rose.value = leaving ? 0.92 * smooth(62, 430, dist) : 0;
       sky.uniforms.infra.value = smooth(75.6, 78.4, t) * (1 - smooth(79.7, 80.9, t));
       volume.uniforms.dusk.value = leaving ? 0.5 * smooth(35, 110, dist) : 0; volume.uniforms.away.value = leaving ? smooth(11.5, 22, dist) : 0;
       // our own deep sky: black close in, then the Milky Way behind the nebula, until the galaxy zone's disk takes over
-      const cover = leaving ? 1 - smooth(81.15, 82.1, t) : sky.uniforms.enclose.value, B = band.uniforms;
+      const cover = leaving ? 1 - smooth(80.85, 82.25, t) : sky.uniforms.enclose.value, B = band.uniforms;
       B.cover.value = cover * smooth(54, 55.6, t); B.level.value = leaving ? smooth(10.6, 20, dist) * (1 + 0.8 * smooth(26, 60, dist) + 0.55 * smooth(38, 75, dist)) * Math.max(cover, 0.24 * (1 - smooth(82.1, 83.0, t))) : cover * smooth(15, 42, dist) * smooth(54, 55.6, t);       // its light lingers a little over the dim first view of the disk
       B.lod.value = Math.max(0, Math.log2(ctx.fov / engine.height / (360 / 8192)) - 0.2);
-      const Q = fieldMat.uniforms; Q.gain.value = leaving ? smooth(10.6, 22, dist) * (3 + 1.3 * smooth(80, 80.35, t) * (1 - smooth(80.5, 81, t)) - 1.6 * smooth(34, 70, dist) + 0.55 * smooth(81.0, 81.3, t)) * (1 - smooth(81.3, 82.4, t)) : 1.3 * smooth(15, 30, dist) * (1 - smooth(45, 140, dist)); Q.dist.value = dist; Q.f.value = engine.height / 2 / Math.tan(ctx.fov * DEG / 2);
+      const Q = fieldMat.uniforms; Q.gain.value = leaving ? smooth(10.6, 22, dist) * (3 + 1.3 * smooth(80, 80.35, t) * (1 - smooth(80.5, 81, t)) - 1.6 * smooth(34, 70, dist) + 0.55 * smooth(81.0, 81.3, t)) * (1 - smooth(81.05, 82.3, t)) : 1.3 * smooth(15, 30, dist) * (1 - smooth(45, 140, dist)); Q.dist.value = dist; Q.f.value = engine.height / 2 / Math.tan(ctx.fov * DEG / 2);
       const face = Math.max(smooth(20, 45, off), smooth(150, 700, dist));
       const c = ctx.camera(0.02, 2e5);
       shared.invProj.value.copy(c.projectionMatrixInverse);

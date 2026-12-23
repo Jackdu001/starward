@@ -25,6 +25,8 @@ export async function create(engine) {
     ...add, uniforms: { map: { value: map }, cam: { value: new THREE.Matrix3() }, tanH: { value: 1 }, jit: { value: new THREE.Vector2() }, res: { value: new THREE.Vector2(engine.width, engine.height) }, k: { value: 1 }, lod: { value: 0 }, soft: { value: 1 }, grain: { value: 0.4 }, lift: { value: 0 }, e0: { value: new THREE.Vector3(...E2G[0]) }, e1: { value: new THREE.Vector3(...E2G[1]) }, e2: { value: new THREE.Vector3(...E2G[2]) } },
     vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }',
     fragmentShader: `uniform sampler2D map; uniform mat3 cam; uniform float tanH, k, lod, soft, grain, lift; uniform vec2 jit, res; uniform vec3 e0, e1, e2;
+// The two Magellanic Clouds would be grey smudges at the speed of the dive home: they are left out of it.
+float clear(vec3 d, float l, float b, float r){ return smoothstep(r * 0.45, r, degrees(acos(clamp(dot(d, vec3(cos(b) * cos(l), cos(b) * sin(l), sin(b))), -1.0, 1.0)))); }
 void main(){
   vec2 n = (gl_FragCoord.xy + vec2(jit.x, -jit.y)) / res * 2.0 - 1.0;
   vec3 d = normalize(transpose(cam) * vec3(n.x * tanH * res.x / res.y, n.y * tanH, -1.0));
@@ -45,7 +47,7 @@ void main(){
   c += mix(b, vec3(bl), 0.45) * soft * (0.055 / (bl + 0.022)) * mix(0.6, 1.2, smoothstep(0.01, 0.06, bl)) * smoothstep(0.0025, 0.012, bl);
   // Looking straight away from the galaxy's plane, as on the dive home, there is no band: lift the faint light that is there.
   // Anything already bright there (the Large Magellanic Cloud) is held down, or it would outshine the Sun we are falling towards.
-  if (lift > 0.0) { c += mix(b, vec3(bl), 0.3) * lift; float L = dot(c, vec3(0.25, 0.65, 0.1)), over = L / 0.011; c = mix(c, vec3(L), 0.7 * smoothstep(0.8, 2.0, over)) / sqrt(1.0 + over * over); }
+  if (lift > 0.0) { c += mix(b, vec3(bl), 0.3) * lift; float L = dot(c, vec3(0.25, 0.65, 0.1)), over = L / 0.011; c = mix(c, vec3(L), 0.7 * smoothstep(0.8, 2.0, over)) / sqrt(1.0 + over * over); c *= clear(d, 5.2848, -0.7732, 8.0) * clear(d, 4.8956, -0.5742, 14.0); }
   gl_FragColor = vec4(c * k, 1.0);
 }`,
   });
@@ -109,12 +111,12 @@ ${TRAIL}void main(){
   return {
     render(ctx) {
       const t = ctx.t, edge = smooth(5.2, 6.8, t) * (1 - smooth(94.4, 95.2, t));
-      const photo = edge * (t < 75 ? 1 - smooth(52.6, 57.2, t) : smooth(92.75, 93.2, t));      // on the way home it waits until the Small Magellanic Cloud, a grey smudge at this speed, has left the frame
+      const photo = edge * (t < 75 ? 1 - smooth(52.6, 57.2, t) : smooth(92.2, 92.5, t));
       const pts = edge * (t < 75 ? 1 - smooth(55.5, 61.5, t) : smooth(91.6, 92.2, t));
       const tanH = Math.tan(ctx.fov * DEG / 2), g = gain(t);
       viewMatrix(ctx.state.q, bg.uniforms.cam.value); bg.uniforms.tanH.value = tanH; bg.uniforms.jit.value.set(...ctx.jitter);
       bg.uniforms.lod.value = Math.max(0, Math.log2(ctx.fov / ctx.height / (360 / 8192)) - 0.2);
-      if (photo > 0.001) { bg.uniforms.k.value = photo * g * 1.15; bg.uniforms.soft.value = band(t); bg.uniforms.lift.value = t > 90 ? 1.2 : 0; bg.uniforms.grain.value = t > 90 ? 0.75 : 0.4; engine.pass(bg, ctx.target); }
+      if (photo > 0.001) { bg.uniforms.k.value = photo * g * 1.15; bg.uniforms.soft.value = band(t); bg.uniforms.lift.value = t > 90 ? 2.6 : 0; bg.uniforms.grain.value = t > 90 ? 0.75 : 0.4; engine.pass(bg, ctx.target); }
       if (pts <= 0.001) return;
       const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), u = starMat.uniforms;
       u.sun.value.set(...ctx.rel('sun')).multiplyScalar(1 / LY); u.sunPrev.value.set(...rel(prev, 'sun')).multiplyScalar(1 / LY);

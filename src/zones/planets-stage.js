@@ -49,12 +49,12 @@ export function view(t) {
   return { s, f, r, u, ray };
 }
 export const from = (t, anchor) => mul(rel(at(t), anchor), -1);           // camera position seen from a body
-/** Venus stands where the shot wants it, relative to Mars. */
-export const venusPlace = () => add(from(10.9, 'mars'), mul(view(10.9).ray(1475, 315), 175000 * KM));
+/** Venus stands where the shot wants it, relative to Mars: set from the settled view, not from one the camera is still turning through. */
+export const venusPlace = () => add(from(11.24, 'mars'), mul(view(11.24).ray(1824.2, 261.4), 164039 * KM));
 
 /** The arrivals. Each body must only ever grow on screen, and evenly: src/zones/planets-check.js tests that. The true view is still
  *  a speck when the camera is nearly there and then balloons, so the keys carry the body until both agree in place and size. */
-export const MARS_IN = { keys: [[9.6, 2250, 800, 4], [10.0, 1800, 680, 14.3], [10.35, 1505, 596, 43], [10.55, 1370, 566, 81], [10.75, 1255, 556, 150], [10.9, 1185, 563, 220], [11.05, 1134, 585, 279], [11.2, 1114, 598, 312]], join: [10.92, 11.2] };
+export const MARS_IN = { keys: [[9.6, 2250, 800, 4], [10.0, 1800, 680, 14.3], [10.35, 1505, 596, 43], [10.55, 1370, 566, 81], [10.75, 1255, 556, 150], [10.9, 1185, 563, 220], [11.05, 1134, 585, 279], [11.2, 1114, 598, 312]], join: [11.06, 11.25] };
 export const VENUS_IN = { keys: [[9.6, 2250, 120, 2.4], [10.0, 1790, 200, 8], [10.35, 1650, 255, 19], [10.65, 1655, 276, 33], [10.9, 1735, 274, 45.5], [11.05, 1787, 266, 51.5], [11.2, 1818, 261.5, 54.6]], join: [11.08, 11.24] };
 export const PLUTO_IN = { keys: [[19.65, 1008, 540, 8], [20.0, 997, 540, 14.2], [20.35, 978, 540, 25], [20.9, 937, 541, 61], [21.25, 893, 540, 119], [21.4, 870, 540.5, 154], [21.55, 850, 541.5, 185], [21.7, 838, 542, 205], [21.85, 834, 542.2, 214]], join: [21.45, 21.8] };
 export const VESTA_IN = { keys: [[11.6, 1640, 470, 6], [12.0, 1440, 498, 22], [12.4, 1205, 518, 58], [12.8, 990, 533, 122], [13.15, 865, 541, 184], [13.5, 798, 543, 222]], join: [13.05, 13.5] };

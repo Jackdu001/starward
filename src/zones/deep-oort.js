@@ -58,13 +58,13 @@ void main(){
   return {
     dispose() { inner.dispose(); outer.dispose(); haze.dispose(); },
     /** hazeK, nearK, farK: strength of the haze, of the inner specks and of the outer ones. away: 0 inside the cloud, 1 outside. */
-    draw(ctx, cam, sun, sunPrev, hazeK, nearK, farK, away) {
+    draw(ctx, cam, sun, sunPrev, hazeK, nearK, farK, away, stretch = 1) {
       if (hazeK + nearK + farK <= 0.002) return;
       const unit = 1000 * AU;
       u.cam.value.copy(cam.view); u.sun.value.set(...sun).multiplyScalar(1 / unit); u.tanH.value = cam.tanH; u.res.value.set(ctx.width, ctx.height); u.jit.value.set(...ctx.jitter); u.seed.value = ctx.sub * 0.618; u.k.value = 0.0009 * hazeK; u.away.value = away;
       if (hazeK > 0.001) engine.pass(haze, ctx.target);
-      if (nearK > 0.001) inner.draw(ctx, cam, sun, sunPrev, unit, nearK);
-      if (farK > 0.001) outer.draw(ctx, cam, sun, sunPrev, unit, farK);
+      if (nearK > 0.001) inner.draw(ctx, cam, sun, sunPrev, unit, nearK, stretch);
+      if (farK > 0.001) outer.draw(ctx, cam, sun, sunPrev, unit, farK, stretch);
     },
   };
 }

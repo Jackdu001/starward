@@ -1,12 +1,12 @@
 // From the Sun outwards: the Sun itself, the Kuiper belt, the heliopause, the Oort cloud and Alpha Centauri.
 import { state, rel } from '../core/path.js';
-import { AU, DEG, add, len, norm, smooth, curve, mul, quatApply, lerp } from '../core/math.js';
-import { ecliptic } from '../core/space.js';
+import { AU, DEG, add, sub, dot, cross, len, norm, smooth, curve, mul, quatApply, lerp } from '../core/math.js';
+import { ecliptic, ANCHORS } from '../core/space.js';
 import { SHUTTER } from '../core/look.js';
 import { PAIR } from '../stops/deep.js';
 import { viewMatrix } from './deep-common.js';
 import { glare } from './deep-glare.js';
-import { kuiper } from './deep-kuiper.js';
+import { kuiper, circle } from './deep-kuiper.js';
 import { heliopause, column, widen } from './deep-helio.js';
 import { oort } from './deep-oort.js';
 
@@ -15,6 +15,12 @@ const sunI = curve([[0, 500], [1.6, 260], [2, 190], [3, 70], [4, 36], [5, 18], [
 const sunHalo = curve([[0, 1.6], [1, 0.8], [1.6, 0.42], [2, 0.3], [3, 0.17], [4, 0.12], [5, 0.085], [5.45, 0.06]]);
 const sunR0 = curve([[0, 46], [1, 28], [1.6, 20], [2, 15], [3, 9], [4, 7], [5, 5], [5.45, 4]]);
 const sunCore = curve([[0, 2.6], [1.6, 2.3], [3, 1.7], [5, 1.3], [5.45, 1.1]]);
+// On the dive home it must be seen to come nearer all the way, so there its disc and halo swell steadily with every power of ten.
+const homeCore = curve([[0, 7], [1, 5], [2, 3.4], [3, 2.4], [4, 1.8], [5, 1.4], [6, 1]]), homeHalo = curve([[0, 1.9], [1, 1.15], [2, 0.62], [3, 0.36], [4, 0.22], [5, 0.13], [6, 0.06]]), homeR0 = curve([[0, 60], [1, 38], [2, 25], [3, 16], [4, 11], [5, 7.5], [6, 5]]);
+// Strength of the Oort haze on the dive home (log10 of AU): held level, or it would flash as it fills the frame for three pictures.
+const homeHaze = curve([[3, 0.6], [3.4, 0.55], [3.8, 0.95], [4.15, 1.7], [4.4, 2], [4.7, 1.45], [4.9, 1.05], [5.3, 1.15], [5.7, 1.6]]);
+// The same for the Earth's own spark of light, until it is a globe (log10 of AU from it).
+const earthCore = curve([[-2.2, 5], [-1.7, 3.1], [-1, 2], [0, 1.3]]), earthR0 = curve([[-2.2, 34], [-1.7, 23], [-1, 14], [0, 7]]);
 
 
 // While the wall slides past close by, its swells flatten, or two of them would overlap and leave a notch in its edge.
@@ -51,12 +57,14 @@ const level = curve([[39.6, 0.8], [40.4, 0.74], [41, 0.9], [41.5, 1.35], [42.1, 
 
 export async function create(engine) {
   const star = glare(engine), belt = kuiper(engine), wall = heliopause(engine), cloud = oort(engine);
+  // The Moon's path as we meet it on the way home, laid through the Moon and turned toward us as far as that allows.
+  const mx = sub(ANCHORS.moon, ANCHORS.earth), MX = norm(mx), toUs = norm(mul(rel(state(93.35), 'earth'), -1)), MZ = norm(sub(toUs, mul(MX, dot(toUs, MX)))), moonPath = circle(MX, cross(MZ, MX), len(mx));
 
-  function sunLight(ctx, cam, v, vPrev, k = 1, veil = 0) {       // veil: its light still washing over the lens as it leaves the frame
+  function sunLight(ctx, cam, v, vPrev, k = 1, veil = 0, home = 0) {       // veil: its light still washing over the lens as it leaves the frame
     const au = len(v) / AU, L = Math.log10(Math.max(au, 1)), dim = au > 2.8e5 ? Math.pow(2.8e5 / au, 1.3) : 1;
     if (dim < 0.002) return;
     const disc = Math.atan(6.96e8 / len(v)) / (ctx.fov * DEG) * 1080;
-    star.draw(ctx, cam, v, { rc: Math.max(sunCore(L), disc), I: sunI(L) * dim * k, halo: sunHalo(L) * Math.min(1, dim * 3) * k * (1 + 1.5 * veil), reach: 1 + 1.1 * veil, r0: sunR0(L), spike: 0.55, col: [1, 0.95, 0.87], seed: 3 }, vPrev);
+    star.draw(ctx, cam, v, { rc: Math.max(home ? homeCore(L) : sunCore(L), disc), I: sunI(L) * dim * k, halo: (home ? homeHalo(L) : sunHalo(L)) * Math.min(1, dim * 3) * k * (1 + 1.5 * veil), reach: 1 + 1.1 * veil, r0: home ? homeR0(L) : sunR0(L), spike: 0.55, col: [1, 0.95, 0.87], seed: 3 }, vPrev);
   }
 
   return {
@@ -65,21 +73,30 @@ export async function create(engine) {
       const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), sunPrev = rel(prev, 'sun');
       const tanH = Math.tan(ctx.fov * DEG / 2), cam = { view: viewMatrix(ctx.state.q), viewPrev: viewMatrix(prev.q), tanH, f: ctx.height / 2 / tanH };
       const au = len(sun) / AU;
-      // The dive home: only the Sun. Held at its place in the middle of the frame, so it stays a round star, not a bar. While it
+      // The dive home: every stage of the way out again, in about a second, each driven by how far off the Sun is, so that something
+      // is always rushing past. The Sun is held at its place in the middle of the frame, so it stays a round star, not a bar. While it
       // skims the lower edge it is still one star among many, and it flares up as it climbs into the picture.
       if (t > 60) {
         const mid = state(ctx.frame / 60), c = { ...cam, view: viewMatrix(mid.q) }, off = smooth(93.02, 93.12, t) * (1 - smooth(93.18, 93.36, t));
-        sunLight(ctx, c, rel(mid, 'sun'), undefined, 0.45 + 0.55 * smooth(92.05, 92.45, t), off);
+        // Thin lines would melt into nothing over the way they cover in one frame: they are drawn with a sixth of that blur.
+        const calmer = engine.context(ctx.frame / 60 + (t - ctx.frame / 60) / 6, ctx.frame, ctx.sub, ctx.count), LONG = 4;
+        const haze = smooth(92.1, 92.3, t) * smooth(300, 1500, au);
+        cloud.draw(ctx, cam, sun, sunPrev, haze * homeHaze(Math.log10(Math.max(au, 1000))), 1.6 * smooth(500, 1500, au) * (1 - smooth(20000, 60000, au)), 1.5 * haze * (0.3 + 0.7 * smooth(6000, 30000, au)), smooth(26000, 76000, au), LONG);
+        wall.draw(ctx, cam, sun, lerp(0.9, 1.35, smooth(200, 700, au)) * (1 - smooth(1500, 6000, au)) * smooth(60, 130, au), 1, 1, 1);
+        const beltK = 1.8 * (1 - smooth(500, 1500, au)) * smooth(12, 30, au); belt.draw(ctx, cam, sun, sunPrev, beltK, 0, LONG);
+        belt.orbits(calmer, calmer.rel('sun'), 6 * (1 - smooth(150, 500, au)) * smooth(0.95, 1.3, au));
+        sunLight(ctx, c, rel(mid, 'sun'), undefined, 0.45 + 0.55 * smooth(92.05, 92.45, t), off, 1);
         // Home, before it is big enough to show as a globe (about 93.4 s, earth.js): the bright blue-white star it looks like from here.
-        const e = smooth(92.98, 93.2, t), dot = e * (1 - smooth(93.32, 93.44, t)), glow = e * (1 - smooth(93.34, 93.56, t));
-        if (glow > 0.002) star.draw(ctx, c, rel(mid, 'earth'), { rc: 1.6, I: 26 * dot, halo: 0.2 * glow, r0: 9 + 5 * smooth(93.3, 93.5, t), spike: 0.35, col: [0.62, 0.8, 1], seed: 9 });
+        const dE = len(rel(mid, 'earth')) / AU, LE = Math.log10(dE), e = smooth(92.98, 93.2, t), spark = e * (1 - smooth(93.32, 93.44, t)), glow = e * (1 - smooth(93.34, 93.56, t));
+        if (glow > 0.002) star.draw(ctx, c, rel(mid, 'earth'), { rc: earthCore(LE), I: 26 * spark, halo: 0.26 * glow, r0: earthR0(LE), spike: 0.35, col: [0.62, 0.8, 1], seed: 9 });
+        moonPath.draw(calmer, calmer.rel('earth'), 5 * (1 - smooth(0.06, 0.2, dE)) * smooth(93.68, 93.5, t));
         return;
       }
 
       const beltK = smooth(23.7, 26.6, t) * (1 - smooth(40.0, 42.5, t)) * (1 - 0.55 * smooth(29.8, 32.2, t));
       belt.draw(ctx, cam, sun, sunPrev, beltK, smooth(24.6, 27, t) * (1 - smooth(37.5, 40, t)));
-      // The wall: comes up out of the dark as we near it, and is gone before it is small enough to look like a bubble.
-      const veilK = smooth(28.5, 30.2, t) * swellK(t) * (1 - smooth(520, 1150, au)) * (1 + 1.1 * (1 - smooth(31, 33.4, t)) + 0.6 * smooth(29.9, 30.4, t) * (1 - smooth(31, 31.8, t)) + 0.2 * smooth(34.4, 35.2, t) * (1 - smooth(37, 38.2, t)));
+      // The wall: comes up out of the dark as we near it, and shrinks away behind us until it melts into the glow round the Sun.
+      const veilK = smooth(28.5, 30.2, t) * swellK(t) * (1 - smooth(4500, 15000, au)) * (1 + 1.1 * (1 - smooth(31, 33.4, t)) + 0.6 * smooth(29.9, 30.4, t) * (1 - smooth(31, 31.8, t)) + 0.2 * smooth(34.4, 35.2, t) * (1 - smooth(37, 38.2, t)));
       wall.draw(ctx, cam, sun, veilK, calm(t), feather(t), smooth(30.9, 32.6, t));      // its near side comes first, so it reads as one arc
       // The Oort cloud gathers with depth: first the flatter inner part round the Sun, then the great round haze as we leave it.
       const gone = 1 - smooth(47.7, 48.3, t);
@@ -95,7 +112,7 @@ export async function create(engine) {
         const near = v => { const d = len(v) / AU; return d < 300 ? 1 : Math.pow(300 / d, 0.55); };
         const size = v => Math.pow(Math.min(1, 60 / (len(v) / AU)), 0.28);          // the glare shrinks as they fall behind
         const [Ap, Bp, Pp] = quick ? [] : [rel(prev, 'alphacen', PAIR.A), rel(prev, 'alphacen', PAIR.B), rel(prev, 'proxima')];
-        const show = smooth(47.62, 47.92, t) * (1 - smooth(50.65, 51.1, t)), showP = smooth(48.42, 48.8, t) * (1 - smooth(50.4, 50.8, t));
+        const show = smooth(47.72, 47.92, t) * (1 - smooth(50.65, 51.1, t)), showP = smooth(47.75, 48.3, t) * (1 - smooth(50.4, 50.8, t));
         const a = near(A) * show, b = near(B) * show;
         star.draw(ctx, c, B, { rc: 1.0 + 3.4 * size(B), I: 140 * b, halo: 0.45 * Math.min(1, b * 2) * show, r0: 22 * size(B), spike: 0.6, col: [1, 0.74, 0.45], seed: 11 }, Bp);
         star.draw(ctx, c, A, { rc: 1.1 + 4.5 * size(A), I: 260 * a, halo: 0.75 * Math.min(1, a * 2) * show, r0: 32 * size(A), spike: 0.6, col: [1, 0.92, 0.74], seed: 7 }, Ap);
@@ -122,7 +139,7 @@ export async function create(engine) {
         if (p && q && p[1] < 1080) ctx.labelPx('alphacen', p[0], p[1], 26 + Math.min(34, 0.2 * Math.hypot(p[0] - q[0], p[1] - q[1])));
       }
     },
-    dispose() { star.dispose(); belt.dispose(); wall.dispose(); cloud.dispose(); },
+    dispose() { star.dispose(); belt.dispose(); wall.dispose(); cloud.dispose(); moonPath.dispose(); },
   };
 }
 const E1 = ecliptic(0, 0), E2 = ecliptic(90, 0);

@@ -51,7 +51,7 @@ export async function create(engine) {
   // Sunlight comes from just behind the camera, a little to the upper left, for each planet as seen from here.
   const giantSun = (pos, side, up) => norm(add(norm(mul(pos, -1)), add(mul(g.r, -side), mul(g.u, up))));
   const giants = [
-    { name: 'jupiter', D: 4.2, km: 69911, flat: 0.935, at: [500, 505], out: [18.88, 19.08], pole: add(g.u, add(mul(g.r, -0.07), mul(g.f, -0.1))), lon: -34, map: jupiter },
+    { name: 'jupiter', D: 4.2, km: 69911, flat: 0.935, at: [500, 505], out: [19.0, 19.2], pole: add(g.u, add(mul(g.r, -0.07), mul(g.f, -0.1))), lon: -34, map: jupiter },
     { name: 'saturn', D: 8.5, km: 60268, flat: 0.902, at: [1375, 665], out: [18.86, 19.07], pole: add(g.u, add(mul(g.r, 0.25), mul(g.f, -0.42))), lon: 0, map: saturn, ring: ringTex, tag: 1.2, lift: 0.19 },
     { name: 'uranus', D: 18.2, km: 25362, flat: 0.977, at: [985, 205], out: [19.02, 19.22], pole: add(g.r, add(mul(g.u, 0.25), mul(g.f, -0.55))), lon: 0, map: uranus },
     { name: 'neptune', D: 29, km: 24622, flat: 0.983, at: [1045, 505], out: [19.68, 19.92], pole: add(g.u, add(mul(g.r, -0.45), mul(g.f, -0.2))), lon: 0, map: neptune },
@@ -61,7 +61,7 @@ export async function create(engine) {
     p.body = body(engine, p.name, { radius: p.r, flat: p.flat, axes: axes(p.pole, mul(g.f, -1), p.lon), sun: norm(mul(g.f, -1)), map: p.map, ring: p.ring, dot: [0.8, 0.8, 0.8] });
   }
 
-  // Pluto's heart faces us as we pass. Charon sits behind, at its true distance and size.
+  // Pluto's heart faces us as we pass. Charon sits behind, at its true distance and size, and comes in with it as a second small point.
   const toCam = norm(from(22.2, 'pluto')), north = norm(sub(ECL_NORTH, mul(toCam, dot(ECL_NORTH, toCam))));
   const pSun = sunOf(ANCHORS.pluto);
   const Pluto = body(engine, 'pluto', { radius: 1188.3e3, axes: axes(add(mul(north, 0.95), mul(toCam, 0.31)), toCam, 4), sun: pSun, map: plutoMap, dot: [0.8, 0.68, 0.55] });
@@ -130,10 +130,10 @@ export async function create(engine) {
       }
       // Pluto and Charon
       if (t > 19.6) {
-        const at = t < plutoOut.te ? plutoIn(ctx.state, ctx.rel('pluto'), 1188.3e3) : plutoOut(ctx.state), p = at.v, c = ctx.rel('pluto', charonAt), fade = 1 - smooth(25.8, 26.6, t);
+        const at = t < plutoOut.te ? plutoIn(ctx.state, ctx.rel('pluto'), 1188.3e3) : plutoOut(ctx.state), p = at.v, c = t < plutoOut.te ? add(p, charonAt) : ctx.rel('pluto', charonAt), fade = 1 - smooth(25.8, 26.6, t);
         const two = [[Charon, c], [Pluto, p]].sort((a, b) => len(b[1]) - len(a[1]));
         for (const [o, v] of two) {
-          if (o === Charon) o.draw(ctx, v, { fade: fade * smooth(20.9, 21.4, t) * (1 - smooth(23.2, 23.5, t)) });
+          if (o === Charon) o.draw(ctx, v, { fade: fade * smooth(19.9, 20.3, t) * (1 - smooth(23.2, 23.5, t)) });
           else o.draw(ctx, at.seen, { fade: fade * smooth(19.65, 19.9, t), q: at.q });
         }
         ctx.label('pluto', p, len(p) < 3e8 ? 1188e3 : 0);

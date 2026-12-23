@@ -1,7 +1,7 @@
 # Progress
 
 ## Where things stand
-**Checkpoint 1 is approved. Building toward checkpoint 2 (the look test).**
+**Checkpoints 1 (plan) and 2 (look test) are approved. All five parts have passed their check (8 out of 10 each). The joins between them are repaired and wait for their second check. After that: checkpoint 3, the rough preview of the whole video.**
 
 ## Done
 - 2026-12-22: read the brief, looked at the reference frames (video area only).
@@ -60,16 +60,18 @@
 - 2026-12-22: **the joins had their first check: 7 out of 10, not passed** (all 17 joins scored, in docs/check-notes.md under "The joins"; 10 are at 8 or more). Two major problems, both seen by the lead too: (1) the dive home seems to hang still in the dark at 92.25 to 92.9 s and 93.15 to 93.45 s; (2) the heliopause veil fades out at 38.5 to 39.0 s instead of shrinking away. Seven minor ones. Waiting for Jack's word before a fix round on them.
 - 2026-12-22: **checkpoint 2 (look test) sent to Jack**: five full-size stills at 2.0, 8.65, 45, 62 and 88 s (`out/look-test/`, on this PC only). The join fixes do not touch any of those five moments. YOU ARE HERE got a dark rim.
 
+- 2026-12-23: **the joins are repaired by the lead** after check 1 (Jack: "fix joins"); a second check by a fresh Opus checker comes next. What changed: (1) the dive home now rushes past the Oort cloud, the heliopause, the ice belt, all eight planet orbits and the Moon's path, the Sun and the Earth grow all the way, and the roll of the view is over sooner; (2) the heliopause shrinks away to a spark and melts into the Oort glow; (3) the leap to Alpha Centauri takes most of a second and the Oort cloud is seen falling behind; (4) at Mars and Vesta the view turns one way only (new `hold` in `looks`, path.js); (5) planet names start earlier, one after another; (6) longer overlap of the two skies on the rise; (7) Charon arrives with Pluto; (8) credits come up once the landing has settled. Left as it is on purpose: the counter slips back 1.2% (5,698 to 5,629 light years) as we swing out of the Eagle Nebula, because it is true to the path, and hiding it would need a turn about twice as fast. Tested: every frame of the changed stretches scanned, no jumps, no dark pause; four of the five approved stills are identical to the last pixel and the fifth (88 s) differs by nothing an eye can see; all four checks pass (`check-path`, `check-text`, `check-pointer`, `planets-check`).
+
 ## Next
-1. Finish the parts: fix what is in `docs/check-notes.md`, check again, up to about 5 rounds each. Build the Milky Way part (inside view 50 to 60 s, outside view 80 to 92.6 s).
-2. Shared fixes, once no builder is working: empty screen between planets (9.45 to 10.5, 11.7 to 13, 16.3 to 17 and 20 to 20.9 s), more time on the four giants, title times (Earth, Venus and Mars, Alpha Centauri) and what each title points at, smoother blur when things move fast. Then check every join.
-3. Fill in `CREDITS.md` with what was really used. Do not list NASA's pillars 3D model, the Webb mid-infrared image, Eros, Arrokoth or the space station photo unless they get used.
-4. Then the look test (checkpoint 2): stills of Shibuya, Earth, Oort cloud, Pillars and Milky Way.
+1. A fresh Opus checker scores the joins again. Tell Jack the score. A pass is 8 or more with no major problem; if it does not pass, wait for his decision.
+2. Then the rough preview (checkpoint 3): the whole 97 seconds, small and at a lower frame rate, without music. Send it to Jack and stop.
+3. After his fixes: remind him it is a clean moment to go from extra to high effort. Then the 7-track music shortlist (checkpoint 4), the full render (checkpoint 5; draw the rise and the dive with 16 moments per frame, and look at the graphics memory first), the final review (checkpoint 6), the README steps and ready-to-paste credit text.
 
 On a fresh copy of the project, first run `npm run assets`, then every `tools/prepare-*.mjs`.
 
 ## Checkpoints approved by Jack
 - 2026-12-22, checkpoint 1 (plan): approved by Jack by voice, including the 7 changes from the brief and the free downloads. He asked for one change: SHAPED BY STARLIGHT 星光塑造 instead of Carved by starlight.
+- 2026-12-22, checkpoint 2 (look test): approved by Jack ("Looks good"), five stills: Shibuya, Earth and Moon, Oort cloud, Pillars, Milky Way. He also said "fix joins": the lead fixes them, then a fresh Opus checker scores the joins again. Do not change the look of those five moments.
 
 ## Jack's standing requests
 - 2026-12-22 (by voice): when any part finishes its third check, tell him the score and whether it passed. If it is still under 8, report it and wait for his decision on that part before starting another fix round on it. The other parts and the shared camera and title work carry on meanwhile.

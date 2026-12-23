@@ -29,4 +29,5 @@ export const CREDITS = { t0: 95.7, t1: 97, lines: [
   'Pillars, Hubble view: NASA, ESA/Hubble and the Hubble Heritage Team',
   'Earth, planets and galaxy: NASA; Solar System Scope (CC BY 4.0)',
   'Tokyo: © OpenStreetMap contributors; MLIT Project PLATEAU, processed. Stars: HYG (CC BY-SA 4.0)',
+  'Music: “Age of Wonder” by Scott Buckley (CC BY 4.0), shortened',
 ] };

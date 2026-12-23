@@ -23,6 +23,6 @@ NASA, ESA, JPL and the others named here did not make or endorse this video.
 | [Jura](https://github.com/google/fonts/tree/main/ofl/jura), [Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc), [Share Tech Mono](https://github.com/google/fonts/tree/main/ofl/sharetechmono) | All words and numbers on screen | The Jura Project Authors; Adobe; Carrois Type Design | [SIL Open Font License 1.1](https://openfontlicense.org/) |
 | [three.js](https://threejs.org/) 0.188.0 | Drawing the pictures | three.js authors | MIT |
 | [puppeteer-core](https://pptr.dev/) 26.3.0 | Saving the pictures from Chrome | Google | Apache 2.0 |
-| Music | To be chosen | | |
+| [Age of Wonder](https://www.scottbuckley.com.au/library/age-of-wonder/) | The music, shortened to 97 seconds | 'Age of Wonder' by Scott Buckley, released under CC-BY 4.0. www.scottbuckley.com.au | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 The large files are not in this repository. `npm run assets` downloads them again from the pages above. The end of the video shows a short form of these credits.

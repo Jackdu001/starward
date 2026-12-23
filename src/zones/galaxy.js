@@ -14,7 +14,7 @@ const DIR = '/assets/large/galaxy/';
 const bin = async (f, tool = 'galaxy') => { const r = await fetch(f); if (!r.ok) throw Error(`missing ${f} (run node tools/prepare-${tool}.mjs)`); return r.arrayBuffer(); };
 const sunG = mul(sub(ANCHORS.sun, ANCHORS.gc), 1 / LY);
 const SHELL = 13000;                                               // how far off the far band is painted, light years
-const RIFT = mul(galactic(28.3, 4.7), SHELL);                       // the Aquila Rift, the blackest cloud of the Great Rift ahead: it belongs to our own arm
+const RIFT = mul(galactic(27.6, 1.3), SHELL);                       // the Aquila Rift, a dust cloud of our own arm: its edge, where it stands brown and torn before the glowing band
 /** How much of the normal shutter time to use: 1 is all of it. */
 const shutter = t => 1 - 0.62 * smooth(80.6, 81.1, t) * (1 - smooth(82.6, 84.2, t)) - 0.5 * smooth(50.8, 51.4, t) * (1 - smooth(52.8, 53.6, t)) - 0.45 * smooth(91.2, 91.5, t) * (1 - smooth(92.1, 92.4, t));
 const mod = (a, b) => ((a % b) + b) % b;
@@ -39,7 +39,7 @@ export async function create(engine) {
   const quiet = { transparent: true, depthTest: false, depthWrite: false, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor };
   const additive = { ...quiet, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }, over = { ...quiet, blendDst: THREE.OneMinusSrcAlphaFactor };
 
-  const vol = new THREE.ShaderMaterial({ ...over, vertexShader: VOL_VERT, fragmentShader: VOL_FRAG, uniforms: { ...shared, ...eye, ...sun, pixAng: u(0.001), phase: u(0.5), fade: u(1), gain: u(1), oldK: u(1), low: u(0), knot: u(0), m16P: u(new THREE.Vector3(...mul(sub(ANCHORS.m16, ANCHORS.gc), 1 / LY))) } });
+  const vol = new THREE.ShaderMaterial({ ...over, vertexShader: VOL_VERT, fragmentShader: VOL_FRAG, uniforms: { ...shared, ...eye, ...sun, pixAng: u(0.001), phase: u(0.5), fade: u(1), gain: u(1), oldK: u(1), low: u(0), knot: u(0), home: u(0), m16P: u(new THREE.Vector3(...mul(sub(ANCHORS.m16, ANCHORS.gc), 1 / LY))) } });
   const camPrev = u(new THREE.Vector3());
   const specks = new THREE.ShaderMaterial({ ...additive, vertexShader: VOL_VERT, fragmentShader: DUST_FRAG, uniforms: { ...shared, ...eye, ...move, camPrev, fade: u(1), k: u(1), S: u(S), trail: u(1), clump: u(0), cap: u(5), low: vol.uniforms.low } });
   const vec4s = () => u(Array.from({ length: NB }, () => new THREE.Vector4()));
@@ -73,7 +73,7 @@ export async function create(engine) {
     fp.set([d * s * Math.cos(a), d * s * Math.sin(a), d * z * Math.min(1, 420 / d)], i * 3); fc.set(paint(R, Math.min(50, 0.13 * Math.pow(R() + 1e-9, -0.62))), i * 4);
   } }
   const fallGeo = new THREE.BufferGeometry(); fallGeo.setAttribute('position', new THREE.BufferAttribute(fp, 3)); fallGeo.setAttribute('col', new THREE.BufferAttribute(fc, 4, true));
-  const fallMat = new THREE.ShaderMaterial({ ...additive, vertexShader: FALL_VERT, fragmentShader: STAR_FRAG, uniforms: { ...move, sunRel: u(new THREE.Vector3()), sunPrev: u(new THREE.Vector3()), k: u(1), S: u(S), fade: u(1) } });
+  const fallMat = new THREE.ShaderMaterial({ ...additive, vertexShader: FALL_VERT, fragmentShader: STAR_FRAG, uniforms: { ...move, view: u(new THREE.Matrix3()), sunRel: u(new THREE.Vector3()), sunPrev: u(new THREE.Vector3()), k: u(1), S: u(S), fade: u(1) } });
   const fallScene = scene(new THREE.Points(fallGeo, fallMat));
 
   // ---------- pink gas over the whole disk ----------
@@ -102,10 +102,10 @@ export async function create(engine) {
       const lens = (near, far) => { const c = ctx.camera(near, far); if (shut < 1) { c.quaternion.set(...now.q); c.updateMatrixWorld(true); } return c; }, draw = s => { r.setRenderTarget(ctx.target); r.render(s, lens(0.5, 4e6)); };
       const inside = t < 72, falling = t > 90.6, P = mul(rel('gc'), -1 / LY), height = Math.abs(P[2]);
       const shift = mul(sub(P, sunG), 1 / SHELL);                                                      // how far we are from the Sun, for the far band
-      // The ring sits on the dark cloud of the Great Rift, just as the far band shows it. The whole title waits until the camera has turned that far.
-      if (inside) { const p = ctx.project(mul(sub(RIFT, mul(shift, SHELL)), LY)) ?? [-99, -99]; ctx.labelPx('orion', p[0], p[1], 0, smooth(53.2, 53.55, t)); }
+      // The ring sits on the lit edge of the Aquila Rift, just as the far band shows it. The title starts once the camera has turned so far that the ring is clear of it.
+      if (inside) { const p = ctx.project(mul(sub(RIFT, mul(shift, SHELL)), LY)) ?? [-99, -99]; ctx.labelPx('orion', p[0], p[1], 0, 1); }
       const arm = inside ? smooth(50.6, 53.0, t) : 1 - smooth(80.8, 82.6, t);                           // things that belong to the view from inside
-      const disk = inside ? 0 : smooth(79.7, 81.5, t) * (1 - smooth(91.98, 92.42, t));
+      const disk = inside ? 0 : smooth(79.7, 81.5, t) * (1 - smooth(91.94, 92.26, t));
       if (arm <= 0 && disk <= 0 && t < 91) return;
       const c = lens(0.5, 4e6), tanH = Math.tan(ctx.fov * DEG / 2), v = vol.uniforms, target = ctx.target;
       const dt = SHUTTER / 60 / ctx.count * shut, prev = state(Math.max(0, t - dt)), Q = camG(prev);
@@ -120,7 +120,7 @@ export async function create(engine) {
         const b = back.uniforms; b.w.value = bw; b.k.value = 1.1 * 1.15; b.shift.value.set(...shift); b.rich.value = inside ? smooth(51.6, 54.8, t) : 1;
         b.lod.value = Math.max(0, Math.log2(ctx.fov / ctx.height / (360 / 8192)) - 0.2); engine.pass(back, target);
       }
-      if (disk > 0) { v.fade.value = disk; v.gain.value = lerp(0.6, 1.0, smooth(81, 84.8, t)) * (1 - 0.4 * smooth(91.78, 92.0, t)); v.oldK.value = lerp(0.16, 0.9, smooth(1000, 55000, height)); v.low.value = 1 - smooth(3500, 15000, height); v.knot.value = falling ? 1 : 0; engine.pass(vol, target);
+      if (disk > 0) { v.fade.value = disk; v.gain.value = lerp(0.6, 1.0, smooth(81, 84.8, t)) * (1 - 0.4 * smooth(91.78, 92.0, t)); v.oldK.value = lerp(0.16, 0.9, smooth(1000, 55000, height)); v.low.value = 1 - smooth(3500, 15000, height); v.home.value = falling ? smooth(91.2, 91.7, t) * (1 - smooth(91.86, 91.98, t)) : 0; v.knot.value = falling ? smooth(90.9, 91.6, t) : 0; engine.pass(vol, target);
         specks.uniforms.fade.value = disk; specks.uniforms.k.value = lerp(2.4, 0.9, smooth(2500, 14000, height)) * smooth(500, 2200, height); specks.uniforms.clump.value = 1 - 0.8 * smooth(3000, 30000, height); specks.uniforms.trail.value = 1; specks.uniforms.cap.value = falling ? 8 : 5; if (specks.uniforms.k.value > 0) engine.pass(specks, target); }
       if (!inside && t > 82) { const f = farMat.uniforms.fade.value = smooth(83, 86.5, t) * (1 - smooth(90.9, 91.6, t)); if (f > 0) draw(farScene); }
 
@@ -147,7 +147,7 @@ export async function create(engine) {
         engine.pass(cloud, target);
       }
       if (inside) loc(0, 650);
-      if (t > 91) { const g = smooth(91.35, 91.8, t) * (1 - smooth(92.4, 92.9, t)); if (g > 0) { fallMat.uniforms.fade.value = g; fallMat.uniforms.k.value = 2.6; fallMat.uniforms.sunRel.value.set(...mul(rel('sun'), 1 / LY)); fallMat.uniforms.sunPrev.value.set(...mul(pathRel(prev, 'sun'), 1 / LY)); draw(fallScene); } }
+      if (t > 91) { const g = smooth(91.35, 91.8, t) * (1 - smooth(92.0, 92.42, t)); if (g > 0) { fallMat.uniforms.fade.value = g; viewMatrix(state(mid).q, fallMat.uniforms.view.value); fallMat.uniforms.k.value = 2.4; fallMat.uniforms.sunRel.value.set(...mul(rel('sun'), 1 / LY)); fallMat.uniforms.sunPrev.value.set(...mul(pathRel(prev, 'sun'), 1 / LY)); draw(fallScene); } }
     },
     dispose() { for (const o of [map, base, noiseTex, sky, back, vol, specks, cloud, ...drop]) o.dispose(); },
   };

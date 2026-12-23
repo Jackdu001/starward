@@ -15,7 +15,7 @@ export const CALLOUTS = [
   { id: 'heliopause', t0: 32.5, t1: 35.5, en: 'HELIOPAUSE', zh: '日球层顶', line: 'Where the solar wind stops', to: 'heliopause', at: [1150, 250] },
   { id: 'oort', t0: 42.6, t1: 46.5, en: 'OORT CLOUD', zh: '奥尔特云', line: 'Predicted, never directly seen', to: 'oort', at: [140, 240] },
   { id: 'alphacen', t0: 48.5, t1: 50.4, en: 'ALPHA CENTAURI', zh: '半人马座α星', to: 'alphacen', at: [1080, 260] },
-  { id: 'orion', t0: 52.4, t1: 55.8, en: 'ORION ARM', zh: '猎户臂', line: 'Our home spiral arm', to: 'orion', at: [140, 240] },
+  { id: 'orion', t0: 53.5, t1: 56.1, en: 'ORION ARM', zh: '猎户臂', line: 'Our home spiral arm', to: 'orion', at: [140, 240] },
   { id: 'pillars', t0: 59.4, t1: 63.2, en: 'PILLARS OF CREATION', zh: '创生之柱', line: 'In the Eagle Nebula 鹰状星云', to: 'pillars', at: [1080, 200] },
   { id: 'starlight', t0: 65.2, t1: 68.8, en: 'SHAPED BY STARLIGHT', zh: '星光塑造', line: 'Young stars erode the gas', to: 'starlight', at: [1060, 104] },
   { id: 'nursery', t0: 71.0, t1: 74.4, en: 'STAR NURSERY', zh: '恒星摇篮', line: 'Stars are being born inside', to: 'nursery', at: [1140, 240] },

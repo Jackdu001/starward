@@ -1,12 +1,12 @@
 // Turns NASA/JPL-Caltech/R. Hurt's Milky Way map (PIA10748) into what the galaxy zone loads.
-//   node tools/prepare-galaxy.mjs            (add --show <folder> to write pictures of the layers)
+//   node tools/prepare-galaxy.mjs            (add --show <folder> to write pictures of the layers, --stop to end after the first ones)
 // map.bin:   5600 x 5600 x RGBA bytes: young arm light, dust, pink star-forming gas, fine star grain (square-root coded).
 // base.bin:  1400 x 1400 x RGBA bytes: smooth old light, arm strength, bar and bulge share, spare (square-root coded).
 // noise.bin: 256^3 x RGBA bytes, tiling: soft clouds, ridged threads, billows, fine clouds.
 // stars.bin: per star float32 x, y, z (light years from the galaxy's centre, galactic axes) + bytes r, g, b, brightness.
 // neb.bin:   per nebula float32 x, y, z, radius, seed, strength.
-// The map says where the arms, the bar and the pink gas are. The dust lanes along the inner edges of the arms and the
-// finest threads are added here, because the painting only hints at them.
+// The map says where the arms, the bar, the pink gas and the dust lanes are (a lane is where the painting turns redder and dimmer than its
+// surroundings). The finest threads and feathers are added here, because the painting only hints at them.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, 'assets/large/galaxy');
 const SHOW = process.argv.includes('--show') ? process.argv[process.argv.indexOf('--show') + 1] : null, ONLY = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1].split(',') : null;
@@ -14,7 +14,7 @@ const want = k => !ONLY || ONLY.includes(k);
 fs.mkdirSync(OUT, { recursive: true });
 const N = 5600, M = 1400;
 // The map: the galaxy's centre is at pixel 2800,2800 of 5600, the Sun 26,000 ly straight below it (1120 px).
-const TEXEL = 26000 / 1120, HALF = N / 2 * TEXEL, T4 = TEXEL * 4;
+const TEXEL = 26000 / 1120, HALF = N / 2 * TEXEL, T4 = TEXEL * 4, T2 = TEXEL * 2, CB = Math.cos(-52 * Math.PI / 180), SB = Math.sin(-52 * Math.PI / 180);      // CB, SB: the bar's direction
 const c01 = x => x < 0 ? 0 : x > 1 ? 1 : x, ss = (a, b, x) => { const s = c01((x - a) / (b - a)); return s * s * (3 - 2 * s); }, mix = (a, b, s) => a + (b - a) * s;
 let seed = 20261222;
 const rnd = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -102,21 +102,49 @@ let arm = near.map((v, i) => c01((v / (far[i] + 0.006) - 1.0) * 1.9) * (1 - ss(0
   arm = out;
 }
 say('arms');
-// the brown dust lanes as painted: redder than the blue disk round them, but not pink. Evened out along the spiral, so that short gaps close
-let brownLane = new Float32Array(M * M);
-for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 3, R = LIN[raw[i]], G = LIN[raw[i + 1]], B = LIN[raw[i + 2]], L = 0.25 * R + 0.6 * G + 0.15 * B, o = (y >> 2) * M + (x >> 2); brownLane[o] += ss(0.60, 1.15, R / (B + 0.004)) * (1 - ss(1.4, 2.2, R / (G + 0.004))) * (1 - ss(0.25, 0.5, L)) / 16; }
+// ---------- what the painting shows of dust and pink gas, at half size ----------
+// Dust is redder and bluer-poor than the disk just round it, whatever colour that disk has: so the thin lanes in the yellow
+// bar count, and the soft change from the yellow bar to the blue disk does not. Stars and pink gas are left out and filled in from beside.
+const H2 = N / 2, V2 = H2 * H2, field = () => new Float32Array(V2);
+const r2 = field(), g2 = field(), b2 = field();
+for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = (y * N + x) * 3, o = (y >> 1) * H2 + (x >> 1); r2[o] += LIN[raw[i]] / 4; g2[o] += LIN[raw[i + 1]] / 4; b2[o] += LIN[raw[i + 2]] / 4; }
+const lum2 = r2.map((v, i) => 0.25 * v + 0.6 * g2[i] + 0.15 * b2[i]);
+const painted = field(), gas = field();                       // optical depth of the painted lanes, light of the pink gas
 {
-  const src = blur(brownLane, 1, M), out = new Float32Array(M * M);
-  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
-    const X = (M / 2 - y - 0.5) * T4, Y = (M / 2 - x - 0.5) * T4, r = Math.hypot(X, Y), th = Math.atan2(Y, X); if (r < 7000 || r > 56000) continue; let s = 0, w = 0;
-    for (let k = -10; k <= 10; k++) { const d = k * 95 / r, rr = r * Math.exp(0.21 * d), a = th + d, g = Math.exp(-k * k / 34); s += g * at2(src, M, M / 2 - rr * Math.sin(a) / T4 - 0.5, M / 2 - rr * Math.cos(a) / T4 - 0.5); w += g; }
-    out[y * M + x] = 0.45 * src[y * M + x] + s / w;
+  const about = blur(lum2, 6, H2), starry = lum2.map((v, i) => ss(1.10, 1.40, (v + 0.004) / (about[i] + 0.004)));
+  const pinkish = r2.map((v, i) => ss(1.55, 2.5, v / (g2[i] + 0.004)) * ss(0.10, 0.22, v)), nearPink = blur(pinkish, 3, H2);
+  const keep = starry.map((v, i) => (1 - v) * (1 - c01(nearPink[i] * 2.5)) + 1e-4);
+  const filled = (f, w, s) => { const a = blur(f.map((v, i) => v * w[i]), s, H2), b = blur(w, s, H2); return a.map((v, i) => v / b[i]); };
+  const small = [r2, b2].map(f => { const a = filled(f, keep, 1), b = filled(f, keep, 6), c = blur(keep, 1, H2); return a.map((v, i) => mix(b[i], v, ss(0.05, 0.3, c[i]))); });
+  const E = 0.006, redder = field(), bluer = field(); let w = keep;
+  for (let pass = 0; pass < 2; pass++) {                       // the second time without the lanes themselves
+    const R = filled(r2, w, 26), B = filled(b2, w, 26);
+    for (let i = 0; i < V2; i++) { redder[i] = Math.log((small[0][i] + E) / (small[1][i] + E)) - Math.log((R[i] + E) / (B[i] + E)); bluer[i] = Math.log((B[i] + E) / (small[1][i] + E)); }
+    const yel = i => 1 + 1.0 * c01((R[i] - B[i] * 1.1) * 5);
+    for (let i = 0; i < V2; i++) painted[i] = Math.max(0, Math.min(1.5, Math.min((redder[i] - 0.10) * yel(i) / 0.85, (bluer[i] + 0.06) / 0.62)));
+    w = keep.map((v, i) => v * (1 - 0.95 * ss(0.10, 0.45, painted[i])) + 1e-5);
   }
-  brownLane = out;
+  { const by = blur(pinkish, 5, H2).map(v => c01(v * 5)), side = filled(painted, by.map(v => 1 - v + 1e-4), 7); for (let i = 0; i < V2; i++) painted[i] = mix(painted[i], side[i], by[i]); }      // under a pink knot: whatever the lane beside it does
+  // pink gas: bright pale hearts that fade softly outward
+  const lit = filled(lum2, keep, 20), v0 = lum2.map((v, i) => Math.max(c01(pinkish[i]), c01(nearPink[i] * 1.5 - 0.25)) * Math.max(0, v - 0.55 * lit[i]) * 1.5);
+  const v1 = blur(v0, 1, H2), v3 = blur(v0, 3, H2), v9 = blur(v0, 8, H2); for (let i = 0; i < V2; i++) gas[i] = 0.55 * v1[i] + 0.70 * v3[i] + 0.75 * v9[i];
+}
+say('painted dust and gas');
+const quarter = f => { const o = new Float32Array(M * M); for (let y = 0; y < H2; y++) for (let x = 0; x < H2; x++) o[(y >> 1) * M + (x >> 1)] += f[y * H2 + x] / 4; return o; };
+const barWide = blur(yellow, 17, M), lane4 = quarter(painted), round = blur(lane4, 16, M);                // round: the neighbourhood of the lanes, where feathers grow
+let evened = new Float32Array(M * M);                                       // the lanes drawn out along the arms, to carry on faintly where the painting has a gap
+{
+  const src = blur(lane4, 1, M);
+  for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+    const X = (M / 2 - y - 0.5) * T4, Y = (M / 2 - x - 0.5) * T4, r = Math.hypot(X, Y), th = Math.atan2(Y, X), on = ss(5500, 9000, r); if (on <= 0 || r > 56000) continue; let s = 0, w = 0;
+    for (let k = -12; k <= 12; k++) { const d = k * 120 / r, rr = r * Math.exp(0.21 * d), a = th + d, g = Math.exp(-k * k / 50); s += g * at2(src, M, M / 2 - rr * Math.sin(a) / T4 - 0.5, M / 2 - rr * Math.cos(a) / T4 - 0.5); w += g; }
+    evened[y * M + x] = on * s / w;
+  }
 }
 if (SHOW) { fs.mkdirSync(SHOW, { recursive: true }); }
-const show = (name, f, n, k = 1) => { if (!SHOW) return; const g = Buffer.alloc(n * n); for (let i = 0; i < n * n; i++) g[i] = c01(f[i] * k) * 255; execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${n}x${n}`, '-i', '-', '-vf', 'scale=1400:1400', path.join(SHOW, name + '.png')], { input: g, maxBuffer: 1 << 28 }); };
-show('low', low, M, 2.5); show('arm', arm, M); show('brown', brownLane, M, 2); show('yellow', yellow, M);
+const show = (name, f, n, k = 1) => { if (!SHOW) return; const g = Buffer.alloc(n * n); for (let i = 0; i < n * n; i++) g[i] = c01(f[i] * k) * 255; execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${n}x${n}`, '-i', '-', '-vf', n > 1400 ? 'copy' : 'scale=1400:1400', path.join(SHOW, name + '.png')], { input: g, maxBuffer: 1 << 28 }); };
+show('low', low, M, 2.5); show('arm', arm, M); show('painted', painted, H2); show('gas', gas, H2); show('evened', evened, M, 2); show('round', round, M, 3); show('yellow', yellow, M);
+if (process.argv.includes('--stop')) process.exit(0);
 
 // ---------- flat noise on the disk ----------
 const P2 = new Float32Array(512); for (let i = 0; i < 256; i++) { const a = rnd() * 2 * Math.PI; P2[2 * i] = Math.cos(a) * 1.45; P2[2 * i + 1] = Math.sin(a) * 1.45; }
@@ -142,48 +170,64 @@ function drift(lr, th, pitch, across, along, s, oct) {
   return 0.5 + 0.85 * sum / tot;
 }
 
+/** Soft tangled wisps (about 0..1), the same in every direction: folds of a folded field, with no hard crest. */
+function wisps(X, Y, L = 560, s = 0) {
+  const a = n2(X / 1100, Y / 1100, 61) * 260, b = n2(X / 1100, Y / 1100, 62) * 260; let sum = 0, amp = 1, tot = 0, px = X + a, py = Y + b;
+  for (let o = 0; o < 4; o++) { const v = n2(px / L, py / L, 63 + o + s), w = Math.sqrt(v * v + 0.006); sum += Math.max(0, 1 - w * 1.9) * amp; tot += amp; amp *= 0.66; px += n2(py / L, px / L, 71 + o) * L * 0.35; L *= 0.48; }
+  return c01((sum / tot - 0.12) * 1.25);
+}
+
 // ---------- the fine map ----------
+const mottled = low.slice();                        // the old light, a little uneven in long soft patches, as every real disk is
+for (let y = 0; y < M; y++) for (let x = 0; x < M; x++) {
+  const X = (M / 2 - y - 0.5) * T4, Y = (M / 2 - x - 0.5) * T4, r = Math.hypot(X, Y), on = ss(6500, 10000, r); if (on <= 0 || r > 60000) continue;
+  const lr = Math.log(r), w = n2(X / 3000, Y / 3000, 81), th = Math.atan2(Y, X) + w * 500 / r;
+  mottled[y * M + x] *= 1 + on * ((drift(lr, th, 0.30, 46, 46, 210, 2) - 0.5) * 0.50 + n2(X / 1700 + w, Y / 1700, 82) * 0.13 + n2(X / 780, Y / 780 + w, 83) * 0.10);
+}
+show('mottled', mottled, M, 2.5);
 if (want('map')) {
   const map = Buffer.alloc(N * N * 4), base = Buffer.alloc(M * M * 4);
-  for (let i = 0; i < M * M; i++) { base[4 * i] = Math.sqrt(c01(low[i])) * 255; base[4 * i + 1] = Math.sqrt(arm[i]) * 255; base[4 * i + 2] = Math.sqrt(ss(0.2, 0.7, yellow[i])) * 255; base[4 * i + 3] = 255; }
+  for (let i = 0; i < M * M; i++) { base[4 * i] = Math.sqrt(c01(mottled[i])) * 255; base[4 * i + 1] = Math.sqrt(arm[i]) * 255; base[4 * i + 2] = Math.sqrt(ss(0.2, 0.7, yellow[i])) * 255; base[4 * i + 3] = 255; }
   fs.writeFileSync(path.join(OUT, 'base.bin'), base);
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
     const i = y * N + x, X = (N / 2 - y - 0.5) * TEXEL, Y = (N / 2 - x - 0.5) * TEXEL, r = Math.hypot(X, Y); if (r > 62000) continue;
     const th = Math.atan2(Y, X), lr = Math.log(Math.max(r, 600)), x4 = (x + 0.5) / 4 - 0.5, y4 = (y + 0.5) / 4 - 0.5;
     const R = LIN[raw[3 * i]], G = LIN[raw[3 * i + 1]], B = LIN[raw[3 * i + 2]], L = 0.25 * R + 0.6 * G + 0.15 * B;
-    const lo = at2(low, M, x4, y4), ar = at2(arm, M, x4, y4), ye = ss(0.2, 0.7, at2(yellow, M, x4, y4));
+    const lo = at2(low, M, x4, y4), ar = at2(arm, M, x4, y4), ye = ss(0.2, 0.7, at2(yellow, M, x4, y4)), soft = c01(at2(barWide, M, x4, y4) * 1.15);
     const ux = X / Math.max(r, 1), uy = Y / Math.max(r, 1), rim = 1 - ss(42500, 51500, r + 3800 * n2(X / 7000, Y / 7000, 3) + 1600 * n2(X / 1900, Y / 1900, 13));
         // wander: how far the threads are pushed about, so that nothing is a clean curve
     const w1 = n2(X / 2600, Y / 2600, 1), w2 = n2(X / 2600, Y / 2600, 2), w3 = n2(X / 620, Y / 620, 4), w4 = n2(X / 620, Y / 620, 5), w5 = n2(X / 170, Y / 170, 6);
     const lrw = lr + (w1 * 520 + w3 * 170 + w5 * 45) / Math.max(r, 2500), thw = th + (w2 * 700 + w4 * 190) / Math.max(r, 2500);
-    const wx = (w2 * 420 + w4 * 200 + w5 * 60) / T4, wy = (w1 * 420 + w3 * 200 - w5 * 60) / T4, arAt = d => at2(arm, M, x4 - uy * d / T4 + wx, y4 - ux * d / T4 + wy);          // arm strength d light years farther out
+    const wx = (w2 * 420 + w4 * 200 + w5 * 60) / T4, wy = (w1 * 420 + w3 * 200 - w5 * 60) / T4;
     const patch = 0.5 + 0.5 * n2(X / 4300, Y / 4300, 7), patch2 = 0.5 + 0.5 * n2(X / 1500, Y / 1500, 8);
-    // dust. The lane lies along the inner edge of an arm, where its light rises outward.
-    const d = 330 + r * 0.013, edge = c01((arAt(d) - arAt(-d * 1.1)) * 2.6 + 0.12 * ar), lane = threads(lrw, thw, PITCH, 108, 44, 10, 0, 0, 4), spur = threads(lrw, thw, 0.95, 60, 120, 40, 0, 0, 4), web = threads(lrw, thw, 0.42, 128, 160, 70, 0, 0, 3);
-    const body = drift(lrw, thw, PITCH, 64, 56, 150, 5), fine = 0.5 + 0.5 * (n2(X / 240, Y / 240, 31) * 0.6 + n2(X / 110, Y / 110, 32) * 0.5 + n2(X / 55, Y / 55, 33) * 0.4);
-    const disk = ss(2600, 7000, r) * (1 - ss(40000, 53000, r)), mass = body * 0.62 + lane * 0.22 + fine * 0.22;
-    const E = c01(ss(0.02, 0.40, edge) * 1.95 - (1.05 - mass) * 1.30);          // eaten into by the noise, so that its border is ragged
-    let dust = E * (0.70 * ss(0.36, 0.72, mass) + 0.55 * ss(0.48, 0.95, lane) * (0.4 + 0.9 * patch)) * (0.6 + 0.7 * fine) + edge * 0.35 * ss(0.5, 0.95, lane) * patch;
-    // feathers: brown threads that leave the lanes and wander through the disk
-    const feather = threads(lrw, thw, 0.50, 40, 50, 170, 0, 0, 5), veil = 0.35 + 0.65 * Math.min(1, ar * 2.5 + edge * 2);
-    dust += ss(0.30, 0.95, feather) * ss(0.18, 0.75, patch) * 0.30 * veil * (0.45 + 0.8 * body) * (0.35 + 1.1 * fine) + ss(0.34, 0.9, spur) * (0.05 + 0.5 * ar) * ss(0.3, 0.8, patch2) * 0.5 + ss(0.45, 0.95, web) * (0.04 + 0.2 * ar) * ss(0.3, 0.8, patch) * 0.5;
-    // the painted lanes themselves, torn into threads
-    const painted = at2(brownLane, M, x4 + wx * 0.35, y4 + wy * 0.35), strands = threads(lrw, thw, 0.21, 150, 60, 200, 0, 0, 4), run = ss(0.05, 0.40, painted + 0.16 * (mass - 0.5)) * (0.10 + 0.45 * ss(0.34, 0.74, mass) + 0.75 * ss(0.25, 0.80, strands) * (0.35 + 0.65 * ss(0.3, 0.6, fine)));
-    dust = dust * (0.30 + 0.55 * ss(0.25, 0.75, strands)) + run * 0.85;
-    dust *= disk;
-    // what the painting itself shows as brown or darker than its surroundings, in the bar above all
-    const Rs = at2(rs, M, x4, y4), Gs = at2(gs, M, x4, y4), Bs = at2(bs, M, x4, y4), Ls = 0.25 * Rs + 0.6 * Gs + 0.15 * Bs, nearL = at2(near, M, x4, y4), brown = c01((Rs - Bs * 0.72) / (Ls + 0.012) * 1.7) * (1 - ye) * ss(0.3, 0.62, fine * 0.7 + lane * 0.4), dark = c01((nearL - L) / (nearL + 0.01) * 2.4);
-    dust += (brown * dark * 0.9 + 0.35 * brown * brown + dark * ye * 1.2) * rim;
-    dust += ye * ss(0.5, 0.95, threads(lrw, thw, 0.55, 60, 48, 95, 0, 0, 4)) * 0.22 * ss(900, 2600, r);
-    dust = c01(dust) * rim;
+    // dust, as optical depth: 1 is a lane that hides about half of what lies behind it
+    const x2 = (x + 0.5) / 2 - 0.5, y2 = (y + 0.5) / 2 - 0.5, disk = ss(2600, 7000, r) * (1 - ss(40000, 53000, r));
+    const fine = 0.5 + 0.5 * (n2(X / 240, Y / 240, 31) * 0.6 + n2(X / 110, Y / 110, 32) * 0.5 + n2(X / 55, Y / 55, 33) * 0.4), wis = wisps(X + w4 * 90, Y + w3 * 90), grainy = wis * 0.62 + fine * 0.38;
+    const lane = threads(lrw, thw, PITCH, 108, 44, 10, 0, 0, 4), slow = 0.5 + 0.5 * n2(X / 5200, Y / 5200, 17), swell = ss(0.28, 0.72, 0.5 + 0.8 * n2(X / 2100, Y / 2100, 18));
+    // the lanes of the painting, their borders frayed and their bodies teased into threads
+    const P = at2(painted, H2, x2 + (w3 * 46 + w5 * 34) / T2, y2 + (w4 * 46 - w5 * 34) / T2) ** 0.8, main = Math.min(1.6, P * (1 + 1.9 * ye)) * mix(0.22, 1.30, ss(0.26, 0.74, grainy)) * mix(0.75, 1.15, swell);
+    // between them a lane runs on as a thin, uneven trail, and sometimes stops
+    const run = Math.max(0, at2(evened, M, x4 + wx * 0.6, y4 + wy * 0.6) - 0.02) * 1.5, trail = c01(run) * ss(0.30, 0.80, lane) * ss(0.34, 0.70, slow) * mix(0.3, 1.2, grainy) * 1.25;
+    // feathers: thin brown threads that leave the lanes at a steep angle and thin out into the gaps
+    const home = c01(at2(round, M, x4, y4) * 5.5), feather = threads(lrw, thw, 0.62, 46, 72, 170, 0, 0, 4), spur = threads(lrw, thw, 1.3, 38, 110, 40, 0, 0, 4);
+    const thin = (ss(0.40, 0.92, feather) * ss(0.35, 0.75, patch) * 0.55 + ss(0.42, 0.92, spur) * ss(0.40, 0.75, patch2) * 0.45) * home * mix(0.25, 1.15, grainy);
+    // and everywhere in the disk a faint, broken web
+    const web = threads(lrw, thw, 0.42, 100, 120, 70, 0, 0, 4), veil = ss(0.40, 0.92, web) * ss(0.42, 0.78, patch) * 0.16 * mix(0.3, 1.1, grainy);
+    // the bar: soft tangled threads, drawn out along it
+    const u = (X * CB + Y * SB) / 2, v = -X * SB + Y * CB, big = wisps(u + w1 * 260 + 3000, v + w2 * 260), small = wisps(u * 1.3 + w4 * 120, v * 1.1 + w3 * 120, 250, 9), mist = 0.5 + 0.5 * (n2(u / 900, v / 900, 91) + 0.6 * n2(u / 420, v / 420, 92));
+    const barDust = 0.80 * soft * ss(300, 1900, r) * (0.10 * ss(0.35, 0.8, mist) + (0.13 * ss(0.10, 0.95, big) + 0.24 * ss(0.12, 0.90, small)) * (0.25 + 1.0 * ss(0.30, 0.75, 0.55 * mist + 0.45 * patch2))) * mix(0.55, 1.2, fine);
+    const rose = c01(at2(gas, H2, x2, y2) * 1.6);
+    const dust = c01((main + (trail + thin + veil) * disk + barDust) * (1 - 0.65 * rose) / 1.6) * rim;
     // young light: what the painting has above its smooth disk, broken up further along the arms
-    const pink = c01((Rs - Gs * 1.2) / (Ls + 0.02) * 2.2) * c01((Bs - Gs * 0.72) / (Ls + 0.02) * 2.5) * (1 - ye) * ss(0.25, 0.6, fine * 0.8 + 0.12);
+    const Rs = at2(rs, M, x4, y4), Gs = at2(gs, M, x4, y4), Bs = at2(bs, M, x4, y4), Ls = 0.25 * Rs + 0.6 * Gs + 0.15 * Bs, nearL = at2(near, M, x4, y4);
+    const pink = c01((Rs - Gs * 1.2) / (Ls + 0.02) * 2.2) * c01((Bs - Gs * 0.72) / (Ls + 0.02) * 2.5) * (1 - ye);
+    const glow = at2(gas, H2, x2 + (w3 * 30 + w5 * 30) / T2, y2 + (w4 * 30 - w5 * 30) / T2) * mix(0.45, 1.45, ss(0.3, 0.72, wis * 0.5 + fine * 0.5)) * mix(0.55, 1.15, ss(0.02, 0.2, ar)) * mix(0.7, 1.25, patch2);
     const cloud = 0.5 + 0.5 * (n2(X / 900, Y / 900, 21) * 0.6 + n2(X / 380, Y / 380, 22) * 0.45 + n2(X / 160, Y / 160, 23) * 0.35 + n2(X / 70, Y / 70, 24) * 0.25), fl = threads(lrw + 0.02, thw + 0.03, 0.3, 90, 74, 120, 0, 0, 3);
     const calm = L > nearL ? nearL + (L - nearL) * mix(0.16, 0.5, ss(0.02, 0.16, ar)) : L;          // the painting's single bright dots come back as real points of light
     let young = Math.max(0, calm - lo * 1.04) * 2.1 * (1 - 0.7 * pink);
-    young = young * (0.55 + 0.9 * ss(0.3, 0.75, cloud)) + ar * 0.075 * ss(0.42, 0.85, cloud) + (0.010 + 0.05 * ar) * ss(0.25, 0.7, fl) * ss(0.35, 0.7, cloud) * disk;
+    young = young * (0.66 + 0.68 * ss(0.3, 0.75, cloud)) + ar * (0.022 + 0.062 * ss(0.38, 0.85, cloud)) + (0.006 + 0.05 * ar) * ss(0.25, 0.7, fl) * ss(0.35, 0.7, cloud) * disk + 0.050 * ss(0.52, 0.95, drift(lrw, thw, 0.38, 60, 44, 250, 4)) * (0.3 + 0.7 * ss(0.35, 0.8, cloud)) * disk * c01(lo * 8);
     young *= (1 - 0.85 * ye) * rim;
-    map[4 * i] = Math.sqrt(c01(young)) * 255; map[4 * i + 1] = Math.sqrt(dust) * 255; map[4 * i + 2] = Math.sqrt(c01(pink * L * 1.8) * rim) * 255;
+    map[4 * i] = Math.sqrt(c01(young)) * 255; map[4 * i + 1] = Math.sqrt(dust) * 255; map[4 * i + 2] = Math.sqrt(c01(glow * 0.8) * rim) * 255;
     map[4 * i + 3] = Math.sqrt(c01(Math.max(0, L - nearL * 1.25) * 2.2) * rim) * 255;
   }
   say('fine map');
@@ -220,7 +264,7 @@ const pick = list => list[Math.floor(rnd() * list.length)];
 // colours are linear light, scaled 0..255
 const WARM = [[255, 176, 96], [255, 200, 128], [255, 220, 165], [255, 150, 80]], FIELD = [[255, 190, 120], [255, 225, 185], [240, 238, 255], [200, 215, 255]], BLUE = [[120, 165, 255], [150, 195, 255], [190, 220, 255], [235, 242, 255]];
 { // old stars all through the disk: fine, even grain, none of them bright
-  const at = sampler(M, i => Math.max(0, low[i] - 0.004) ** 0.8);
+  const at = sampler(M, i => Math.max(0, mottled[i] - 0.004) ** 0.8);
   for (let k = 0; k < 1_400_000; k++) { const p = at(); star(p.x, p.y, sech2(rnd() < 0.18 ? 1800 : 600), yellow[p.i] > 0.3 ? pick(WARM) : pick(FIELD), bright(0.7, 0.42, 5)); }
   say('old stars ' + n);
 }

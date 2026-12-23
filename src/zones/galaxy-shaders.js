@@ -6,7 +6,7 @@ uniform sampler2D map, base;       // map: young light, dust, pink gas, grain. b
 uniform sampler3D noiseTex;        // clouds, threads, billows, fine clouds
 uniform vec3 camP;
 const float HALF = 65000.0;
-const vec3 EXT = vec3(0.80, 1.0, 1.26);
+const vec3 EXT = vec3(0.68, 1.0, 1.40);
 vec2 mapUv(vec2 p){ return vec2(0.5 - p.y / (2.0 * HALF), 0.5 - p.x / (2.0 * HALF)); }
 vec4 layers(vec2 p, float lod){ vec4 m = textureLod(map, mapUv(p), lod); return m * m; }
 vec4 broad(vec2 p, float lod){ vec4 m = textureLod(base, mapUv(p), lod); return m * m; }
@@ -44,7 +44,7 @@ vec3 ray(){ vec4 v = invProj * vec4(gl_FragCoord.xy / res * 2.0 - 1.0, 0.0, 1.0)
 // the picture allows and each hiding a little of what lies below. They slide against each other as the camera climbs.
 export const VOL_FRAG = /* glsl */`
 ${COMMON}${RAY}
-uniform float phase, fade, gain, pixAng, sunDim, oldK, low, knot;
+uniform float phase, fade, gain, pixAng, sunDim, oldK, low, knot, home;
 uniform vec3 sunP, m16P;
 const int LEAVES = 7;
 const float CA = 0.6157, SA = -0.7880;                                  // the bar: -52 degrees
@@ -86,16 +86,19 @@ void leaf(vec3 p, float h, float t, float share, float slant, inout vec3 col, in
   float n = 0.5 + (A.r - 0.5) * 0.80 + (B.r - 0.5) * 0.75 * wB + (C.r - 0.5) * 0.50 * wC + (D.r - 0.5) * 0.35 * wD;
   float rg = 0.42 + (A.g - 0.42) * 0.55 + (B.g - 0.42) * 0.62 * wB + (C.g - 0.42) * 0.36 * wC + (D.g - 0.42) * 0.16 * wD;
 
-  // every cluster and every thread of the map lives at its own height: this leaf gets only its own
-  vec4 H = textureLod(noiseTex, vec3(p.xy / 1900.0, 0.83), max(0.0, log2(foot / 7.4)));
-  vec2 dh = (clamp((H.ra - 0.5) * 900.0 + vec2(0.0, 60.0 * (1.0 - low)), -165.0, 165.0) - h) / 42.0; vec2 own = exp(-0.5 * dh * dh) * 3.67;
+  // every cluster and every thread of the map lives at its own height, and this leaf gets only its own. The heights change slowly
+  // from place to place and a dust thread is thin: a rough height map, or a thick layer, would pull the flat map up into bristles.
+  vec4 H = textureLod(noiseTex, vec3(p.xy / 1900.0, 0.83), max(2.6, log2(foot / 7.4)));
+  float hd = textureLod(noiseTex, vec3(p.xy / 2700.0 + 0.37, 0.19), max(3.0, log2(foot / 10.5))).r;
+  vec2 dh = (vec2(H.r - 0.5, hd - 0.5) * vec2(900.0, 620.0) + vec2(0.0, 60.0 * (1.0 - low))); dh = (clamp(dh, -150.0, 150.0) - h) / vec2(42.0, 25.0); vec2 own = exp(-0.5 * dh * dh) * vec2(3.67, 6.14);
 
   // dust: the map holds the lanes; up close every border is torn into threads by the noise
   float cover = clamp(0.20 * rim + sqrt(ms.g) * 0.95 + 0.18 * sqrt(ms.r) + 0.10 * b.g, 0.0, 1.0);
-  float body = smoothstep(0.0, 0.20, n * 0.62 + rg * 0.55 - (1.06 - 0.80 * cover)), web = smoothstep(0.46, 0.92, rg) * smoothstep(0.32, 0.60, A.r * 0.6 + B.a * 0.4);
+  float body = smoothstep(0.0, 0.26, n * 0.62 + rg * 0.55 - (1.06 - 0.68 * cover)), web = smoothstep(0.46, 0.92, rg) * smoothstep(0.32, 0.60, A.r * 0.6 + B.a * 0.4);
   float wide = close < 1.0 ? layers(p.xy, max(lod, 0.0) + 2.4).g : 0.0;                                  // the soft body of each lane, under its threads
-  float c = mix(m.g * 2.4 * own.y + wide * 1.7, body * (0.30 + 0.95 * smoothstep(0.30, 0.75, rg)) * (0.35 + 0.65 * cover) + web * (0.38 + 0.50 * cover) * rim, close);
-  c *= mix(1.0, 2.1, close * low);
+  float c = mix(m.g * 1.25 * own.y + wide * 0.30, body * (0.30 + 0.95 * smoothstep(0.30, 0.75, rg)) * (0.35 + 0.65 * cover) + web * (0.38 + 0.50 * cover) * rim, close);
+  float fold = mix(1.0, 0.25 + 1.5 * smoothstep(0.34, 0.68, B.r * 0.6 + A.r * 0.4), wB);                      // up close a dark cloud has lit folds and deep ones
+  c *= mix(1.0, 1.9, close * low) * mix(1.0, 0.45 + 1.1 * smoothstep(0.25, 0.60, B.g), wB * (1.0 - close));
   vec3 a = exp(-c * open * share * 7.0 * EXT / max(slant, 0.35));
 
   // young light, broken into clouds and folds; pink gas
@@ -105,11 +108,15 @@ void leaf(vec3 p, float h, float t, float share, float slant, inout vec3 col, in
   vec3 e = mix(vec3(0.17, 0.37, 1.0), vec3(0.52, 0.70, 1.0), smoothstep(0.10, 0.55, mix(m.r, y, close))) * y * 3.5;
   e += vec3(1.0, 0.87, 0.74) * b.r * 0.30 * rim * (0.55 * billow + 0.40 * billow * billow) * close * low;                              // close by, the old stars gather in cream-coloured clouds
   e += vec3(0.17, 0.32, 0.80) * b.g * 0.18 * rim * mix(1.0, billow, close * 0.8);
-  float torn = mix(1.0, smoothstep(0.36, 0.66, n * 0.55 + rg * 0.55) * 1.9, wB * 0.92);                      // the painted blobs are round and blunt: tear them once their shape can be seen
+  if (home > 0.0) {                                                                                         // the dive home falls through a star cloud, not into a hole. All leaves share its folds, or seven of them would average to a flat patch
+    vec4 N = textureLod(noiseTex, vec3(p.xy / 700.0 + w.xy * 0.5, 0.31), max(1.6, log2(foot / 2.7))); float hs = distance(p.xy, sunP.xy) * (0.6 + 0.8 * N.r), fo = smoothstep(0.34, 0.70, N.r * 0.55 + N.g * 0.45);
+    e += mix(vec3(0.26, 0.43, 1.0), vec3(0.56, 0.71, 1.0), fo) * exp(-hs * hs / 2.6e5) * (0.10 + 1.60 * fo * fo) * home; c += (1.0 - fo) * 0.30 * exp(-hs * hs / 2.6e5) * home;
+  }
+  float torn = mix(1.0, 0.22 + 1.55 * smoothstep(0.34, 0.74, n * 0.55 + rg * 0.55), wB);                      // the painted blobs are round: fold them once their shape can be seen
   float pk = mix(m.b * own.x * torn, ms.b * 1.5 * (0.25 + 1.6 * smoothstep(0.35, 0.8, rg)) * smoothstep(0.42, 0.62, n), close) * (1.0 - low * smoothstep(1700.0, 900.0, distance(p.xy, m16P.xy)));      // the Pillars zone draws that one itself
-  e += mix(vec3(1.0, 0.18, 0.32), vec3(1.0, 0.42, 0.46), smoothstep(0.25, 0.7, mix(m.b, pk, close))) * pk * 2.5;
-  e *= near * share * open * exp(-c * 0.8) * mix(mix(0.14, 0.36, smoothstep(250.0, 1500.0, t)), 1.0, smoothstep(700.0, 7000.0, t));      // close by, the haze breaks up into single stars
-  e += (1.0 - a) * mix(vec3(0.33, 0.185, 0.095), vec3(0.21, 0.108, 0.055), close * low) * mix((0.010 + b.r * 0.40 + ms.r * 0.20) * exp(-c * 0.65), 0.015 + b.r * 0.18 + ms.r * 0.05, close);      // the brown glow of starlight caught in the dust
+  e *= exp(-c * 1.2); e += mix(vec3(1.0, 0.15, 0.29), vec3(1.0, 0.56, 0.60), smoothstep(0.10, 0.60, mix(m.b, pk, close))) * pk * 2.6 * exp(-c * 0.3);      // the gas lies on the near side of its lane
+  e *= near * share * open * mix(mix(0.14, 0.36, smoothstep(250.0, 1500.0, t)), 1.0, smoothstep(700.0, 7000.0, t));      // close by, the haze breaks up into single stars
+  e += (1.0 - a) * mix(vec3(0.50, 0.305, 0.185), vec3(0.21, 0.108, 0.055), close * low) * mix(0.006 + pow(b.r, 1.5) * (1.0 - 0.70 * b.b) + m.r * 0.13, 0.015 + b.r * 0.18 + ms.r * 0.05, close) * fold;      // the brown glow of starlight caught in the dust
   col += T * e; T *= a;
 }
 void main(){
@@ -117,8 +124,8 @@ void main(){
   float dz = abs(rd.z) < 1e-4 ? -1e-4 : rd.z, slant = abs(rd.z);
   float ta = (6000.0 - camP.z) / dz, tb = (-6000.0 - camP.z) / dz, tIn = max(min(ta, tb), 0.0), tOut = min(max(ta, tb), 2.6e5);
   float j = fract(hash(gl_FragCoord.xy) + phase), t = tIn;
-  if (dz < 0.0) for (int k = 0; k < LEAVES; k++) {                     // the camera looks down through them, top one first
-    float h = 165.0 - 55.0 * float(k), tk = (h - camP.z) / dz;
+  if (dz < 0.0) for (int k = 0; k < LEAVES; k++) {                     // the camera looks down through them, top one first. Their heights shift from pixel to pixel and moment to moment, or seven copies of the map would show as rows of dashes
+    float h = 165.0 - 55.0 * (float(k) + j - 0.5), tk = (h - camP.z) / dz;
     tk = (h + roll(camP.xy + rd.xy * tk) - camP.z) / dz; tk = (h + roll(camP.xy + rd.xy * tk) - camP.z) / dz;
     if (tk <= t) continue;
     int steps = k == 0 || t == tIn ? 16 : 1; float span = tk - t;
@@ -300,6 +307,7 @@ void main(){
   if (clump > 0.0) {                                          // they gather in clouds, thickest in the arms, and dust lanes run between them
     vec3 w = camP + rel; float n = textureLod(noiseTex, w / 2900.0, 1.0).r * 0.45 + textureLod(noiseTex, w / 830.0 + 0.4, 1.0).r * 0.55, arm = smoothstep(0.0, 0.12, layers(w.xy, 3.0).r);
     F *= mix(1.0, (0.10 + 3.2 * pow(smoothstep(0.36, 0.80, n), 1.5)) * (0.55 + 0.9 * arm), clump);
+    F *= mix(1.0, clamp(pow(F / 3.0, 0.65), 0.05, 2.2), min(1.0, clump * 1.2));                      // a few bright ones and ever more faint ones, not an even sprinkle
     if (F < 0.004) return;
   }
   vec2 jit = vec2(projectionMatrix[2][0], projectionMatrix[2][1]) * res * 0.5;
@@ -329,23 +337,25 @@ void main(){
 }`;
 
 // Stars for the fall home: spread evenly over every power of ten round the Sun, so the field never runs out.
+// view is the camera's direction in the middle of the frame, the same for all its moments: the camera rolls as it falls, and the engine's
+// zoom blur would smear moments that are rolled against each other into small tilted boxes. So every star is one line, straight away from the Sun.
 export const FALL_VERT = /* glsl */`
 precision highp float;
 attribute vec4 col;                        // position: place from the Sun
-uniform vec3 sunRel, sunPrev; uniform mat3 view, viewPrev; uniform vec2 res; uniform float k, S, f;
+uniform vec3 sunRel, sunPrev; uniform mat3 view; uniform vec2 res; uniform float k, S, f;
 varying vec3 vCol; varying float vSig, vSize; varying vec2 vSeg;
 void main(){
   vec3 rel = position + sunRel, v = view * rel; float d = length(rel), R = length(position);
   gl_PointSize = 1.0; vSeg = vec2(0.0); vCol = vec3(0.0); vSig = 1.0; vSize = 1.0; gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   if (v.z > -1e-3) return;
-  float L = col.a * col.a * 60.0, F = L * R * R / (d * d + 0.02 * R * R);
+  float L = col.a * col.a * 60.0; L *= clamp(pow(L / 0.7, 0.7), 0.05, 6.0); float F = L * R * R / (d * d + 0.02 * R * R);      // few bright, most faint
   F = F / (1.0 + F / (6.0 * L + 0.4)) * k * S * S * smoothstep(0.02, 0.3, d / R);
   vSig = max(0.55, 0.6 * S) * (1.0 + 0.5 * smoothstep(1.0, 9.0, F));
-  vec3 w = viewPrev * (position + sunPrev); vec2 seg = w.z < -1e-3 ? (w.xy / -w.z - v.xy / -v.z) * f : vec2(0.0);
+  vec3 w = view * (position + sunPrev); vec2 seg = w.z < -1e-3 ? (w.xy / -w.z - v.xy / -v.z) * f : vec2(0.0);
   float l = length(seg), cap = 34.0 * S; if (l > cap) { seg *= cap / l; l = cap; }
   float peak = F / (6.2832 * vSig * vSig + 1.6 * vSig * l); if (peak < 0.002) return;
-  vCol = col.rgb * peak; vSeg = seg * 0.5; vSize = ceil(vSig * 5.5 + max(abs(seg.x), abs(seg.y))) + 1.0; gl_PointSize = vSize;
-  gl_Position = projectionMatrix * vec4(v / max(-v.z, 1e-3) * 10.0, 1.0); gl_Position.xy += seg / res * gl_Position.w;
+  vCol = mix(vec3(dot(col.rgb, vec3(0.3, 0.6, 0.1))), col.rgb, 0.62) * peak; vSeg = seg * 0.5; vSize = ceil(vSig * 5.5 + max(abs(seg.x), abs(seg.y))) + 1.0; gl_PointSize = vSize;
+  gl_Position = projectionMatrix * vec4(v / max(-v.z, 1e-3) * 10.0, 1.0); gl_Position.xy += (seg / res + vec2(projectionMatrix[2][0], projectionMatrix[2][1]) * smoothstep(0.3, 1.2, l)) * gl_Position.w;      // a line needs no smoothing of its edges, and is thinner without
 }`;
 
 // ---------- pink star-forming clouds, one small billboard each ----------

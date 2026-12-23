@@ -210,7 +210,7 @@ export async function create(engine) {
   const copy = pass('gl_FragColor = vec4(texture2D(a, vUv).rgb, 1.);'), t = new THREE.WebGLRenderTarget(MAPS, MAPS, { type: THREE.HalfFloatType, depthBuffer: false });      // drawn in full precision, kept in half the memory
   const poolMap = span => { const o = small(MAPS, 8);
     poolMat.uniforms.uSpan.value = span; lampG.setDrawRange(0, lampsIn(span * 1.42)); r.getClearColor(old); const a = r.getClearAlpha(); r.setRenderTarget(t); r.setClearColor(0, 1); r.clear(); r.render(poolScene, flat); r.setClearColor(old, a); copy.uniforms.a.value = t.texture; engine.pass(copy, o); r.setRenderTarget(null); return o; };
-  const poolA = poolMap(SA), poolB = poolMap(SB); poolMat.dispose(); copy.dispose(); t.dispose();
+  const poolA = poolMap(SA), poolB = poolMap(SB); cityLight.streets.value = poolB.texture; poolMat.dispose(); copy.dispose(); t.dispose();      // the clouds glow over the same streets
   const lamps = new THREE.Points(lampG, new THREE.ShaderMaterial({ vertexShader: LAMP_VS, fragmentShader: LAMP_FS, uniforms: U, ...ADD })); lamps.frustumCulled = false; lamps.renderOrder = 3; world.add(lamps);
 
   // ---- the ground: a round sheet bent to the Earth's curve, finest under the camera
@@ -254,7 +254,7 @@ export async function create(engine) {
     render(ctx) {
       const altOf = c => Math.max(localCam(c.rel('crossing', [0, 0, 0]))[1], 1);
       const fade = 1 - smoother(ln(8e5), ln(2.5e6), ln(altOf(ctx)));
-      const cityOn = engine.loaded.has('city') && engine.active(ctx.t).some(z => z.name === 'city');
+      const cityOn = engine.loaded.has('city') && engine.active(ctx.frame / 60).some(z => z.name === 'city');      // asked per frame, as the engine does: per moment, both zones drew the clouds in half of the frame where they hand over
       if (fade > 0) {
         const list = moments(engine, ctx, 6);
         if (list.length > 1) acc.clear();
@@ -271,6 +271,6 @@ export async function create(engine) {
         if (!cityOn) C.render(list[0]);
       } else if (!cityOn) C.render(ctx);
     },
-    dispose() { cityLight.value = null; for (const x of [rt, acc, C, poolA, poolB, tokyo, wide, water, marble, comp]) x.dispose(); for (const s of [scene, skyScene]) s.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); },
+    dispose() { cityLight.value = cityLight.streets.value = null; for (const x of [rt, acc, C, poolA, poolB, tokyo, wide, water, marble, comp]) x.dispose(); for (const s of [scene, skyScene]) s.traverse(o => { o.geometry?.dispose(); o.material?.dispose(); }); },
   };
 }

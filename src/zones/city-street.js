@@ -14,12 +14,27 @@ function slab(outline, width, part, bevel = 0.09) {
   const g = new THREE.ExtrudeGeometry(s, { depth: width - 2 * bevel, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel * 0.8, bevelOffset: -bevel * 0.8, bevelSegments: 3, curveSegments: 4 });
   g.translate(0, 0, -(width - 2 * bevel) / 2); g.rotateY(-Math.PI / 2); return tag(toCreasedNormals(g, 0.9), part);   // rounded, not faceted
 }
+/** A shell drawn through half sections (x out, y up) placed along z. mark(station, strip) names the part of each patch. */
+function loft(rows, mark) {
+  const n = rows[0].p.length, m = 2 * n - 1, pos = [], ix = [], kind = [];
+  for (const { z, p } of rows) for (let i = 0; i < m; i++) { const [x, y] = i < n ? p[i] : p[m - 1 - i]; pos.push(i < n ? x : -x, y, z); }
+  for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < m - 1; i++) { const a = r * m + i, b = a + m, k = mark(r, i < n - 1 ? i : m - 2 - i); ix.push(a, a + 1, b, a + 1, b + 1, b); for (let q = 0; q < 6; q++) kind.push(k); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(ix); g.computeVertexNormals();
+  const f = g.toNonIndexed(); f.setAttribute('part', new THREE.Float32BufferAttribute(kind, 1)); return f;
+}
+/** Smooth curve through [z, height] pairs. */
+const through = (pts, z) => { let i = 1; while (i < pts.length - 1 && z > pts[i][0]) i++; const [a, b] = [pts[i - 1], pts[i]], u = Math.max(0, Math.min(1, (z - a[0]) / (b[0] - a[0]))), e = u * u * (3 - 2 * u); return a[1] + (b[1] - a[1]) * (u * 0.45 + e * 0.55); };
+const lens = (sx, sy, sz, x, y, z, part) => { const g = new THREE.SphereGeometry(1, 10, 7); g.scale(sx, sy, sz); g.translate(x, y, z); return tag(g, part); };
+// deck = height of bonnet, waist and boot along the car; top = the glass house: foot of the rear window, roof, foot of the windscreen
+const SHAPE = {
+  taxi: { w: 1.70, l: 4.40, deck: [[-2.2, .98], [-1.9, 1.04], [.9, 1.02], [1.5, .98], [2.05, .80], [2.2, .66]], top: [[-2.12, 1.0], [-1.86, 1.62], [-1.3, 1.74], [.1, 1.75], [.72, 1.64], [1.46, .99]], axle: 1.36, tall: 1 },
+  cab: { w: 1.72, l: 4.72, deck: [[-2.36, .84], [-2.2, .97], [-1.5, 1.0], [.9, .96], [1.2, .94], [2.15, .80], [2.36, .62]], top: [[-1.62, .99], [-1.02, 1.40], [-.6, 1.47], [.05, 1.47], [.42, 1.40], [1.16, .94]], axle: 1.42 },
+  sedan: { w: 1.80, l: 4.68, deck: [[-2.34, .80], [-2.1, .97], [-1.6, 1.0], [.8, .93], [1.2, .90], [2.0, .76], [2.34, .56]], top: [[-1.86, 1.0], [-1.0, 1.36], [-.45, 1.43], [.02, 1.42], [.42, 1.34], [1.28, .89]], axle: 1.42 },
+  hatch: { w: 1.69, l: 3.92, deck: [[-1.96, .86], [-1.8, .98], [.7, .95], [1.25, .92], [1.8, .74], [1.96, .58]], top: [[-1.86, .98], [-1.52, 1.40], [-1.0, 1.50], [-.1, 1.51], [.32, 1.42], [1.2, .92]], axle: 1.22 },
+  van: { w: 1.85, l: 4.92, deck: [[-2.46, 1.0], [-2.3, 1.10], [1.3, 1.10], [1.75, 1.06], [2.25, .92], [2.46, .66]], top: [[-2.40, 1.06], [-2.24, 1.78], [-1.7, 1.90], [.6, 1.91], [1.12, 1.80], [1.90, 1.06]], axle: 1.46, tall: 1 },
+};
 function car(kind) {
-  const P = [], K = {
-    taxi: { w: 1.7, body: [[-2.15, .34], [2.1, .34], [2.2, .6], [2.14, .92], [1.35, 1.04], [-2.12, 1.08], [-2.22, .7]], glass: [[-2.02, 1.02], [1.32, 1.0], [.82, 1.66], [-1.82, 1.70]], roof: [[-1.86, 1.66], [.86, 1.62], [.66, 1.76], [-1.7, 1.80]], axle: 1.4, l: 4.4 },
-    sedan: { w: 1.76, body: [[-2.3, .32], [2.25, .32], [2.35, .55], [2.2, .78], [1.0, .95], [-1.7, .98], [-2.32, .9]], glass: [[-1.55, .93], [1.02, .92], [.25, 1.38], [-.92, 1.4]], roof: [[-.98, 1.37], [.32, 1.35], [.1, 1.47], [-.8, 1.48]], axle: 1.45, l: 4.65 },
-    van: { w: 1.8, body: [[-2.3, .36], [2.25, .36], [2.38, .7], [2.2, 1.0], [1.55, 1.12], [-2.32, 1.14]], glass: [[-2.28, 1.1], [1.55, 1.08], [.95, 1.74], [-2.22, 1.78]], roof: [[-2.24, 1.74], [1.0, 1.7], [.75, 1.88], [-2.16, 1.92]], axle: 1.5, l: 4.7 },
-  }[kind];
+  const P = [], K = SHAPE[kind];
   if (kind === 'bus') {
     P.push(slab([[-5.2, .4], [5.2, .4], [5.3, .8], [5.28, 1.35], [-5.3, 1.35]], 2.45, 0, 0.14), slab([[-5.24, 1.3], [5.25, 1.3], [5.12, 2.65], [-5.2, 2.65]], 2.4, 7, 0.1), slab([[-5.3, 2.6], [5.2, 2.6], [4.95, 3.05], [-5.15, 3.05]], 2.45, 0, 0.14));
     for (let z = -5; z <= 5; z += 1.25) P.push(box(2.46, 1.4, 0.09, 0, 1.98, z, 8));
@@ -28,39 +43,48 @@ function car(kind) {
     for (const x of [-1.12, 1.12]) for (const z of [-3, 3.3]) { const g = new THREE.CylinderGeometry(0.52, 0.52, 0.3, 14); g.rotateZ(Math.PI / 2); g.translate(x, 0.52, z); P.push(tag(g, 2)); }
     return { g: mergeGeometries(P), l: 10.8 };
   }
-  P.push(slab(K.body, K.w, 0, 0.16), slab(K.glass, K.w - 0.2, 1, 0.08), slab(K.roof, K.w - 0.24, 0, 0.1));
-  const z0 = K.glass[0][0], z1 = K.glass[1][0]; for (const z of [(z0 + z1) / 2 - 0.35]) P.push(box(K.w - 0.17, 0.62, 0.1, 0, (K.glass[1][1] + K.roof[0][1]) / 2, z, 8));
-  for (const x of [-K.w / 2 + 0.01, K.w / 2 - 0.01]) for (const z of [-K.axle, K.axle]) { const g = new THREE.CylinderGeometry(0.34, 0.34, 0.24, 14); g.rotateZ(Math.PI / 2); g.translate(x * 0.93, 0.34, z); P.push(tag(g, 2)); const h = new THREE.CylinderGeometry(0.2, 0.2, 0.26, 10); h.rotateZ(Math.PI / 2); h.translate(x * 0.93, 0.34, z); P.push(tag(h, 14)); }
-  const nose = Math.max(...K.body.map(p => p[0])), tail = Math.min(...K.body.map(p => p[0]));
-  for (const x of [-K.w / 2 + 0.3, K.w / 2 - 0.3]) P.push(box(0.36, 0.14, 0.12, x, 0.68, nose + 0.01, 3), box(0.3, 0.2, 0.12, x, 0.82, tail - 0.01, 4));
-  P.push(box(0.5, 0.2, 0.04, 0, 0.52, nose + 0.05, 6), box(0.5, 0.2, 0.04, 0, 0.62, tail - 0.05, 6), box(K.w + 0.02, 0.2, 0.16, 0, 0.42, nose - 0.05, 8), box(K.w + 0.02, 0.2, 0.16, 0, 0.42, tail + 0.05, 8), ...[-K.axle, K.axle].map(z => box(K.w + 0.03, 0.34, 0.86, 0, 0.5, z, 8)), box(K.w + 0.015, 0.035, nose - tail - 0.3, 0, 0.92, (nose + tail) / 2, 14));
-  for (const x of [-K.w / 2 - 0.06, K.w / 2 + 0.06]) P.push(box(0.18, 0.1, 0.2, x, K.glass[1][1] + 0.08, z1 - 0.1, 0));
-  if (kind === 'taxi') P.push(box(0.46, 0.2, 0.24, 0, K.roof[3][1] + 0.12, -0.35, 5));
+  const h = K.l / 2, W = K.w / 2, body = [], glass = [], N = 26, M = 18, z0 = K.top[0][0], z1 = K.top.at(-1)[0];
+  for (let i = 0; i <= N; i++) { const z = -h + K.l * (0.5 - 0.5 * Math.cos(i / N * Math.PI)), e = Math.max(0, (Math.abs(z) - h + 0.55) / 0.55), w = W * (1 - 0.23 * e ** 3) * (1 - 0.02 * (z / h) ** 2), t = through(K.deck, z) - 0.03 * e ** 6, b = 0.24 + 0.10 * e ** 3;
+    body.push({ z, p: [[w * .90, b], [w * .985, b + .12], [w, .56], [w * .995, t - .20], [w * .965, t - .07], [w * .88, t - .012], [w * .62, t + .008], [0, t + .02]] }); }
+  const cap = (r, z) => ({ z, p: r.p.map(([, y]) => [0, y]) }); P.push(loft([cap(body[0], -h - 0.012), ...body, cap(body.at(-1), h + 0.012)], (r, i) => i === 0 ? 8 : 0));
+  for (let i = 0; i <= M; i++) { const z = z0 + (z1 - z0) * i / M, belt = through(K.deck, z) - 0.03, r = Math.max(through(K.top, z), belt + 0.02), k = Math.min(1, (r - belt) / 0.5), w = W - 0.10, q = w - (K.tall ? 0.13 : 0.21) * k; glass.push({ z, p: [[w, belt], [q, Math.max(belt, r - 0.075)], [q - 0.075, r - 0.012], [0, r + 0.02 * k]] }); }
+  const roofA = K.top[1][0] + 0.10, roofB = K.top.at(-2)[0] - 0.02;                        // paint between these, glass before and after; the rail beside the roof runs down as the pillars
+  P.push(loft(glass, (r, i) => { const z = z0 + (z1 - z0) * (r + 0.5) / M; return i === 0 ? 1 : i === 1 ? 0 : z > roofA && z < roofB ? 0 : 1; }));
+  const mid = (z0 + z1) / 2 - 0.2, sill = through(K.deck, mid); for (const z of K.tall ? [mid - 0.75, mid + 0.35] : [mid]) for (const x of [-1, 1]) { const g = new THREE.BoxGeometry(0.03, 0.62, 0.085); g.rotateZ(x * (K.tall ? 0.20 : 0.42)); g.translate(x * (W - (K.tall ? 0.155 : 0.195)), sill + (K.tall ? 0.33 : 0.20), z); if (K.tall || z === mid) P.push(tag(g.scale(1, K.tall ? 1 : 0.999, 1), 8)); }
+  for (const z of [-K.axle, K.axle]) { const round = (r, w, part, seg) => { const g = new THREE.CylinderGeometry(r, r, w, seg); g.rotateZ(Math.PI / 2); g.translate(0, 0.33, z); P.push(tag(g, part)); }; round(0.385, K.w + 0.012, 8, 20); round(0.325, K.w + 0.03, 2, 18); round(0.205, K.w + 0.045, 14, 12); round(0.075, K.w + 0.055, 8, 8); }
+  for (const x of [-1, 1]) {
+    P.push(lens(0.165, 0.062, 0.12, x * (W - 0.29), through(K.deck, h - 0.1) - 0.10, h - 0.07, 3), K.tall ? lens(0.055, 0.17, 0.05, x * (W - 0.16), 0.90, -h + 0.07, 4) : lens(0.21, 0.052, 0.07, x * (W - 0.33), 0.80, -h + 0.03, 4));
+    P.push(lens(0.10, 0.065, 0.055, x * (W + 0.05), through(K.deck, z1 - 0.3) + 0.11, z1 - 0.38, 0)); }
+  P.push(box(0.86, 0.10, 0.05, 0, 0.60, h - 0.0, 8), box(K.w * 0.78, 0.14, 0.05, 0, 0.37, h - 0.02, 8), box(0.34, 0.165, 0.03, 0, 0.47, h + 0.02, 6), box(0.34, 0.165, 0.03, 0, 0.60, -h - 0.02, 6), box(K.w * 0.80, 0.16, 0.05, 0, 0.38, -h + 0.0, 8));
+  if (kind === 'taxi' || kind === 'cab') P.push(lens(0.20, 0.10, 0.10, 0, through(K.top, -0.2) + 0.09, -0.2, 5));
   return { g: mergeGeometries(P), l: K.l };
 }
 
 const VS = /* glsl */`
-uniform float uT; attribute float part; attribute vec3 tint; attribute vec4 aMove; varying vec3 vP, vN, vCol, vO; varying float vPart;
-void main(){ vec4 w = instanceMatrix*vec4(position,1.); w.xz += aMove.xy*uT; vP = w.xyz; vO = position; vN = normalize(mat3(instanceMatrix)*normal); vCol = tint; vPart = part; gl_Position = projectionMatrix*modelViewMatrix*vec4(vP,1.); }`;
+uniform float uT; attribute float part; attribute vec3 tint; attribute vec4 aMove; varying vec3 vP, vN, vCol, vO, vF; varying float vPart;
+void main(){ vF = normalize(mat3(instanceMatrix)*vec3(0.,0.,1.)); vec4 w = instanceMatrix*vec4(position,1.); w.xz += aMove.xy*uT; vP = w.xyz; vO = position; vN = normalize(mat3(instanceMatrix)*normal); vCol = tint; vPart = part; gl_Position = projectionMatrix*modelViewMatrix*vec4(vP,1.); }`;
 const FS = /* glsl */`
-varying vec3 vN, vCol, vO; varying float vPart;
+varying vec3 vN, vCol, vO, vF; varying float vPart;
 void main(){
   vec3 n = normalize(vN); vec3 V = normalize(uCam - vP); if (dot(n,V)<0.) n = -n;
   int p = int(vPart+.5); vec3 c; float fz = fwidth(vO.z), fx = fwidth(vP.x);
-  if (p==3) { gl_FragColor = vec4(vec3(34.,31.,25.)*(.10 + .90*pow(max(dot(n,V),0.),2.))*(1.-.92*smoothstep(50.,74.,uCam.y)), 1.); return; }
-  if (p==4) { gl_FragColor = vec4(vec3(5.5,.10,.04)*(.4+.6*max(dot(n,V),0.))*(1.-.92*smoothstep(50.,74.,uCam.y)), 1.); return; }
-  if (p==5) { gl_FragColor = vec4(vec3(4.2,2.9,1.1), 1.); return; }
+  if (p==3) { gl_FragColor = vec4(vec3(36.,33.,27.)*(.03 + .97*pow(max(dot(n,V),0.),3.))*(.12+.88*smoothstep(-.1,.8,dot(V,vF)))*(1.-.92*smoothstep(50.,74.,uCam.y)), 1.); return; }
+  if (p==4) { gl_FragColor = vec4(vec3(6.5,.10,.035)*(.12+.88*pow(max(dot(n,V),0.),1.5))*(1.-.92*smoothstep(50.,74.,uCam.y)), 1.); return; }
+  if (p==5) { gl_FragColor = vec4(vec3(3.4,2.5,1.15)*(.35+.65*max(dot(n,V),0.)), 1.); return; }
   if (p==10) { gl_FragColor = vec4(12.,.30,.10,1.); return; }
   if (p==11) { gl_FragColor = vec4(.15,5.,3.4,1.); return; }
   if (p==12) { gl_FragColor = vec4(vec3(34.,28.,20.)*(.15+.85*max(-n.y,0.)) + .6, 1.); return; }
   Lit F = field(vP + n*.7); vec3 L = facing(F, n) + skyLight(n)*(.25+.75*F.sky); vec3 refl = reflect(-V, n); float fr = .04 + .96*pow(1.-clamp(dot(n,V),0.,1.), 5.);
   vec3 env = refl.y > -.05 ? mirror(vP, refl, 1.1) : glowAt(vP + refl*3.)*.34; float ao = .35+.65*smoothstep(.15,1.0,vO.y);
   if (p==0) { float seam = 0.; for (int k=0;k<3;k++) seam = max(seam, 1.-smoothstep(.006,.006+fz, abs(vO.z - (float(k)-1.)*1.02 + .15))); seam *= step(.45,vO.y)*step(abs(n.y),.6)*(1.-smoothstep(.02,.05,fz));
-    c = vCol*L*ao*.62*(1.-.7*seam) + env*(fr*.95+.085)*ao + shine(F, refl, 90.)*.16; float d = step(.93, h21(floor(vP.xz*37.) + floor(vP.y*37.)))*(1.-smoothstep(.02,.05,fx)); c += d*(L*.05 + env*.12)*step(.4,n.y); }      // clear coat beaded with rain, door gaps
-  else if (p==1) { c = vec3(.004,.005,.007) + env*(fr*.95+.05) + shine(F, refl, 90.)*.05; }
+    c = vCol*L*ao*.62*(1.-.7*seam) + env*(fr*.95+.12)*ao + shine(F, refl, 90.)*.20; float d = step(.93, h21(floor(vP.xz*37.) + floor(vP.y*37.)))*(1.-smoothstep(.02,.05,fx)); c += d*(L*.05 + env*.12)*step(.4,n.y); }      // clear coat beaded with rain, door gaps
+  else if (p==1) { float bead = h21(floor(vP.xz*29.) + floor(vP.y*29.)*7.), near = 1.-smoothstep(.02,.06,fx); c = vec3(.006,.007,.009) + L*.010 + env*(fr*.95+.10)*(1. + near*(1.6*step(.90,bead) - .3*step(bead,.2))) + shine(F, refl, 90.)*.10; }      // beads of rain on dark glass
   else if (p==2) c = vec3(.012)*L*ao + env*fr*.05;
   else if (p==6) c = vec3(.6,.62,.6)*(L+.10);
-  else if (p==7) { float bay = fract(vO.z*.8), id = floor(vO.z*.8)+floor(vCol.x*99.); float seat = step(vO.y, 1.62+.1*step(.5,bay)); float head = 1.-smoothstep(.15,.18,length(vec2(bay-.5, (vO.y-1.80)*1.1))); vec3 inn = vec3(.95,1.,.92)*(.55+.75*smoothstep(1.7,2.4,vO.y)); c = mix(inn, vec3(.09,.09,.12), seat*.8); c = mix(c, vec3(.05,.045,.045), head*step(.35,h11(id*1.7))); c = c*1.25 + env*fr; }
+  else if (p==7) { float side = step(.5, abs(n.x*vF.z - n.z*vF.x)), z = side > .5 ? vO.z : vO.x*2.; float w = .84, b = (fract(z/w)-.5)*w, id = floor(z/w) + floor(vCol.x*99.)*7. + (side > .5 ? 0. : 50.), r = h11(id*1.7);      // lit windows with people on the seats and a few standing
+    vec3 inn = vec3(.86,.92,.84)*(.18 + .62*smoothstep(1.5,2.5,vO.y)); inn = mix(inn, vec3(1.5,1.55,1.4), smoothstep(2.30,2.42,vO.y)*step(vO.y,2.55)); inn = mix(inn, vec3(.05,.07,.13), step(vO.y, 1.52)*step(abs(b),.30));
+    float up = r > .82 ? .34 : 0.; vec2 q = vec2(b - (r-.5)*.14, vO.y - 1.66 - up); float head = length(q*vec2(1.,.82))-.092, body = max(abs(q.x)-.20*sqrt(smoothstep(-.08,-.20,q.y)), q.y+.09), aa = fz + .012; vec3 coat = mix(vec3(.022,.024,.03), vec3(.20,.17,.14), step(.7,fract(r*9.7)));
+    inn = mix(inn, coat*(.6+.6*smoothstep(-.6,-.1,q.y)), smoothstep(aa,-aa,body)*step(.32,r)); inn = mix(inn, mix(vec3(.02,.017,.015), vec3(.30,.20,.15), step(q.y,.02)*step(.5,fract(r*5.3))), smoothstep(aa,-aa,head)*step(.32,r)); c = inn*(side > .5 ? .85 : .45) + env*(fr*.95+.06); }
   else if (p==8) c = vec3(.022,.023,.025)*L + env*fr*.35;
   else if (p==9) { float h = h21(floor(vO.xy*13.)+floor(vO.z*13.)); vec3 back = facing(F, -n); vec3 thru = pow(max(back, vec3(0.)), vec3(1.))*vec3(.75,1.,.35); float inner = smoothstep(.2,2.2, length((vO-vec3(0.,4.7,0.))*vec3(1.,1.15,1.))); c = mix(vec3(.020,.036,.014), vec3(.060,.062,.018), h*h)*(L*.8 + thru*.7)*(.20+.80*inner) + shine(F, refl, 20.)*.012; }
   else if (p==13) { float face = step(.33,vO.z); vec2 q = vec2(vO.x/.95+.5, vO.y/1.85); float shelf = step(.36,q.y)*step(q.y,.90)*step(.08,q.x)*step(q.x,.92); vec2 g = vec2(q.x*8., q.y*9.5); vec3 can = h23(floor(g)+floor(vCol.x*50.)); vec3 lit = mix(vec3(1.0), can, step(abs(fract(g.x)-.5),.32)*step(abs(fract(g.y)-.45),.36)); c = vCol*L*.7; c = mix(c, vCol*.8+.15, face*step(.12,q.y)); c = mix(c, lit*3.0, face*shelf); }
@@ -85,22 +109,23 @@ export function street(U, grid, walls) {
   const yaw = h => Math.atan2(h[0], h[1]);                        // turns local +z to heading h
 
   // ---- vehicles
-  const kinds = ['taxi', 'sedan', 'van', 'bus'], geo = Object.fromEntries(kinds.map(k => [k, car(k)])), cars = Object.fromEntries(kinds.map(k => [k, []]));
-  const PAINT = { taxi: ['#0c0f1c', '#101114', '#0e1426', '#c98f1a', '#10131f', '#1b4636'], sedan: ['#8f949c', '#0d0e11', '#c9c9c6', '#2b2f36', '#3e0d10', '#101d36', '#0b0c0e'], van: ['#c2c1bc', '#101215', '#5b6068', '#17191e'], bus: ['#d9dcd2', '#2a6a4c'] };
-  const put = (kind, x, z, h, v) => { cars[kind].push({ x, z, a: yaw(h), c: PAINT[kind][Math.floor(R() * PAINT[kind].length)], v }); const l = geo[kind].l / 2;
+  const kinds = ['taxi', 'cab', 'sedan', 'hatch', 'van', 'bus'], geo = Object.fromEntries(kinds.map(k => [k, car(k)])), cars = Object.fromEntries(kinds.map(k => [k, []]));
+  // Tokyo cabs are deep indigo or black; one in nine keeps the old yellow, one the old green. Colours are dealt out in turn, so no two alike queue together.
+  const PAINT = { taxi: ['#0b1026', '#0a0b0e', '#0c122b', '#0f1115', '#0b1026', '#0a0b0e'], cab: ['#0b0c0f', '#b07a1c', '#0c1228', '#0d0e11', '#173a2f', '#101319', '#0a0b0e'], sedan: ['#0b0c0f', '#8f949c', '#23262c', '#0e1830', '#bfc0be', '#33090c', '#0b0c0e', '#5d6167'], hatch: ['#1b2f4e', '#b9bbb8', '#17191d', '#5a1614', '#8b9096', '#26292e'], van: ['#0c0d10', '#83878c', '#0a0b0e', '#c4c3be', '#1d2026'], bus: ['#d9dcd2', '#2a6a4c'] }, dealt = {};
+  const put = (kind, x, z, h, v) => { cars[kind].push({ x, z, a: yaw(h), c: PAINT[kind][(dealt[kind] = (dealt[kind] ?? -1) + 1) % PAINT[kind].length], v }); const l = geo[kind].l / 2;
     beams.push({ x: x + h[0] * l, z: z + h[1] * l, a: yaw(h), v }); for (const s of [-0.58, 0.58]) spots.push({ p: [x + h[0] * l - h[1] * s, 0.72, z + h[1] * l + h[0] * s], h, v, head: 1 }, { p: [x - h[0] * l - h[1] * s, 0.84, z - h[1] * l + h[0] * s], h: [-h[0], -h[1]], v, head: 0 }); if (v) return;                    // moving cars carry their beam, but not baked light
     lights.push({ p: [x + h[0] * (l + 1.6), 0.7, z + h[1] * (l + 1.6)], n: null, c: [2.3, 2.15, 1.75], r: 1.3 }, { p: [x + h[0] * (l + 5), 0.8, z + h[1] * (l + 5)], n: null, c: [1.6, 1.5, 1.2], r: 2.2 }, { p: [x - h[0] * (l + 0.5), 0.8, z - h[1] * (l + 0.5)], n: null, c: [0.75, 0.012, 0.005], r: 0.7 }); };
   ROADS.slice(0, 4).forEach(r => {
     for (const lane of [0.27, 0.74]) {
       let s = 7.4 + R() * 1.2;
       while (s < 330) {
-        const u = R(), kind = lane > 0.5 && u < 0.07 ? 'bus' : u < 0.5 ? 'taxi' : u < 0.77 ? 'sedan' : 'van', l = geo[kind].l;
+        const u = R(), kind = lane > 0.5 && u < 0.07 ? 'bus' : u < 0.28 ? 'taxi' : u < 0.46 ? 'cab' : u < 0.68 ? 'sedan' : u < 0.83 ? 'hatch' : 'van', l = geo[kind].l;
         const q = along(r, s + l / 2), left = [-q.d[1], q.d[0]], x = q.p[0] + left[0] * r.hw * lane, z = q.p[1] + left[1] * r.hw * lane;
         if (!solid(x, z) && !onWalk(x, z, l / 2)) put(kind, x, z, [-q.d[0], -q.d[1]]);
         s += l + 1.1 + R() * 1.4 + (R() < 0.12 ? 9 : 0) + Math.max(0, s - 50) * 0.05;
       }
       // the other side: traffic that got away before the lights changed
-      for (let s2 = 48 + R() * 20; s2 < 340; s2 += 22 + R() * 30) { const q = along(r, s2), left = [-q.d[1], q.d[0]], x = q.p[0] - left[0] * r.hw * lane, z = q.p[1] - left[1] * r.hw * lane, v = 7 + R() * 3; if (!solid(x, z) && !onWalk(x, z, 9)) put(R() < 0.5 ? 'taxi' : 'sedan', x, z, q.d, [q.d[0] * v, q.d[1] * v]); }
+      for (let s2 = 48 + R() * 20; s2 < 340; s2 += 22 + R() * 30) { const q = along(r, s2), left = [-q.d[1], q.d[0]], x = q.p[0] - left[0] * r.hw * lane, z = q.p[1] - left[1] * r.hw * lane, v = 7 + R() * 3; if (!solid(x, z) && !onWalk(x, z, 9)) put(['taxi', 'sedan', 'cab', 'van', 'hatch'][Math.floor(R() * 5)], x, z, q.d, [q.d[0] * v, q.d[1] * v]); }
     }
   });
   for (const k of kinds) place(geo[k].g, cars[k]);
@@ -129,8 +154,8 @@ export function street(U, grid, walls) {
 
   // ---- traffic signals: red to the waiting cars, green walking lights to the crowd
   const sp = new THREE.CylinderGeometry(0.11, 0.14, 5.7, 8); sp.translate(0, 2.85, 0);
-  const lens = (x, part) => { const g = new THREE.SphereGeometry(0.15, 10, 8); g.scale(1, 1, 0.45); g.translate(x, 5.45, 0.14); return tag(g, part); };
-  const sigGeo = (reach) => mergeGeometries([tag(sp.clone(), 14), box(reach, 0.09, 0.09, reach / 2, 5.5, 0, 14), box(1.2, 0.42, 0.22, reach, 5.45, 0, 8), lens(reach - 0.38, 8), lens(reach, 8), lens(reach + 0.38, 10), box(0.3, 0.55, 0.2, 0, 3.0, 0.14, 8), box(0.22, 0.2, 0.05, 0, 2.9, 0.26, 11)]);
+  const lamp = (x, part) => { const g = new THREE.SphereGeometry(0.15, 10, 8); g.scale(1, 1, 0.45); g.translate(x, 5.45, 0.14); return tag(g, part); };
+  const sigGeo = (reach) => mergeGeometries([tag(sp.clone(), 14), box(reach, 0.09, 0.09, reach / 2, 5.5, 0, 14), box(1.2, 0.42, 0.22, reach, 5.45, 0, 8), lamp(reach - 0.38, 8), lamp(reach, 8), lamp(reach + 0.38, 10), box(0.3, 0.55, 0.2, 0, 3.0, 0.14, 8), box(0.22, 0.2, 0.05, 0, 2.9, 0.26, 11)]);
   const sigs = [];
   ROADS.slice(0, 4).forEach(r => { const q = along(r, 5.2), left = [-q.d[1], q.d[0]]; sigs.push({ x: q.p[0] + left[0] * (r.hw + 0.8), z: q.p[1] + left[1] * (r.hw + 0.8), a: yaw(q.d), c: '#6a6e76' }); lights.push({ p: [q.p[0] + left[0] * r.hw * 0.5, 5.0, q.p[1] + left[1] * r.hw * 0.5], n: null, c: [1.1, 0.03, 0.01], r: 0.7 }); });
   place(sigGeo(4.2), sigs.filter(s => !solid(s.x, s.z)));
@@ -179,7 +204,7 @@ export function street(U, grid, walls) {
   { const q = new THREE.PlaneGeometry(1, 1); q.rotateX(-Math.PI / 2); q.translate(0, 0, 0.5); const g = new THREE.BufferGeometry(); for (const k in q.attributes) g.setAttribute(k, q.attributes[k]); g.setIndex(q.index);
     g.setAttribute('aMove', new THREE.InstancedBufferAttribute(new Float32Array(beams.flatMap(b => [...(b.v ?? [0, 0]), 0, 0])), 4));
     const m = new THREE.InstancedMesh(g, mat(U, 'uniform float uT; attribute vec4 aMove; varying vec3 vP; varying vec2 vQ; void main(){ vec4 w = instanceMatrix*vec4(position,1.); w.xz += aMove.xy*uT; vP = w.xyz; vQ = vec2(position.x, position.z); gl_Position = projectionMatrix*modelViewMatrix*vec4(vP,1.); }',
-      'varying vec2 vQ; void main(){ float z = vQ.y*13.; float x = vQ.x*7.; float w = .32 + z*.13; float lobe = exp(-pow((x-.62)/w,2.)) + exp(-pow((x+.62)/w,2.)); float a = lobe*smoothstep(0.,.8,z)*exp(-z*.27)*(1.-smoothstep(.75,1.,vQ.y)); vec3 V = normalize(uCam-vP); float grit = .74 + .12*vn(vP.xz*2.); gl_FragColor = vec4(vec3(1.,.93,.78)*a*grit*.42, 1.); }',
+      'varying vec2 vQ; void main(){ float z = vQ.y*13.; float x = vQ.x*7.; float w = .32 + z*.13; float lobe = exp(-pow((x-.62)/w,2.)) + exp(-pow((x+.62)/w,2.)); float a = lobe*smoothstep(0.,.8,z)*exp(-z*.27)*(1.-smoothstep(.75,1.,vQ.y)); vec3 V = normalize(uCam-vP); float grit = .74 + .12*vn(vP.xz*2.); gl_FragColor = vec4(vec3(1.,.93,.78)*a*grit*.22, 1.); }',
       { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor }), beams.length);
     beams.forEach((b, i) => { d.position.set(b.x, 0.015, b.z); d.rotation.set(0, b.a, 0); d.scale.set(7, 1, 13); d.updateMatrix(); m.setMatrixAt(i, d.matrix); }); m.frustumCulled = false; m.renderOrder = 1; group.add(m); group.userData.beams = m; }
 

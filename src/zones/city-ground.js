@@ -58,12 +58,22 @@ function wear() {
   const t = new THREE.CanvasTexture(c); t.anisotropy = 12; t.flipY = false; return t;
 }
 
+// How far each spot near the crossing is from the nearest kerb: -4 m (roadway) to +4 m (pavement). Rain gathers along it.
+function edges() {
+  const S = 512, d = new Uint8Array(S * S); for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) d[j * S + i] = Math.round(Math.max(0, Math.min(1, kerb((i + 0.5) * WEAR / S - WEAR / 2, (j + 0.5) * WEAR / S - WEAR / 2) / 8 + 0.5)) * 255);
+  const t = new THREE.DataTexture(d, S, S, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t;
+}
+
 export async function ground(engine, U) {
-  const load = async (f, srgb) => { const t = await new THREE.TextureLoader().loadAsync('/assets/raw/street/' + f); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 12; if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; };
+  // nobody comes nearer than forty metres, so a quarter of the photo's size is already finer than a pixel
+  const load = async (f, srgb) => { const t = new THREE.Texture(await createImageBitmap(await (await fetch('/assets/raw/street/' + f)).blob(), { resizeWidth: 1024, resizeHeight: 1024, resizeQuality: 'high', imageOrientation: 'flipY', colorSpaceConversion: 'none' })); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 12; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
   const [diff, nor, rough] = await Promise.all([load('asphalt_01_diff_4k.jpg', true), load('asphalt_01_nor_gl_4k.jpg'), load('asphalt_01_rough_4k.jpg')]);
-  const own = { uPaint: { value: markings() }, uWear: { value: wear() }, uDiff: { value: diff }, uNor: { value: nor }, uRough: { value: rough }, uRefl: { value: null }, uRes: { value: new THREE.Vector2() } };
+  const own = { uPaint: { value: markings() }, uWear: { value: wear() }, uDiff: { value: diff }, uNor: { value: nor }, uRough: { value: rough }, uEdge: { value: edges() }, uRefl: { value: null }, uReflD: { value: null }, uRes: { value: new THREE.Vector2() }, uLens: { value: new THREE.Vector4(1, 1000, 1, 1.78) }, uSeed: { value: 0 } };
   const m = mat(U, 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.); }', /* glsl */`
-  uniform sampler2D uPaint, uWear, uDiff, uNor, uRough, uRefl; uniform vec2 uRes;
+  uniform sampler2D uPaint, uWear, uDiff, uNor, uRough, uEdge, uRefl, uReflD; uniform vec2 uRes; uniform vec4 uLens; uniform float uSeed;
+  // how far behind the ground the mirrored thing is, as a share of the whole way: 0 at someone's feet, near 1 for a far tower
+  float depthShare(vec2 q, float here){ float z = textureLod(uReflD, clamp(q, .001, .999), 0.).r, d = uLens.x*uLens.y/(uLens.y - z*(uLens.y-uLens.x)); return clamp(1. - here/d, .015, 1.); }
+  vec2 vn2(vec2 p){ return vec2(vn(p), vn(p.yx*1.03 + 31.7)) - .5; }
   // rain rings in the standing water
   vec2 rings(vec2 p){ vec2 g = vec2(0.); for(int k=0;k<2;k++){ vec2 q = p*1.7 + float(k)*13.7; vec2 c = floor(q); vec3 h = h23(c); vec2 d = fract(q) - .25 - h.xy*.5; float age = fract(uT*1.3 + h.z); float r = length(d);
       float w = sin((r - age*.42)*55.) * smoothstep(.07,.0,abs(r-age*.42)) * (1.-age); g += d/(r+1e-3)*w; } return g; }
@@ -82,33 +92,33 @@ export async function ground(engine, U) {
     alb = mix(alb, vec3(.20,.195,.185), 4.*paint.g*(1.-paint.g)*.8);                 // kerb stones
     float white = paint.r, yellow = paint.b, wear = .62 + .38*fbm(xz*3.1);
     alb = mix(alb, vec3(.62,.63,.61)*wear, white); alb = mix(alb, vec3(.42,.25,.03)*wear, yellow);
-    // water: a thin film everywhere, pools where the surface dips
-    float pud = fbm(xz*.19 + 11.) + fbm(xz*.83)*.28; float pool = smoothstep(.785,.815,pud) * (1.-walk*.5) * smoothstep(190.,90.,dist);
-    vec3 n = normalize(vec3(tn.x*.5*(1.-pool)*(1.-walk*.8), 1., -tn.y*.5*(1.-pool)*(1.-walk*.8)));
-    if (pool > .01 && dist < 160.) n.xz += rings(xz) * .10 * pool * smoothstep(160.,60.,dist);
-    n.xz += (vec2(vn(xz*2.3), vn(xz*2.3+9.))-.5) * .022; n = normalize(n);
+    // water: a thin film everywhere, standing water along the kerbs, in the wheel tracks and where the surface dips
+    float kd = mix(3., texture2D(uEdge, wuv).r*8.-4., 1.-smoothstep(56., 63., max(abs(xz.x), abs(xz.y)))), graze = 0.;
+    float gutter = exp(-pow((kd+.55)/.62, 2.)), dips = fbm(xz*.17 + 11.) + (vn(xz*.9)-.5)*.22 + (vn(xz*3.3)-.5)*.07;
+    float pool = .80*smoothstep(.58, .90, dips + gutter*(.14 + .40*vn(xz*.21+3.)) + (wr.g-1.)*.16*(1.-walk) - walk*.10) * smoothstep(190.,90.,dist);
+    float gw = fwidth(xz.x) + fwidth(xz.y), fine = 1.-smoothstep(.10,.45,gw), mid = 1.-smoothstep(.4,1.6,gw);
     vec3 V = normalize(uCam - vP); float cosv = clamp(V.y, 0., 1.);
-    float rough = mix(clamp(rg*.5 + walk*.10 + .02, .14, .6), .07, pool);
     Lit F = field(vP + vec3(0.,.9,0.)); vec3 L = facing(F, vec3(0.,1.,0.)) + skyLight(vec3(0.,1.,0.))*(.25+.75*F.sky);
-    vec3 c = alb * L * mix(mix(.70, .85, max(walk, smoothstep(60., 120., uCam.y))), .55, pool);
-    c += shine(F, reflect(-V, n), 26.)*(.035 + .05*pool)*(1.-white*.5);
-    // the city mirrored: sharp in the pools, dragged into long streaks down the line of sight on the rough wet tarmac
-    vec2 suv = gl_FragCoord.xy / uRes; float graze = 1.-cosv;
-    vec2 off = n.xz * vec2(.030, .045);
-    vec2 wob = vec2(vn(xz*vec2(4.1,4.3))-.5, vn(xz*3.7+5.)-.5);
-    // the film of water is broken: worn wheel tracks and low spots shine, the grain in between does not
-    float film = mix(wr.g, 1., walk)*(.92 + .16*vn(xz*.7)), grain = mix(1., .70 + .6*(1.-rg), (1.-pool)*smoothstep(80.,20.,dist)), gw = fwidth(xz.x) + fwidth(xz.y), grit = 1. + (vn(xz*7.3)*.5 + vn(xz*15.)*.5 - .5)*1.5*smoothstep(.22,.05,gw);
-    float j = fract(52.9829189*fract(dot(gl_FragCoord.xy + mod(floor(uT*431.),64.)*5.588, vec2(.06711056,.00583715)))), len = mix(.03 + rough*.78, .055, pool)*(.35+graze);
-    vec3 refl = vec3(0.); float tw = 0.;
-    for (int i=0;i<22;i++){ float s = (float(i) + j)/11. - 1.; float g = exp(-s*s*2.6); float side = (fract(float(i)*.618 + j) - .5)*rough*.11;
-      vec2 q = suv + off + vec2(side + wob.x*rough*.02, s*abs(s)*len); vec3 k = textureLod(uRefl, clamp(q, .001, .999), .8 + rough*6.).rgb; refl += k*g; tw += g; }
+    vec3 c = alb * L * mix(mix(mix(.52, .62, white), .85, max(walk*.6, smoothstep(60., 120., uCam.y))), .6, pool);
+    // The city mirrored in the water. Every grain of the road tips the film a little, so each spot shows a slightly different
+    // height of the picture: that is what draws a lamp out into a long broken streak. What stands close keeps its shape.
+    float film = clamp(.50 + (wr.g-1.)*.55*(1.-walk) + (vn(xz*.7)-.5)*.7 + (vn(xz*2.3+4.)-.5)*.35, 0., 1.);
+    float sig = mix(mix(.066, .024, film) * (1. + walk*.15), .005, pool);
+    vec2 tilt = (vn2(xz*1.3)*.40*mid + vn2(xz*4.7)*1.1*fine + vn2(xz*12.)*1.7*fine*fine*(1.-walk*.6)) * sig * 2.4 + tn.xy*vec2(.05,-.05)*(1.-pool)*fine*(1.-walk);
+    tilt += (h23(floor(slab)).xy-.5)*.075*walk*(1.-pool)*clamp(1.15-fw*1.3,0.,1.);                  // every paving stone lies a little differently
+    // seen from the rooftop the grain lines up into streaks that run towards the eye; fixed to the road, so they never swim
+    vec2 eye = xz - vec2(52.,48.); float er = length(eye), ea = atan(eye.y, eye.x)*58.; float str = (vn(vec2(ea*2.6, er*.42))*.6 + vn(vec2(ea*7.1, er*.9+5.))*.4 - .5)*(1.-pool)*fine*(1.-walk*.6)*(1.-smoothstep(60.,110.,uCam.y));
+    tilt += vec2(str*.10, str*.26)*(.35+.65*(1.-film));
+    if (pool > .01 && dist < 160.) tilt += rings(xz) * .018 * pool * smoothstep(160.,60.,dist);
+    float here = 1./gl_FragCoord.w, j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))) + uSeed), j2 = fract(j*7.31 + uSeed*1.7);
+    vec2 suv = gl_FragCoord.xy / uRes, K = 2.*uLens.z*vec2((.12+.30*cosv)/uLens.w, 1.); vec3 refl = vec3(0.); float tw = 0., r0 = depthShare(suv, here);
+    for (int i=0;i<18;i++){ float s = (float(i)+j)/9. - 1.; vec2 a = (tilt + sig*vec2((fract(float(i)*.618 + j2)-.5)*2.4, sign(s)*pow(abs(s),1.5)*3.4))*K;
+      float r = i%3==0 ? depthShare(suv + a*.25, here) : r0; r = min(r, depthShare(suv + a*r, here)*1.3); vec2 q = suv + a*r; if (q.y < 0.) q.y = -q.y;
+      float w = exp(-s*s*1.5), lod = clamp(log2(1. + sig*r*uLens.z*uRes.y*.10), 0., 4.); vec3 m = min(textureLod(uRefl, clamp(q, .001, .999), lod).rgb, vec3(16.)); float mx = max(m.r, max(m.g, m.b)); m = max(mix(vec3(dot(m, vec3(.3,.6,.1))), m, 1.25), 0.)*mix(.28, 1.2, smoothstep(.05, 1.7, mx))/(1. + mx*.17); refl += m*w; tw += w; }
     refl /= tw;
-    // the film on top of the grain is nearly flat, so the signs and screens keep their shape inside the long smear
-    vec3 crisp = vec3(0.); for (int i=0;i<6;i++){ float s = (float(i) + j)/3. - 1.; crisp += textureLod(uRefl, clamp(suv + off*.5 + vec2(wob.x*.004, s*len*.20 + wob.y*.010), .001, .999), 1.2).rgb/6.; }
-    refl = mix(refl, crisp, .50*(1.-pool)*(1.-walk*.6)*smoothstep(150.,70.,dist));
-    float Fr = .028 + .972*pow(1.-cosv, 4.2);
-    float k = clamp(mix(Fr*1.7 + .085, Fr*2.2 + .11, pool), 0., .95) * mix(1. - walk*.42, 1., pool) * mix(mix(1., film, .8)*grain*grit, 1., pool) * mix(1., .42, white*(1.-pool*.6));
-    c = c*(1.-k*.5)*mix(1., grit, .35) + refl*k;
+    float Fr = .02 + .98*pow(1.-cosv, 5.), grain = 1. + ((vn(xz*7.3)*.5 + vn(xz*17.)*.5 - .5)*1.5*fine*(1.-walk*.6) + (rg-.5)*-.6)*(1.-pool)*(1.-.35*joint*walk);
+    float k = clamp(Fr*4.2 + .21, 0., .92) * (1. + 1.1*str) * mix(mix(.72, 1.1, film)*grain, 1.25, pool) * mix(1., .55, walk*(1.-pool)) * mix(1., .40, white*(1.-pool*.6));
+    c = c*(1.-k*.5) + refl*k;
     // from above, the wet street gives back the light of the lamps beside it: a warm broken glow with pools under each lamp
     float high = smoothstep(90., 240., uCam.y); c += high*(1.-walk*.3)*L*vec3(1.,.80,.56)*(.14 + .15*vn(xz*.6));
     float edge = 1. - smoothstep(250., 438., rad);      // melts into the climb zone's ground, never a hard disc

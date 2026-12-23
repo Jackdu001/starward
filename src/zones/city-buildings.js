@@ -54,15 +54,17 @@ void main(){
     float k0 = floor(j*1.0+s*91.), hf = h11(j*7.31+s*97.), g = floor(i/grp); vec2 key = vec2(g+s*311., j+s*127.); float kd = kind;
     float p = litP*(.35+1.2*hf); if (make==6.) { p = hf > .30 ? 1. : 0.; kd = hf > .78 ? 1. : hf > .55 ? 2. : 0.; } if (make==7.) p = hf>.72 ? .95 : hf>.3 ? .5 : .12; if (make==8.) { kd = hf<.45 ? 1. : hf<.75 ? 2. : 0.; p = .52 + .43*step(.32,h11(j*3.1+s)); } if (make==4.) kd = hf<.6 ? 1. : hf<.85 ? 2. : 0.;
     if (h11(j*3.77+s*53.) > .92 && kind<.5) p = .92;
-    float on = step(h21(key), p); vec3 lc = kd==1. ? mix(vec3(1.,.62,.32), vec3(1.,.78,.5), h21(key+3.)) : kd==2. ? vec3(1.,.95,.88) : lampCol(make==6.||make==7. ? h11(j+s*7.) : h21(key+3.1));
+    // who rents it: neighbours to the side and on the next floors are always different kinds of place
+    float sc = -1.; if (make==8.) { sc = mod(j*2. + g*3. + floor(s2*11.), 11.); kd = 10. + sc; p = 1.; } else if (make==4. && kd > .5) { sc = mod(j*3. + floor(s2*11.), 10.); kd = 10. + sc; } else if (make==6. && kd > .5) { sc = kd<1.5 ? 1. : 6. + step(.65,hf); kd = 10. + sc; }
+    float on = step(h21(key), p); vec3 lc = sc > -.5 ? sceneLight(sc) : kd==1. ? mix(vec3(1.,.62,.32), vec3(1.,.78,.5), h21(key+3.)) : kd==2. ? vec3(1.,.95,.88) : lampCol(make==6.||make==7. ? h11(j+s*7.) : h21(key+3.1));
     if (make==4. && h21(key+8.) > .84) lc = h21(key+9.)<.5 ? vec3(1.,.25,.55) : vec3(.35,.75,1.);
-    float pw = power*(kd==1.? .85 : kd==2.? 1.15 : .75)*(.26+1.45*pow(h21(key+5.7),1.5));
+    float pw = power*(kd>9.5 ? .95 : kd==1.? .85 : kd==2.? 1.15 : .75)*(make==6. && kd>9.5 ? 1.5 : kd>9.5 ? .45+1.05*h21(key+5.7) : .26+1.45*pow(h21(key+5.7),1.5));
     vec2 a = vec2(side, sill), b = vec2(cw-side, min(head, fh-.12)); float w1 = gate(cell.x,a.x,b.x,fu*.6)*gate(cell.y,a.y,b.y,fy*.6)*inside; float far = smoothstep(.30,.85,max(fu/cw, fy/fh)*1.6);
     if (w1 > .001) {
-      vec3 mir = dist < 330. ? mirror(vP, refl, .0) : glowAt(vP+refl*12.); vec3 glass = mir*((glassy>.5?.17:.075) + .9*fres) + vec3(.0012,.0015,.002);
-      if (on > .5) { float span = min(grp, nb)*cw; vec2 rp = vec2(u-m-g*grp*cw, cell.y); vec3 r = room(rp, vec2(min(span, W-2.*m-g*grp*cw), fh-.12), rd, kd==0.?8.:6., h21(key+17.), kd, lc, max(fu,fy))*pw;
-        vec3 even = lc*pw*(kd==1.?.42:.55); r = mix(r, even, smoothstep(.10,.32,max(fu,fy)));
-        float bl = h21(vec2(i,j)*3.1+s); if (kd<.5||kd>2.5) { float drop = bl<.35 ? .25+bl*1.9 : 0.; float cover = step(b.y-(b.y-a.y)*drop, cell.y); r = mix(r, lc*pw*(.34+.08*step(.4,fract(cell.y*12.))*close), cover); if (kd>2.5 && bl>.5) r = mix(r, lc*pw*vec3(.55,.42,.30)*(.6+.35*sin(cell.x*21.)), step(cell.x-a.x,(b.x-a.x)*(.3+.6*step(.75,bl)))); }
+      vec3 mir = dist < 330. ? mirror(vP, refl, .8) : glowAt(vP+refl*12.); vec3 glass = mir*((glassy>.5?.17:.075) + .9*fres) + vec3(.0012,.0015,.002);
+      if (on > .5) { float span = min(grp, nb)*cw; vec2 rp = vec2(u-m-g*grp*cw, cell.y) + (vec2(vn(vec2(u,y)*vec2(7.,4.)), vn(vec2(u,y)*vec2(6.,5.)+9.))-.5)*.05*close; vec3 r = room(rp, vec2(min(span, W-2.*m-g*grp*cw), fh-.12), rd, kd==0.?8.:6., kd>9.5 ? 1.+floor(h21(key+17.)*61.) : h21(key+17.), kd, lc, max(fu,fy))*pw;
+        vec3 even = lc*pw*(kd>9.5?.30:kd==1.?.42:.55); r = mix(r, even, smoothstep(.10,.32,max(fu,fy)));
+        float bl = h21(vec2(i,j)*3.1+s); if (kd<.5||kd>2.5) { float drop = bl < (kd>9.5 ? (make==6. ? 0. : .20) : .35) ? .25+bl*(kd>9.5 ? 3.4 : 1.9) : 0.; float cover = step(b.y-(b.y-a.y)*drop, cell.y); r = mix(r, lc*pw*(kd>9.5 ? (h21(key+31.)<.5 ? vec3(.20,.13,.08) : vec3(.27,.26,.24)) : vec3(.34))*(1.+.24*step(.4,fract(cell.y*12.))*close), cover); if (kd>2.5 && kd<9.5 && bl>.5) r = mix(r, lc*pw*vec3(.55,.42,.30)*(.6+.35*sin(cell.x*21.)), step(cell.x-a.x,(b.x-a.x)*(.3+.6*step(.75,bl)))); }
         if (make==4. && bl>.45) { float st = step(cell.y, sill+.75)*step(sill+.06, cell.y); vec3 film = mix(lc*pw*.34, lc*pw*vec3(.30,.12,.10), step(.75,bl)); film *= .8+.4*smoothstep(sill,sill+.75,cell.y); float line = step(abs(cell.y-sill-.40),.09)*step(.25*cw,cell.x)*step(cell.x,.75*cw)*step(.3,h11(floor(cell.x/.16)+bl*31.)); r = mix(r, film + lc*pw*.45*line*close, st*.85); }          // frosted film with a line of lettering along the foot of the window
         glass = r*(1.-fres*.8) + mir*(.05+.8*fres); }
       float bars = 0.; if (make==2.||make==3.) bars = 1.-smoothstep(.03,.03+fu,abs(cell.x-cw*.5)); else if (make==4.||make==8.) bars = 1.-smoothstep(.035,.035+fu,abs(fract(cell.x/cw*3.)-.5+.5*step(.5,abs(fract(cell.x/cw*3.)-.5)))*cw/3.); if (make==6.||make==1.) bars = max(bars, 1.-smoothstep(.03,.03+fy,abs(cell.y-1.0)));

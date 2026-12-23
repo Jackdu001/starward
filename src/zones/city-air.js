@@ -17,7 +17,7 @@ export function haze(U, main, depth) {
     void main(){
       vec4 c = texture2D(a, vUv); float z = texture2D(uDepth, vUv).r; vec3 d = normalize(vRay);
       float lin = uNF.x*uNF.y/(uNF.y - z*(uNF.y-uNF.x)); float dist = z >= 1. ? 460. : lin*length(vRay)/vZ; float far = min(dist, 460.);
-      float j = fract(52.9829189*fract(dot(gl_FragCoord.xy + uSeed*vec2(47.,17.), vec2(.06711056,.00583715)))), T = 1.; vec3 S = vec3(0.), air = vec3(0.);
+      float j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))) + uSeed), T = 1.; vec3 S = vec3(0.), air = vec3(0.);
       const int N = 18; float prev = 0.;
       for (int i=0;i<N;i++){ float f0 = (float(i)+1.)/float(N), s1 = far*f0*f0, sm = mix(prev, s1, j), ds = s1-prev; prev = s1; vec3 p = uCam + d*sm; if (p.y < 0.) break;
         float sg = .0026*exp(-p.y/220.); float t = exp(-sg*ds); vec3 A = mix(vec3(.034,.024,.026), vec3(.016,.013,.019), smoothstep(60.,300.,p.y)); vec3 g = min(glowAt(p), vec3(3.));

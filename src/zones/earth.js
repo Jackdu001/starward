@@ -7,7 +7,7 @@ import { SHUTTER } from '../core/look.js';
 import { rayMaterial, aim, texture, NOISE } from './earth-ray.js';
 import { leave, onScreen } from './planets-stage.js';
 import { rel, state } from '../core/path.js';
-import { moments } from './climb-common.js';
+import { moments, JAPAN } from './climb-common.js';
 
 const R = R_EARTH / 1e3, TOP = 100, enuOf = v => [dot(v, EAST), dot(v, NORTH), dot(v, UP)];
 
@@ -24,7 +24,7 @@ void main(){ vec2 uv = gl_FragCoord.xy / vec2(256.,64.); float m = uv.x*2.-1., m
   float disc = b*b - (r*r - R*R); if (mu < 0. && disc > 0.) od += vec3(1e4)*smoothstep(0., 2000., disc);
   frag = vec4(od, 1.); }`;
 
-const EARTH = `${ATMOS}${NOISE}
+const EARTH = `${ATMOS}${NOISE}${JAPAN}
 uniform sampler2D lut, japan, world, day, water, clouds;
 uniform vec3 uO, uSun, uSmear; uniform float uPix, uAlt, uFade, uDot, uCloudVis, uLampBlur, uZoom, uGrow, uCover, uGain, uSteady;
 const float LAT0 = ${(LAT * DEG).toFixed(9)}, LON0 = ${(LON * DEG).toFixed(9)}, HC = 7.0;
@@ -122,6 +122,7 @@ vec4 picture(vec3 d){
     float core = cubic(world, vec2(g.ll.x/(2.*PI)+.5, g.ll.y/PI+.5), 2.);
     e *= mix(1., mix(.34, 1.7, smoothstep(.22, .92, core)), smoothstep(.10, .30, core));
     e *= mix(1., cityFine, .8*smoothstep(.55, .75, v));
+    if (uAlt < 4000.) e *= lampsNear(p.xy, uAlt);
     e *= mix(1., mix(.3, 1., smoothstep(80., 500., uAlt)), nearTokyo);   // calm where the city scene draws its own streets
     e *= mix(1., mix(.3, 1., smoothstep(1., 90., uAlt)), nearTokyo);   // darker still in the last kilometres
     vec3 lampCol = mix(vec3(1.,.70,.40), vec3(1.,.89,.72), .55*smoothstep(.15,.65,v) + .45*smoothstep(.2,.8,core));

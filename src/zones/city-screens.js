@@ -18,7 +18,7 @@ ${NOISE}
 float word(vec2 p, float row, float part){ if (p.x<0.||p.x>1.||p.y<0.||p.y>1.) return 0.; float y0 = part<.5 ? 0. : 150.; float hh = part<.5 ? 170. : 100.; return texture2D(uText, vec2(p.x, 1. - (row*256. + y0 + (1.-p.y)*hh)/1536.)).a; }
 float bar(vec2 p, vec2 b, float r){ vec2 q = abs(p)-b+r; return length(max(q,0.)) + min(max(q.x,q.y),0.) - r; }
 vec3 earth(vec2 p){                                     // sunrise over the curve of the Earth, wrapped round the corner
-  vec3 c = vec3(.004,.010,.035)*(1.2-p.y); vec2 g = floor(p*46.); vec3 h = h23(g); float st = step(.965,h.x)*smoothstep(.42,.05,length(fract(p*46.)-.5-(h.yz-.5)*.5)); c += st*vec3(.8,.9,1.)*(.4+.6*sin(uT*2.+h.y*30.))*1.6;
+  vec3 c = vec3(.004,.010,.035)*(1.2-p.y); vec2 g = floor(p*64.); vec3 h = h23(g+3.); float st = step(.962,h.x)*smoothstep(.36,.04,length(fract(p*64.)-.5-(h.yz-.5)*.5)); c += st*mix(vec3(.75,.85,1.), vec3(1.,.9,.78), step(.7,h.z))*(.25+1.6*h.y*h.y)*(.8+.2*sin(uT*2.+h.y*30.))*smoothstep(.02,.40,p.y);
   vec2 q = p - vec2(.10,-1.02); float R = 1.22, r = length(q);
   if (r < R) { vec3 n = vec3(q/R, sqrt(max(1.-r*r/(R*R),0.))); float a = -.62; vec3 m = vec3(n.x, n.y*cos(a)-n.z*sin(a), n.y*sin(a)+n.z*cos(a));
     vec2 uv = vec2(atan(m.x, m.z)/6.28318 + .86 + uT*.004, .5 - asin(clamp(m.y,-1.,1.))/3.14159);

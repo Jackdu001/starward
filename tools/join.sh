@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Joins the full-quality pictures (out/final) and the cut music into the finished film. Use: bash tools/join.sh [out/starward.mp4]
-# The two busiest moments (rise out of the galaxy, dive over Tokyo) get more data; key pictures are far apart so the film grain
-# never visibly refreshes in still scenes.
+# The two busiest moments (rise out of the galaxy, dive over Tokyo) get more data; key pictures are 5 seconds apart, because the film
+# grain refreshes faintly at each one.
 cd "$(dirname "$0")/.." || exit 1
 out=${1:-out/starward.mp4}; pic=(-framerate 60 -start_number 0 -i out/final/f%05d.png); log=out/x264-pass
 v=(-frames:v 5820 -vf "scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p,setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv" -c:v libx264 -preset slower -tune grain -profile:v high -b:v 7550k -maxrate 24000k -bufsize 30000k -x264-params "aq-mode=3:keyint=300:zones=4890,4960,b=1.4/5650,5725,b=1.4")

@@ -57,8 +57,8 @@ void main(){
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
   geo.setAttribute('p', new THREE.InterleavedBufferAttribute(ib, 3, 0)); geo.setAttribute('mc', new THREE.InterleavedBufferAttribute(ib, 2, 3)); geo.instanceCount = n;
   const starMat = new THREE.ShaderMaterial({
-    ...add, uniforms: { part: { value: new THREE.Vector2(0, 1) }, most: { value: 1e5 }, dim: { value: new THREE.Vector2(6, 8.6) }, sunMid: { value: new THREE.Vector3() }, viewMid: { value: new THREE.Matrix3() }, soften: { value: 0 }, sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: bg.uniforms.res, jit: bg.uniforms.jit, k: { value: 1 }, S: { value: engine.height / 1080 } },
-    vertexShader: `attribute vec3 p; attribute vec2 mc; uniform vec3 sun, sunPrev, sunMid; uniform mat3 view, viewPrev, viewMid; uniform float f, k, S, soften, most; uniform vec2 res, jit, part, dim;
+    ...add, uniforms: { part: { value: new THREE.Vector2(0, 1) }, most: { value: 1e5 }, hold: { value: 0.82 }, dim: { value: new THREE.Vector2(6, 8.6) }, sunMid: { value: new THREE.Vector3() }, viewMid: { value: new THREE.Matrix3() }, soften: { value: 0 }, sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: bg.uniforms.res, jit: bg.uniforms.jit, k: { value: 1 }, S: { value: engine.height / 1080 } },
+    vertexShader: `attribute vec3 p; attribute vec2 mc; uniform vec3 sun, sunPrev, sunMid; uniform mat3 view, viewPrev, viewMid; uniform float f, k, S, soften, most, hold; uniform vec2 res, jit, part, dim;
 varying vec3 col; varying vec2 q; varying float len, sig;
 vec3 colour(float bv){
   float t = 4600.0 * (1.0 / (0.92 * clamp(bv, -0.35, 1.9) + 1.7) + 1.0 / (0.92 * clamp(bv, -0.35, 1.9) + 0.62)) / 100.0;
@@ -73,7 +73,7 @@ void main(){
   vec2 s1 = res * 0.5 + a.xy / -a.z * f, s0 = b.z < -1e-4 ? res * 0.5 + b.xy / -b.z * f : s1;
   // Only the nearer stars streak: farther ones are held closer to where they are in the middle of the frame.
   vec3 md = viewMid * (p + sunMid);
-  float far = 0.82 * smoothstep(12.0, 90.0, d) * (1.0 - step(0.5, soften));
+  float far = hold * smoothstep(12.0, 90.0, d) * (1.0 - step(0.5, soften));
   far = max(far, 1.0 - most * S / max(length(s1 - s0) * part.y, most * S));       // and in a turn none may draw more than this
   if (far > 0.0 && md.z < -1e-4) {
     vec2 sm = res * 0.5 + md.xy / -md.z * f;
@@ -120,9 +120,9 @@ ${TRAIL}void main(){
       if (pts <= 0.001) return;
       const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), u = starMat.uniforms;
       u.sun.value.set(...ctx.rel('sun')).multiplyScalar(1 / LY); u.sunPrev.value.set(...rel(prev, 'sun')).multiplyScalar(1 / LY);
-      u.part.value.set(ctx.sub, ctx.count); u.sunMid.value.set(...rel(state(ctx.frame / 60), 'sun')).multiplyScalar(1 / LY); u.soften.value = t > 90 ? 1 : 0; u.dim.value.set(...(t > 90 ? [3.6, 5.8] : [6, 8.6])); u.most.value = t < 45 ? 1e5 : 10 * Math.pow(1e4, smooth(50, 50.6, t));
+      u.part.value.set(ctx.sub, ctx.count); u.sunMid.value.set(...rel(state(ctx.frame / 60), 'sun')).multiplyScalar(1 / LY); u.soften.value = t > 90 ? 1 : 0; u.dim.value.set(...(t > 90 ? [3.6, 5.8] : [6, 8.6])); const leap = smooth(47.1, 47.5, t) * (1 - smooth(47.7, 48.1, t)); u.most.value = t < 45 ? 1e5 : 10 * Math.pow(1e4, smooth(50, 50.6, t)) * (1 + 4 * leap); u.hold.value = 0.82 - 0.5 * leap;      // the leap to Alpha Centauri may streak more than a mere turn
       u.view.value.copy(bg.uniforms.cam.value); viewMatrix(state(ctx.frame / 60).q, u.viewMid.value); viewMatrix(prev.q, u.viewPrev.value);
-      u.f.value = ctx.height / 2 / tanH; u.k.value = pts * g * (1 + 1.6 * smooth(50.3, 51.3, t) * (1 - smooth(54.5, 56.5, t)));     // a touch more light while they race past
+      u.f.value = ctx.height / 2 / tanH; u.k.value = pts * g * (1 + 1.6 * smooth(50.3, 51.3, t) * (1 - smooth(54.5, 56.5, t)) + 1.2 * leap);     // a touch more light while they race past
       ctx.draw(scene, 0.1, 10);
     },
     dispose() { map.dispose(); geo.dispose(); bg.dispose(); starMat.dispose(); },

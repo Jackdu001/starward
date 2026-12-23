@@ -1,7 +1,7 @@
 // From the Sun outwards: the Sun itself, the Kuiper belt, the heliopause, the Oort cloud and Alpha Centauri.
 import { state, rel } from '../core/path.js';
-import { AU, DEG, add, sub, dot, cross, len, norm, smooth, curve, mul, quatApply, lerp } from '../core/math.js';
-import { ecliptic, ANCHORS } from '../core/space.js';
+import { AU, DEG, add, len, norm, smooth, curve, mul, quatApply, rotate, lerp } from '../core/math.js';
+import { ecliptic } from '../core/space.js';
 import { SHUTTER } from '../core/look.js';
 import { PAIR } from '../stops/deep.js';
 import { viewMatrix } from './deep-common.js';
@@ -57,8 +57,9 @@ const level = curve([[39.6, 0.8], [40.4, 0.74], [41, 0.9], [41.5, 1.35], [42.1, 
 
 export async function create(engine) {
   const star = glare(engine), belt = kuiper(engine), wall = heliopause(engine), cloud = oort(engine);
-  // The Moon's path as we meet it on the way home, laid through the Moon and turned toward us as far as that allows.
-  const mx = sub(ANCHORS.moon, ANCHORS.earth), MX = norm(mx), toUs = norm(mul(rel(state(93.35), 'earth'), -1)), MZ = norm(sub(toUs, mul(MX, dot(toUs, MX)))), moonPath = circle(MX, cross(MZ, MX), len(mx));
+  // The Moon's path as we meet it on the way home: its real size and its real tilt, 5.1 degrees to the plane of the planets.
+  // (The Moon itself is placed by eye for the shot at 8.65 s, so it does not lie on this line.)
+  const MX = ecliptic(125, 0), MY = rotate(ecliptic(215, 0), MX, 5.14 * DEG), moonPath = circle(MX, MY, 3.844e8);
 
   function sunLight(ctx, cam, v, vPrev, k = 1, veil = 0, home = 0) {       // veil: its light still washing over the lens as it leaves the frame
     const au = len(v) / AU, L = Math.log10(Math.max(au, 1)), dim = au > 2.8e5 ? Math.pow(2.8e5 / au, 1.3) : 1;
@@ -87,7 +88,7 @@ export async function create(engine) {
         belt.orbits(calmer, calmer.rel('sun'), 6 * (1 - smooth(150, 500, au)) * smooth(0.95, 1.3, au));
         sunLight(ctx, c, rel(mid, 'sun'), undefined, 0.45 + 0.55 * smooth(92.05, 92.45, t), off, 1);
         // Home, before it is big enough to show as a globe (about 93.4 s, earth.js): the bright blue-white star it looks like from here.
-        const dE = len(rel(mid, 'earth')) / AU, LE = Math.log10(dE), e = smooth(92.98, 93.2, t), spark = e * (1 - smooth(93.32, 93.44, t)), glow = e * (1 - smooth(93.34, 93.56, t));
+        const dE = len(rel(mid, 'earth')) / AU, LE = Math.log10(dE), e = smooth(92.86, 93.1, t), globe = 6.371e6 / (dE * AU) * 540 / tanH, spark = e * (1 - smooth(4, 8, globe)), glow = e * (1 - smooth(93.34, 93.56, t));      // globe: its radius in px; the spark is gone before there is a disc to lie on
         if (glow > 0.002) star.draw(ctx, c, rel(mid, 'earth'), { rc: earthCore(LE), I: 26 * spark, halo: 0.26 * glow, r0: earthR0(LE), spike: 0.35, col: [0.62, 0.8, 1], seed: 9 });
         moonPath.draw(calmer, calmer.rel('earth'), 5 * (1 - smooth(0.06, 0.2, dE)) * smooth(93.68, 93.5, t));
         return;

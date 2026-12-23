@@ -133,7 +133,7 @@ export async function create(engine) {
         const at = t < plutoOut.te ? plutoIn(ctx.state, ctx.rel('pluto'), 1188.3e3) : plutoOut(ctx.state), p = at.v, c = t < plutoOut.te ? add(p, charonAt) : ctx.rel('pluto', charonAt), fade = 1 - smooth(25.8, 26.6, t);
         const two = [[Charon, c], [Pluto, p]].sort((a, b) => len(b[1]) - len(a[1]));
         for (const [o, v] of two) {
-          if (o === Charon) o.draw(ctx, v, { fade: fade * smooth(19.9, 20.3, t) * (1 - smooth(23.2, 23.5, t)) });
+          if (o === Charon) o.draw(ctx, v, { fade: fade * smooth(19.67, 19.85, t) * (1 - smooth(23.2, 23.5, t)) });
           else o.draw(ctx, at.seen, { fade: fade * smooth(19.65, 19.9, t), q: at.q });
         }
         ctx.label('pluto', p, len(p) < 3e8 ? 1188e3 : 0);

@@ -24,7 +24,7 @@ export const CALLOUTS = [
   { id: 'here', t0: 87.0, t1: 90.8, en: 'YOU ARE HERE', zh: '你在这里', to: 'sun', tag: true, big: true },
 ];
 export const COUNTER = { label: 'FROM EARTH', au: 'AU', ly: 'LIGHT YEARS' };
-export const CREDITS = { t0: 95.4, t1: 97, lines: [
+export const CREDITS = { t0: 95.7, t1: 97, lines: [
   'Pillars, Webb view: NASA, ESA, CSA, STScI; J. DePasquale, A. Koekemoer, A. Pagan (STScI)',
   'Pillars, Hubble view: NASA, ESA/Hubble and the Hubble Heritage Team',
   'Earth, planets and galaxy: NASA; Solar System Scope (CC BY 4.0)',

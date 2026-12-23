@@ -91,7 +91,7 @@ export class Hud {
   /** labels: name -> [x, y, radius] in 1920x1080 pixels. */
   draw(s, labels) {
     const g = this.g, t = s.t; g.reset(); g.setTransform(this.s, 0, 0, this.s, 0, 0);
-    if (t >= CREDITS.t0) this.group(fade(t, CREDITS.t0, CREDITS.t1, 0.45, 0.2), () => this.credits());   // under the counter, so its shade never dims the numbers
+    if (t >= CREDITS.t0) this.group(fade(t, CREDITS.t0, CREDITS.t1, 0.3, 0.2), () => this.credits());   // under the counter, so its shade never dims the numbers
     if (t < TITLE_CARD.t1) this.titleCard(t); this.frame(1); this.counter(s, 1);
     for (const c of CALLOUTS) if (t >= c.t0 && t <= c.t1) this.callout(c, t, labels[c.to], c.also && labels[c.also.to]);
     g.globalAlpha = 1;

@@ -41,7 +41,7 @@ Counter = distance from the Shibuya Crossing, computed from the camera's positio
 | 9 | 50-58 s | Curve toward the Eagle Nebula through real nearby stars, then dark dust lanes and small pink gas clouds. | about 1,000 ly and climbing | ORION ARM 猎户臂 / Our home spiral arm |
 | 10 | 58-81 s | See next section. | about 5,700 ly | 4 callouts |
 | 11 | 81-91 s | Rise out of the disk until the tilted galaxy fills the frame. | up to 85,000 ly | MILKY WAY 银河系 / Hundreds of billions of stars. Marker: YOU ARE HERE 你在这里 |
-| 12 | 91-97 s | Dive to our spot in the galaxy, the Sun, Earth, Japan, Tokyo. Arrive over the crossing at about 95.4 s and settle to the exact opening view by 96 s. | 0 | Small credit line for the last 1.6 s |
+| 12 | 91-97 s | Dive to our spot in the galaxy, the Sun, Earth, Japan, Tokyo. Arrive over the crossing at about 95.4 s and settle to the exact opening view by 96 s. | 0 | Small credit line for the last 1.3 s (planned as 1.6 s; it now waits until the landing has settled) |
 
 **Title card (0-4 s):** SHIBUYA CROSSING 涩谷十字路口 / Tokyo, Japan 日本东京 / Often called the world's busiest crossing / Ready for your space journey?
 

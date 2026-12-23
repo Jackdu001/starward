@@ -59,7 +59,7 @@ void main(){
   float near = 1. - smoothstep(1., 4., fp); float grit = mix(1., (.55 + .9*vn(xz/3.1))*(.7+.6*vn(xz/11.+7.)), near);
   vec3 c = (pool*grit*(1.-.6*uTail) + ph*${SHARE}*(1.-single))*g;
   c = mix(c, pool*g + ph*${SHARE}*g, uSolid);
-  { vec2 q = xz - vec2(25., 30.); float pl = exp(-pow(length(q)/185., 4.))*(1.-uTail); c += vec3(.046,.035,.029)*pl*(.55 + .5*vn(xz/9.) + .4*vn(xz/31.)); }      // the crossing and the station squares: screens and crowds light them, not only lamps
+  { vec2 q = xz - vec2(25., 30.); float pl = exp(-pow(length(q)/185., 4.))*(1.-uTail); c += vec3(.046,.035,.029)*pl*(.55 + .5*vn(xz/9.) + .4*vn(xz/31.)); float hub = exp(-pow(length(q)/105., 4.))*(1.-uTail); c += vec3(.150,.140,.142)*hub*(.45 + .55*vn(xz/7.) + .35*vn(xz/19.)); }      // the crossing and the station squares: screens and crowds light them, not only lamps
   c = mix(c, low, over);
   // glare: the air over a bright district shines too, wide and soft
   vec3 glow = sheet(xz, 6., k), halo = (sheet(xz, 3.3, k)*.5 + sheet(xz, 5., k)*.35 + glow*.25)*uGain*uHalo*(1.-over);
@@ -95,10 +95,10 @@ void main(){
   float a1 = h21(vec2(s*91., 3.)), a2 = h21(vec2(s*57., 2.)), a3 = h21(vec2(s*31., 5.)), a4 = h21(vec2(s*17., 9.)); vec3 c;
   if (u < -.5) {                                             // roof: wet, almost black, cluttered with plant
     float an = floor(a4*8.)*.3927; mat2 R = mat2(cos(an),sin(an),-sin(an),cos(an)); vec2 q = R*vP.xz;
-    c = vec3(.0092,.0080,.0096)*(.40 + 1.5*a1*a1)*(.6 + .5*vn(q/2.7 + s*50.) + .35*vn(q/9. + s*20.));
+    c = vec3(.0175,.0158,.0186)*(.40 + 1.5*a1*a1)*(.6 + .5*vn(q/2.7 + s*50.) + .35*vn(q/9. + s*20.));
     vec2 rg = q/vec2(3.4,2.6) + s*13., ri = floor(rg), rf = abs(fract(rg)-.5), rw = fwidth(rg); float res = 1. - smoothstep(.25, .7, max(rw.x,rw.y));
     float unit = step(.74, h21(ri))*smoothstep(.36+rw.x,.36-rw.x,rf.x)*smoothstep(.32+rw.y,.32-rw.y,rf.y); c *= 1. + res*unit*(h21(ri+3.)*3.4-.7); { vec2 yg = q/vec2(13.,9.) + s*29., yi = floor(yg), yf = abs(fract(yg)-.5), yw = fwidth(yg); float yard = step(.72, h21(yi+5.))*smoothstep(.40+yw.x,.40-yw.x,yf.x)*smoothstep(.36+yw.y,.36-yw.y,yf.y)*step(7., H); c *= 1. + yard*(h21(yi+9.)*2.2-.55); }   // plant, and whole yards of it on the larger roofs
-    c += pool(vP.xz, 4.)*g*.075;                             // glow from the streets round it
+    c += pool(vP.xz, 4.)*g*(.10 + .12*a2);                             // glow from the streets round it
     c += pool(vP.xz, 2.)*g*.10*exp(-H/7.);                   // low roofs sit inside the street light
     if (a3 > .70 && H > 9.) { vec2 k = q/7. + s*9.; float sp = step(.982, h21(floor(k)))*smoothstep(.16+fwidth(k.x),.06,length(fract(k)-.5)); c += (a2<.5?vec3(1.,.8,.55):vec3(.8,.95,1.))*sp*.9; }   // a stair head with its lamp on
   } else {

@@ -37,7 +37,7 @@ void main(){
   else if (make==5.) { fh=4.7; bw=6.; sill=1.; head=2.6; side=2.1; litP=.5; grp=1.; kind=2.; wall=vec3(.42,.40,.38); }                                      // department store
   else if (make==6.) { fh=4.15; bw=1.42; sill=.10; head=3.70; side=.03; litP=.74; grp=60.; kind=0.; glassy=1.; power=1.25; wall=vec3(.05,.058,.068); }     // landmark
   else if (make==7.) { fh=3.68; bw=2.05; sill=1.15; head=2.95; side=.05; litP=.55; grp=7.; wall=vec3(.52,.51,.49); }                                       // banded tower
-  else { fh=4.25; bw=3.35; sill=.45; head=3.45; side=.16; litP=.68; grp=3.; kind=1.; power=1.1; wall=vec3(.12,.115,.115); }                                 // dining tower
+  else { fh=4.457; bw=3.35; sill=.45; head=3.55; side=.16; litP=.68; grp=3.; kind=1.; power=1.1; wall=vec3(.12,.115,.115); }                                 // dining tower
   float fu = fwidth(u)+1e-4, fy = fwidth(y)+1e-4, close = 1.-smoothstep(.05,.16,max(fu,fy));
   // ---- the wall itself
   float grime = fbm(vec2(u*.6+s*20., y*.09)), streak = vn(vec2(u*3.1+s*50., y*.12)); vec3 alb = wall*(.62+.55*lum)*(.62+.45*grime+.25*streak); alb *= mix(1., .72, smoothstep(2.2,.0,y-Y0)*step(8.,Y0)); alb *= 1.-.25*smoothstep(1.6,0.,Y1-y)*vn(vec2(u*2.,3.));
@@ -46,11 +46,12 @@ void main(){
   vec3 L = light(vP, n); vec3 bn = n;
   if (make==5.||make==0.) { float f = fract(u/.62); L = mix(L, light(vP, normalize(n + t*(f<.5?-.8:.8))), .55*close); }     // ribbed cladding takes light on one side
   c = alb*L; c += mirror(vP, normalize(refl + vec3(0.,.02,0.)), 1.)*(.012+.10*fres)*(1.-.6*glassy);           // rain on the wall
-  float G = 4.7, base = Y0 > 6. ? Y0 : G; float top = Y1 - (glassy>.5 ? .5 : 1.25);
+  // the dining tower is one house: the floors of all its walls line up
+  float G = 4.7, base = Y0 > 6. ? Y0 : G, foot0 = base; if (make==8.) base = G; float top = Y1 - (glassy>.5 ? .5 : 1.25);
   bool blind = (!inner && make!=6. && make!=8. && W < 17. && h11(s*31.+floor(W*7.)) < (vFace.w > .5 ? .02 : .13));                         // a side wall with no windows
-  if (!inner && !blind && y > base && y < top && W > 2.) {
+  if (!inner && !blind && y > foot0 && y < top && W > 2.) {
     float m = make==1.||make==6. ? .05 : .28, nb = max(1., floor((W-2.*m)/bw + .5)), cw = (W-2.*m)/nb; float bx = (u-m)/cw, fl = (y-base)/fh; float i = floor(bx), j = floor(fl); vec2 cell = vec2(fract(bx)*cw, fract(fl)*fh);
-    float inside = step(0.,bx)*step(bx,nb)*step((j+1.)*fh+base, top+fh*.35);
+    float inside = step(0.,bx)*step(bx,nb)*step((j+1.)*fh+base, top+fh*.35)*step(foot0 - .3, j*fh+base);
     float k0 = floor(j*1.0+s*91.), hf = h11(j*7.31+s*97.), g = floor(i/grp); vec2 key = vec2(g+s*311., j+s*127.); float kd = kind;
     float p = litP*(.35+1.2*hf); if (make==6.) { p = hf > .30 ? 1. : 0.; kd = hf > .78 ? 1. : hf > .55 ? 2. : 0.; } if (make==7.) p = hf>.72 ? .95 : hf>.3 ? .5 : .12; if (make==8.) { kd = hf<.45 ? 1. : hf<.75 ? 2. : 0.; p = .52 + .43*step(.32,h11(j*3.1+s)); } if (make==4.) kd = hf<.6 ? 1. : hf<.85 ? 2. : 0.;
     if (h11(j*3.77+s*53.) > .92 && kind<.5) p = .92;
@@ -58,7 +59,7 @@ void main(){
     float sc = -1.; if (make==8.) { sc = mod(j*2. + g*3. + floor(s2*11.), 11.); kd = 10. + sc; p = 1.; } else if (make==4. && kd > .5) { sc = mod(j*3. + floor(s2*11.), 10.); kd = 10. + sc; } else if (make==6. && kd > .5) { sc = kd<1.5 ? 1. : 6. + step(.65,hf); kd = 10. + sc; }
     float on = step(h21(key), p); vec3 lc = sc > -.5 ? sceneLight(sc) : kd==1. ? mix(vec3(1.,.62,.32), vec3(1.,.78,.5), h21(key+3.)) : kd==2. ? vec3(1.,.95,.88) : lampCol(make==6.||make==7. ? h11(j+s*7.) : h21(key+3.1));
     if (make==4. && h21(key+8.) > .84) lc = h21(key+9.)<.5 ? vec3(1.,.25,.55) : vec3(.35,.75,1.);
-    float pw = power*(kd>9.5 ? .95 : kd==1.? .85 : kd==2.? 1.15 : .75)*(make==6. && kd>9.5 ? 1.5 : kd>9.5 ? .45+1.05*h21(key+5.7) : .26+1.45*pow(h21(key+5.7),1.5));
+    float pw = power*(kd>9.5 ? .95 : kd==1.? .85 : kd==2.? 1.15 : .75)*(make==6. && kd>9.5 ? 1.5 : kd>9.5 ? .50+1.75*pow(h21(key+5.7),2.) : .28+2.7*pow(h21(key+5.7),2.2));
     vec2 a = vec2(side, sill), b = vec2(cw-side, min(head, fh-.12)); float w1 = gate(cell.x,a.x,b.x,fu*.6)*gate(cell.y,a.y,b.y,fy*.6)*inside; float far = smoothstep(.30,.85,max(fu/cw, fy/fh)*1.6);
     if (w1 > .001) {
       vec3 mir = dist < 330. ? mirror(vP, refl, .8) : glowAt(vP+refl*12.); vec3 glass = mir*((glassy>.5?.17:.075) + .9*fres) + vec3(.0012,.0015,.002);

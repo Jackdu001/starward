@@ -1,7 +1,7 @@
 # Progress
 
 ## Where things stand
-**Checkpoints 1 (plan), 2 (look test) and 3 (rough preview) are approved. All parts and all 17 joins scored 8 out of 10. The leap to Alpha Centauri got four small fixes after its 8; one fresh checker still has to score that version (after the usage limit resets at 4:00 a.m. on 2026-12-23). Checkpoint 4 (music) is approved: Age of Wonder by Scott Buckley. Now making the full render (checkpoint 5).**
+**Checkpoints 1 (plan), 2 (look test) and 3 (rough preview) are approved. All parts and all 17 joins scored 8 out of 10. The leap to Alpha Centauri got four small fixes after its 8; one fresh checker still has to score that version (after the usage limit resets at 4:00 a.m. on 2026-12-23). Checkpoint 4 (music) is approved: Age of Wonder by Scott Buckley. The full film with music is drawn and joined (`out/starward.mp4`); after a last check it goes to Jack for his final review (checkpoint 6).**
 
 ## Done
 - 2026-12-22: read the brief, looked at the reference frames (video area only).
@@ -91,6 +91,7 @@
 - 2026-12-23, 4:02 a.m.: usage limit reset, work goes on. **All 5,820 full-quality pictures are drawn, none missing** (`out/final/`), credits with the music line looked at and right. Running: the fresh Opus checker for the leap (workflow `starward-leap-check-3`, judges the final pictures). Meanwhile: the music cut with two joins.
 - 2026-12-23, 4:06 a.m.: **the music cut is done** (`tools/cut-music.mjs`, result `out/music/age-of-wonder-97.wav`): opening 0 to 20.7 s, build-up 225.5 to 247.4 and 270.8 to 309.4 s, finale 332.9 s to the real end. First big crash at 58.5 s (Pillars), later ones at 70.4, 82.1 (Milky Way rises) and 88.4 s (whole galaxy), last chord stops at 95.9 s over Tokyo. Beat slips by under 10 ms at every join, no clicks, -14 LUFS, peak -1.6 dB. The film is being joined with `tools/join.sh` into `out/starward.mp4`. Leap checker still running.
 - 2026-12-23, 4:08 a.m.: **the leap PASSED its third check: 8 out of 10, next join 8** (fresh Opus checker, workflow `starward-leap-check-3`, on the final pictures). All four small faults are gone, no seam where the drawing was stopped and started. Four new minor points, not touched (docs/check-notes.md, "Third check of the new leap"); Jack decides.
+- 2026-12-23, 4:10 a.m.: **the finished film is there: `out/starward.mp4`** (1920x1080, 60 pictures a second, 97.000 s, 94 MB, H.264 and AAC, with the music). My own checks: plays to the end without errors, 5,820 pictures, nothing black or frozen, no sudden jump, pictures match the originals. Phone copy `out/starward-phone.mp4`. A fresh Opus checker is comparing the whole film with the brief (workflow `starward-final-check`). Then checkpoint 6: Jack's final review.
 
 ## Next
 1. (Done 2026-12-23: the joins passed.)

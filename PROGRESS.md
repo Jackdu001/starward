@@ -106,6 +106,10 @@ On a fresh copy of the project, first run `npm run assets`, then every `tools/pr
 ## Checkpoints approved by Jack
 - 2026-12-22, checkpoint 1 (plan): approved by Jack by voice, including the 7 changes from the brief and the free downloads. He asked for one change: SHAPED BY STARLIGHT 星光塑造 instead of Carved by starlight.
 - 2026-12-22, checkpoint 2 (look test): approved by Jack ("Looks good"), five stills: Shibuya, Earth and Moon, Oort cloud, Pillars, Milky Way. He also said "fix joins": the lead fixes them, then a fresh Opus checker scores the joins again. Do not change the look of those five moments.
+- 2026-12-23, checkpoint 3 (rough preview): approved by Jack ("Approve the preview"), the third version.
+- 2026-12-23, checkpoint 4 (music): Jack turned down the first list and picked from the second: "use age of wonder".
+- 2026-12-23, checkpoint 5 (full render): made after checkpoints 3 and 4 were approved.
+- 2026-12-23, checkpoint 6 (final review): approved by Jack ("Approve the film"; by voice: "the music's good. I approve the film").
 
 ## Jack's standing requests
 - 2026-12-22 (by voice): when any part finishes its third check, tell him the score and whether it passed. If it is still under 8, report it and wait for his decision on that part before starting another fix round on it. The other parts and the shared camera and title work carry on meanwhile.

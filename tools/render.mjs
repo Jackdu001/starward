@@ -31,6 +31,6 @@ let bad = 0; try {
 if (!bad && (arg.sheet || arg.mp4)) {
   const txt = path.join(out, 'list.txt'); fs.writeFileSync(txt, all.map(n => `file '${file(n)}'\nduration 1`).join('\n'));
   if (arg.sheet) { const c = +arg.sheet || 3; execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', txt, '-vf', `scale=${Math.floor(1920 / c)}:-2,tile=${c}x${Math.ceil(all.length / c)}:padding=4`, '-frames:v', '1', '-q:v', '3', path.join(out, 'sheet.jpg')]); console.log('sheet:', path.join(out, 'sheet.jpg')); }
-  if (arg.mp4) { const fps = +(arg.fps ?? 60); fs.writeFileSync(txt, all.map(n => `file '${file(n)}'\nduration ${1 / fps}`).join('\n')); execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', txt, '-r', String(fps), '-c:v', 'libx264', '-crf', '20', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.resolve(ROOT, arg.mp4)]); console.log('video:', arg.mp4); }
+  if (arg.mp4) { const fps = +(arg.fps ?? 60); fs.writeFileSync(txt, all.map(n => `file '${file(n)}'\nduration ${1 / fps}`).join('\n')); execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', txt, '-r', String(fps), '-frames:v', String(all.length), '-c:v', 'libx264', '-crf', '20', '-preset', 'fast', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.resolve(ROOT, arg.mp4)]); console.log('video:', arg.mp4); }
 }
 process.exit(bad);

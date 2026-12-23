@@ -1,5 +1,5 @@
 // Stops 5 to 9: pulling away from the Sun through the Kuiper belt, heliopause and Oort cloud, then Alpha Centauri.
-import { AU, DEG, logCurve, smoother, slerpDir, slerpQuat, lookQuat, quatFromBasis, quatApply, add, mul, curve, norm, cross, sub, dot, len } from '../core/math.js';
+import { AU, DEG, logCurve, smoother, slerpDir, slerpQuat, lookQuat, quatFromBasis, quatApply, rotate, add, mul, curve, norm, cross, sub, dot, len } from '../core/math.js';
 import { ANCHORS, ecliptic, EARTH_LON, ECL_NORTH } from '../core/space.js';
 const toAC = norm(sub(ANCHORS.alphacen, ANCHORS.sun)), back = mul(toAC, -1);
 // How far from the Sun. The wall of the heliopause is crossed at 120 AU, 34 s.
@@ -18,6 +18,8 @@ const gaze = t => slerpDir(mul(out(t), -1), ecliptic(alongLon(t), alongLat(t)), 
 // --- Alpha Centauri framing. From beside the pair the Sun and Proxima have fixed true directions, about 60 degrees apart.
 // So the view rolls and turns gently just before arriving, to hold the pair on the left and tiny Proxima on the right.
 // (60 degrees apart means the Sun cannot also be in this picture.)
+// Without this the wall would lie level across the picture for a second, like the horizon of a planet.
+const ROLL = -28, roll = curve([[34, 0], [35.3, ROLL], [36.1, ROLL], [37.6, 0]], 0, 0), tilt = t => t > 34 && t < 37.6 ? rotate(ECL_NORTH, gaze(t), roll(t) * DEG) : ECL_NORTH;
 const F = 540 / Math.tan(20.1 * DEG);
 /** Direction in camera axes for a point on a 1920x1080 frame. */
 const ray = (x, y) => norm([(x - 960) / F, (540 - y) / F, -1]);
@@ -35,7 +37,7 @@ const TURN = 46.15, turning = t => slerpQuat(straight, framed, smoother(TURN, 48
 export const outward = {
   anchor: 'sun', offset: t => mul(out(t), r(t)),
   look: t => {
-    if (t <= TURN) return { anchor: 'sun', offset: wall(t) > 0 ? add(mul(out(t), r(t)), mul(gaze(t), 1e22)) : [0, 0, 0], up: ECL_NORTH };
+    if (t <= TURN) return { anchor: 'sun', offset: wall(t) > 0 ? add(mul(out(t), r(t)), mul(gaze(t), 1e22)) : [0, 0, 0], up: tilt(t) };
     const q = turning(t);
     return { anchor: 'sun', offset: mul(quatApply(q, [0, 0, -1]), 1e22), up: quatApply(q, [0, 1, 0]) };
   },

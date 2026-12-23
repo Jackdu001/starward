@@ -184,7 +184,7 @@ export async function create(engine) {
       fade = smooth(54, 55.6, t) * (leaving ? 1 - smooth(650, 2000, dist) : 1);
       // the photographed sky holds from close by only; the pillars themselves hold for as long as they can be made out
       shared.photo.value = 1 - smooth(30, 120, dist);
-      volume.uniforms.solid.value = 1 - (leaving ? smooth(26, 62, dist) : smooth(70, 100, dist));       // on the way out they melt into the haze before they are small enough to look like a hand
+      volume.uniforms.solid.value = 1 - (leaving ? smooth(60, 150, dist) : smooth(70, 100, dist));       // on the way out they simply shrink, and are gone when they are too small to make out
       volume.uniforms.flatK.value = leaving ? 0 : smooth(50, 68, dist) * (1 - smooth(260, 520, dist));
       shared.nebula.value = 1;
       sky.uniforms.enclose.value = 1 - (leaving ? smooth(45, 210, dist) : smooth(25, 110, dist));
@@ -192,10 +192,11 @@ export async function create(engine) {
       sky.uniforms.foot.value = 2 * Math.tan(ctx.fov * DEG / 2) / engine.height * (dist + 7);
       sky.uniforms.rose.value = leaving ? 0.92 * smooth(55, 330, dist) : 0;
       sky.uniforms.infra.value = smooth(75.6, 78.4, t) * (1 - smooth(79.7, 80.9, t));
-      volume.uniforms.dusk.value = leaving ? smooth(15, 52, dist) : 0; volume.uniforms.away.value = leaving ? smooth(11.5, 22, dist) : 0;
+      volume.uniforms.dusk.value = leaving ? 0.5 * smooth(35, 110, dist) : 0; volume.uniforms.away.value = leaving ? smooth(11.5, 22, dist) : 0;
       // our own deep sky: black close in, then the Milky Way behind the nebula, until the galaxy zone's disk takes over
       const cover = leaving ? 1 - smooth(81.15, 82.1, t) : sky.uniforms.enclose.value, B = band.uniforms;
-      B.cover.value = cover * smooth(54, 55.6, t); B.level.value = leaving ? smooth(10.6, 20, dist) * (1 + 0.8 * smooth(26, 60, dist) + 0.55 * smooth(38, 75, dist)) * Math.max(cover, 0.24 * (1 - smooth(82.1, 83.0, t))) : cover * smooth(15, 42, dist) * smooth(54, 55.6, t);       // its light lingers a little over the dim first view of the disk B.lod.value = Math.max(0, Math.log2(ctx.fov / engine.height / (360 / 8192)) - 0.2);
+      B.cover.value = cover * smooth(54, 55.6, t); B.level.value = leaving ? smooth(10.6, 20, dist) * (1 + 0.8 * smooth(26, 60, dist) + 0.55 * smooth(38, 75, dist)) * Math.max(cover, 0.24 * (1 - smooth(82.1, 83.0, t))) : cover * smooth(15, 42, dist) * smooth(54, 55.6, t);       // its light lingers a little over the dim first view of the disk
+      B.lod.value = Math.max(0, Math.log2(ctx.fov / engine.height / (360 / 8192)) - 0.2);
       const Q = fieldMat.uniforms; Q.gain.value = leaving ? smooth(10.6, 22, dist) * (3 + 1.3 * smooth(80, 80.35, t) * (1 - smooth(80.5, 81, t)) - 1.6 * smooth(34, 70, dist) + 0.55 * smooth(81.0, 81.3, t)) * (1 - smooth(81.3, 82.4, t)) : 1.3 * smooth(15, 30, dist) * (1 - smooth(45, 140, dist)); Q.dist.value = dist; Q.f.value = engine.height / 2 / Math.tan(ctx.fov * DEG / 2);
       const face = Math.max(smooth(20, 45, off), smooth(150, 700, dist));
       const c = ctx.camera(0.02, 2e5);
@@ -215,7 +216,7 @@ export async function create(engine) {
       starU.gain.value = leaving ? 1 - smooth(18, 64, dist) : 1 - smooth(22, 40, dist);
       starU.thin.value = smooth(79.9, 80.9, t);                              // the faint crowd goes first
       starU.title.value = smooth(75.6, 76.2, t) * (1 - smooth(79.0, 79.5, t));
-      sky.uniforms.backdrop.value = leaving ? 1 - smooth(14, 85, dist) : 1;
+      sky.uniforms.backdrop.value = leaving ? 1 - smooth(12, 40, dist) : 1;
       veils.uniforms.banks.value = leaving ? 0 : 1 - smooth(35, 130, dist);
       clusterMat.uniforms.gain.value = (leaving ? 0 : 1) * smooth(14, 45, dist) * (1 - smooth(420, 1100, dist)) * (1 - smooth(35, 55, off));
       glowMat.uniforms.size.value = 26 * engine.height / 1080; glowMat.uniforms.k.value = smooth(1200, 5000, dist);

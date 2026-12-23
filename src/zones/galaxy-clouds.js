@@ -31,7 +31,7 @@ export function makeClouds(sunG) {
     [-330, 260, 40, 210, 2, 0.8, 1.5], [560, 60, 60, 260, 2, 0.8, 1.6], [-40, -330, 30, 170, 2, 0.8, 1.4], [-1500, -300, 60, 480, 2, 0.7, 1.7]]) put(home, add(sunG, [x, y, z]), r, kind, k, long, 0.9);
 
   return (t, P) => {
-    const list = t < 72 ? arm : t < 90 ? climb : home, on = t < 72 ? smooth(52.2, 53.6, t) : t < 90 ? smooth(80.7, 81.15, t) * (1 - smooth(82.5, 83.3, t)) : smooth(91.45, 91.75, t) * (1 - smooth(91.98, 92.1, t));
+    const list = t < 72 ? arm : t < 90 ? climb : home, on = t < 72 ? smooth(52.2, 53.6, t) : t < 90 ? smooth(80.7, 81.15, t) * (1 - smooth(82.5, 83.3, t)) : smooth(91.45, 91.75, t) * (1 - smooth(91.96, 92.3, t));
     return on > 0 ? list.map(b => { const rel = sub(b.p, P); return { ...b, rel, d: len(rel), fade: on }; }).filter(b => b.d < 14000).sort((a, b) => a.d - b.d).slice(0, NB) : [];
   };
 }

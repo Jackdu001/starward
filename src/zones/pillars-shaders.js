@@ -376,7 +376,7 @@ void main(){
         ref0 = ref + wob*2.6; m0 = m;
         vec2 out2 = -vec2(geoAt(ref + vec2(4.0,0.0), G).a - geoAt(ref - vec2(4.0,0.0), G).a, geoAt(ref - vec2(0.0,4.0), G).a - geoAt(ref + vec2(0.0,4.0), G).a);
         out2 = normalize(out2 + 1e-5);
-        rimK = (1.0 - smoothstep(0.003, 0.028, sdf)) * smoothstep(0.0, 0.85, dot(out2, Lx)) * C * (1.0 - mid);
+        rimK = (1.0 - smoothstep(0.003, 0.028, sdf)) * smoothstep(0.0, 0.85, dot(out2, Lx)) * C * (1.0 - 0.35*mid);
         // a flank the photo never saw: its colour would be one row of pixels drawn out into stripes
         if (oblique*C > 0.0) {
           const vec2 wx = vec2(15.0, 0.0), wy = vec2(0.0, 15.0); vec2 rs = toRef(p.xy);                  // measured broadly, or small nicks leave bright scratches
@@ -395,8 +395,8 @@ void main(){
       // thin gas in infrared: one colour per ray, so a feature of the photo cannot smear along it
       if (lit) cr = mix(cr, ref0, max(max(webb, G), oblique*(1.0 - mid)));
       float brow = oblique*C*(1.0 - smoothstep(0.015, 0.075, sdf));                        // the turned edge: rows of pixels drawn out along the line of sight, which looks like fur
-      cr += brow*(vec2(fbm3(np*13.0 + 71.0), fbm3(np*13.0 + 83.0)) - 0.5)*mix(18.0, 40.0, mid);
-      float lodc = lod + max(max(2.6*wall, 0.7*mid), 2.6*brow);                           // a steep wall seen from the side: its few photo pixels would show as lines
+      cr += brow*(vec2(fbm3(np*13.0 + 71.0), fbm3(np*13.0 + 83.0)) - 0.5)*mix(18.0, 20.0, mid);
+      float lodc = lod + max(max(mix(2.6, 1.3, mid)*wall, 0.4*mid), mix(2.6, 1.3, mid)*brow);                           // a steep wall seen from the side: its few photo pixels would show as lines
       vec3 H = hubbleAt(cr, G, lodc);
       vec3 c = H; float thin = 1.0;
       // fine grain of the gas, following the photo's own colour
@@ -446,7 +446,7 @@ void main(){
       // deep inside, the cores are dense and dark
       s *= 1.0 - 0.14*smoothstep(0.05, 0.3, sdf)*(1.0-webb)*C;
       vec3 rc = mix(vec3(0.95, 0.80, 0.42), vec3(0.75, 0.72, 0.62), webb);
-      s += rc * rimK * (1.0 - 0.8*oblique) * (0.02 + 0.55*smoothstep(0.47, 0.72, g1));
+      s += rc * rimK * (1.0 - mix(0.8, 0.35, mid)*oblique) * (0.02 + 0.55*smoothstep(0.47, 0.72, g1));
       // red light of the newborn star soaking into the gas around it
       vec3 sp = p - vec3(STAR.xy, zStar);
       float r2 = dot(sp, sp);

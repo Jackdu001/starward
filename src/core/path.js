@@ -1,5 +1,5 @@
 // The one camera move. state(t) is a pure function of time: position (anchor + offset), direction, zoom, counter.
-import { AU, LY, KM, add, sub, mul, len, norm, dot, cross, rotate, curve, smooth, smoother, slerpQuat, slerpDir, lookQuat, lerp } from './math.js';
+import { AU, LY, KM, DEG, add, sub, mul, len, norm, dot, cross, rotate, curve, smooth, smoother, slerpQuat, slerpDir, lookQuat, quatApply, quatFromBasis, lerp } from './math.js';
 import { ANCHORS, between2, NORTH, UP } from './space.js';
 import { shibuya, landing, topUp, DIVE } from '../stops/shibuya.js';
 import { mars, vesta, pluto } from '../stops/planets.js';
@@ -75,7 +75,17 @@ function orientTo(i, t, p) {
   frozen[i] ??= orientTo(i - 1, l.t0, place(l.t0));
   return t >= l.t1 ? q : slerpQuat(frozen[i], q, smoother(l.t0, l.t1, t));
 }
-function orient(t, p) { let i = 0; while (i + 1 < looks.length && t >= looks[i + 1].t0) i++; return orientTo(i, t, p); }
+// The shortest turn from Alpha Centauri to the Eagle Nebula swings 25 degrees above the plane of the galaxy, over almost empty sky.
+// This tips the view back down by so many degrees, so the band of the Milky Way stays in the picture all the way.
+const TIP = [50.7, 54.5], tip = curve([[50.7, 0], [51, 1], [51.3, 5.5], [51.6, 12], [51.9, 17.5], [52.2, 20], [52.5, 18.5], [52.8, 14], [53.1, 9], [53.4, 4.8], [53.7, 2], [54.1, 0.4], [54.5, 0]], 0, 0);
+function tipped(q, a) {
+  const k = norm(cross(quatApply(q, [0, 0, -1]), [0, 0, 1])), turn = v => rotate(quatApply(q, v), k, -a * DEG);
+  return quatFromBasis(turn([1, 0, 0]), turn([0, 1, 0]), turn([0, 0, 1]));
+}
+function orient(t, p) {
+  let i = 0; while (i + 1 < looks.length && t >= looks[i + 1].t0) i++;
+  const q = orientTo(i, t, p); return t > TIP[0] && t < TIP[1] ? tipped(q, tip(t)) : q;
+}
 /** Everything about the camera at time t (seconds). */
 export function state(t) {
   const p = place(t), D = len(between2('crossing', [0, 0, 0], p.anchor, p.off));

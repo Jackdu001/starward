@@ -19,11 +19,11 @@ export function oort(engine) {
   const inner = specks(fill(5600, () => {
     const d = dir(), r = 0.5 * Math.pow(18, R()), h = (d[0] * N[0] + d[1] * N[1] + d[2] * N[2]) * 0.55; return [0, 1, 2].map(c => (d[c] - N[c] * h) * r);
   }, r => 0.0011 * r * Math.min(Math.pow(R() + 1e-4, -0.75), 60)), { sigma: 0.85, ref: 45, falloff: 1.0, cap: 0.3, minD: 0.5, defocus: 0, trail: 26, floor: 0.008 });
-  const outer = specks(fill(9000, () => {
+  const outer = specks(fill(6000, () => {
     // Gathered unevenly, thinner and thinner outwards, so that they do not look like one more field of stars.
-    for (;;) { const r = Math.min(52, 12.5 * Math.exp(G() * 0.5)), p = dir().map(v => v * r), c = 0.5 + 0.25 * (Math.sin(p[0] * 0.31 + 1.3 * Math.sin(p[1] * 0.17 + 2)) + Math.sin(p[2] * 0.27 + 1.1 * Math.sin(p[0] * 0.21 + 4))); if (R() < 0.12 + 0.88 * c * c) return p; }
+    for (;;) { const r = Math.min(52, 12.5 * Math.exp(G() * 0.5)), p = dir().map(v => v * r), c = 0.5 + 0.25 * (Math.sin(p[0] * 0.31 + 1.3 * Math.sin(p[1] * 0.17 + 2)) + Math.sin(p[2] * 0.27 + 1.1 * Math.sin(p[0] * 0.21 + 4))); if (R() < 0.4 + 0.6 * c * c) return p; }
   },
-    () => 0.0075 * Math.min(Math.pow(R() + 1e-4, -0.92), 110)), { sigma: 0.9, ref: 60, falloff: 1.0, cap: 0.34, minD: 2.5, defocus: 9, trail: 16, floor: 0.011 });
+    () => 0.0066 * Math.min(Math.pow(R() + 1e-4, -0.92), 110)), { sigma: 1.15, ref: 60, falloff: 1.0, cap: 0.34, minD: 2.5, defocus: 9, trail: 16, floor: 0.011 });
 
   // The light of all the bodies too small to pick out, summed along each line of sight.
   const u = { cam: { value: new THREE.Matrix3() }, sun: { value: new THREE.Vector3() }, tanH: { value: 1 }, res: { value: new THREE.Vector2() }, jit: { value: new THREE.Vector2() }, k: { value: 1 }, away: { value: 1 }, seed: { value: 0 }, en: { value: new THREE.Vector3(...N) } };

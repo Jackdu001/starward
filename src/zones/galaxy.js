@@ -105,9 +105,11 @@ export async function create(engine) {
       // The ring sits on the lit edge of the Aquila Rift, just as the far band shows it. The title starts once the camera has turned so far that the ring is clear of it.
       if (inside) { const p = ctx.project(mul(sub(RIFT, mul(shift, SHELL)), LY)) ?? [-99, -99]; ctx.labelPx('orion', p[0], p[1], 0, 1); }
       const arm = inside ? smooth(50.6, 53.0, t) : 1 - smooth(80.8, 82.6, t);                           // things that belong to the view from inside
-      const disk = inside ? 0 : smooth(79.7, 81.5, t) * (1 - smooth(91.94, 92.26, t));
+      const disk = inside ? 0 : smooth(79.7, 81.5, t) * (1 - smooth(91.92, 92.42, t));
       if (arm <= 0 && disk <= 0 && t < 91) return;
       const c = lens(0.5, 4e6), tanH = Math.tan(ctx.fov * DEG / 2), v = vol.uniforms, target = ctx.target;
+      // the disk opens up gradually after the dark sky around the Pillars, instead of switching on
+      const open = inside || falling ? 1 : lerp(0.4, 1, smooth(81.6, 82.9, t));
       const dt = SHUTTER / 60 / ctx.count * shut, prev = state(Math.max(0, t - dt)), Q = camG(prev);
       shared.camP.value.set(...P); eye.invProj.value.copy(c.projectionMatrixInverse); eye.camRot.value.setFromMatrix4(c.matrixWorld);
       viewMatrix(now.q, move.view.value); viewMatrix(prev.q, move.viewPrev.value); move.f.value = ctx.height / 2 / tanH; camPrev.value.set(...Q);
@@ -120,20 +122,20 @@ export async function create(engine) {
         const b = back.uniforms; b.w.value = bw; b.k.value = 1.1 * 1.15; b.shift.value.set(...shift); b.rich.value = inside ? smooth(51.6, 54.8, t) : 1;
         b.lod.value = Math.max(0, Math.log2(ctx.fov / ctx.height / (360 / 8192)) - 0.2); engine.pass(back, target);
       }
-      if (disk > 0) { v.fade.value = disk; v.gain.value = lerp(0.6, 1.0, smooth(81, 84.8, t)) * (1 - 0.4 * smooth(91.78, 92.0, t)); v.oldK.value = lerp(0.16, 0.9, smooth(1000, 55000, height)); v.low.value = 1 - smooth(3500, 15000, height); v.home.value = falling ? smooth(91.2, 91.7, t) * (1 - smooth(91.86, 91.98, t)) : 0; v.knot.value = falling ? smooth(90.9, 91.6, t) : 0; engine.pass(vol, target);
-        specks.uniforms.fade.value = disk; specks.uniforms.k.value = lerp(2.4, 0.9, smooth(2500, 14000, height)) * smooth(500, 2200, height); specks.uniforms.clump.value = 1 - 0.8 * smooth(3000, 30000, height); specks.uniforms.trail.value = 1; specks.uniforms.cap.value = falling ? 8 : 5; if (specks.uniforms.k.value > 0) engine.pass(specks, target); }
+      if (disk > 0) { v.fade.value = disk; v.gain.value = open * lerp(0.6, 1.0, smooth(81, 84.8, t)) * (1 - 0.3 * smooth(91.78, 92.2, t)); v.oldK.value = lerp(0.16, 0.9, smooth(1000, 55000, height)); v.low.value = 1 - smooth(3500, 15000, height); v.home.value = falling ? smooth(91.2, 91.7, t) * (1 - smooth(91.88, 92.24, t)) : 0; v.knot.value = falling ? smooth(90.9, 91.6, t) : 0; engine.pass(vol, target);
+        specks.uniforms.fade.value = disk; specks.uniforms.k.value = open * lerp(2.4, 0.9, smooth(2500, 14000, height)) * smooth(500, 2200, height); specks.uniforms.clump.value = 1 - 0.8 * smooth(3000, 30000, height); specks.uniforms.trail.value = 1; specks.uniforms.cap.value = falling ? 8 : 5; if (specks.uniforms.k.value > 0) engine.pass(specks, target); }
       if (!inside && t > 82) { const f = farMat.uniforms.fade.value = smooth(83, 86.5, t) * (1 - smooth(90.9, 91.6, t)); if (f > 0) draw(farScene); }
 
       // stars of the whole galaxy; from inside only those within a few thousand light years
       const s = starMat.uniforms, high = smooth(1000, 26000, height), all = inside ? arm : smooth(78.5, 79.5, t) * (1 - smooth(92.0, 92.45, t));
       if (all > 0) {
-        s.fade.value = all; s.k.value = inside ? 1.0 : lerp(1.0, 1.2, high); s.hi.value = inside ? 0 : high; s.nearFade.value = inside ? 420 : lerp(150, 90, high); s.farFade.value = inside ? 9000 : lerp(9000, 4e5, smooth(80, 83, t)); s.trail.value = 1; s.cap.value = falling ? 24 : 11;
+        s.fade.value = all; s.k.value = inside ? 1.0 : open * lerp(1.0, 1.2, high); s.hi.value = inside ? 0 : high; s.nearFade.value = inside ? 420 : lerp(150, 90, high); s.farFade.value = inside ? 9000 : lerp(9000, 4e5, smooth(80, 83, t)); s.trail.value = 1; s.cap.value = falling ? 24 : 11;
         draw(starScene);
         if (disk > 0) { nebMat.uniforms.fade.value = disk; nebMat.uniforms.big.value = falling ? 0.5 : 1; nebMat.uniforms.k.value = 0.5 * smooth(1500, 12000, height); if (nebMat.uniforms.k.value > 0) draw(nebScene); }
       }
       const loc = (dMin, dMax, box = BOX, fade = arm, high = 700, clump = 0, k = 4.2) => {
         const l = locMat.uniforms; if (fade <= 0) return;
-        l.box.value = box; l.high.value = high; l.clump.value = clump; l.boxOff.value.set(...P.map(x => mod(x, box))); l.camMove.value.set(...sub(P, Q)); l.fade.value = fade; l.k.value = k; l.dMin.value = dMin; l.dMax.value = dMax; draw(locScene);
+        l.box.value = box; l.high.value = high; l.clump.value = clump; l.boxOff.value.set(...P.map(x => mod(x, box))); l.camMove.value.set(...sub(P, Q)); l.fade.value = fade; l.k.value = k * open; l.dMin.value = dMin; l.dMax.value = dMax; draw(locScene);
       };
       // on the climb the same stars fill three boxes, one inside the other, so there are always some near and many far
       const climb = inside ? 0 : falling ? smooth(91.2, 91.6, t) * (1 - smooth(91.95, 92.3, t)) : smooth(79.6, 80.6, t), near = climb * (1 - smooth(1100, 2600, height)), middle = climb * (1 - smooth(4500, 11000, height));
@@ -147,7 +149,7 @@ export async function create(engine) {
         engine.pass(cloud, target);
       }
       if (inside) loc(0, 650);
-      if (t > 91) { const g = smooth(91.35, 91.8, t) * (1 - smooth(92.0, 92.42, t)); if (g > 0) { fallMat.uniforms.fade.value = g; viewMatrix(state(mid).q, fallMat.uniforms.view.value); fallMat.uniforms.k.value = 2.4; fallMat.uniforms.sunRel.value.set(...mul(rel('sun'), 1 / LY)); fallMat.uniforms.sunPrev.value.set(...mul(pathRel(prev, 'sun'), 1 / LY)); draw(fallScene); } }
+      if (t > 91) { const g = smooth(91.35, 91.8, t) * (1 - smooth(92.0, 92.42, t)); if (g > 0) { fallMat.uniforms.fade.value = g; viewMatrix(state(mid).q, fallMat.uniforms.view.value); fallMat.uniforms.k.value = 1.7; fallMat.uniforms.sunRel.value.set(...mul(rel('sun'), 1 / LY)); fallMat.uniforms.sunPrev.value.set(...mul(pathRel(prev, 'sun'), 1 / LY)); draw(fallScene); } }
     },
     dispose() { for (const o of [map, base, noiseTex, sky, back, vol, specks, cloud, ...drop]) o.dispose(); },
   };

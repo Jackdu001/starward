@@ -80,7 +80,7 @@ void main(){
   // In the dive home the picture is already streaked by the zoom blur: keep each star a clean point for it to draw out.
   if (soften > 0.5 && md.z < -1e-4) s0 = s1 = res * 0.5 + md.xy / -md.z * f;
   vec2 dir = s1 - s0; len = length(dir);
-  s1 -= vec2(jit.x, -jit.y) * (1.0 - smoothstep(1.0, 4.0, len / S));      // a long trail needs no smoothing of its edges, and stays straight without it
+  s1 -= vec2(jit.x, -jit.y) * (1.0 - max(smoothstep(1.0, 4.0, len / S), smoothstep(3.0, 9.0, len * part.y / S)));      // a long trail needs no smoothing of its edges, and stays straight without it
   float rush = 1.0 - smoothstep(50.0, 130.0, len * part.y / S);      // a star that crosses this much of the frame at once is gone too fast to see
   float cap = mix(70.0, 22.0, smoothstep(10.0, 100.0, d)) * S;
   if (len > cap) { dir *= cap / len; len = cap; }
@@ -109,12 +109,12 @@ ${TRAIL}void main(){
   return {
     render(ctx) {
       const t = ctx.t, edge = smooth(5.2, 6.8, t) * (1 - smooth(94.4, 95.2, t));
-      const photo = edge * (t < 75 ? 1 - smooth(52.6, 57.2, t) : smooth(91.75, 92.25, t));
+      const photo = edge * (t < 75 ? 1 - smooth(52.6, 57.2, t) : smooth(92.75, 93.2, t));      // on the way home it waits until the Small Magellanic Cloud, a grey smudge at this speed, has left the frame
       const pts = edge * (t < 75 ? 1 - smooth(55.5, 61.5, t) : smooth(91.6, 92.2, t));
       const tanH = Math.tan(ctx.fov * DEG / 2), g = gain(t);
       viewMatrix(ctx.state.q, bg.uniforms.cam.value); bg.uniforms.tanH.value = tanH; bg.uniforms.jit.value.set(...ctx.jitter);
       bg.uniforms.lod.value = Math.max(0, Math.log2(ctx.fov / ctx.height / (360 / 8192)) - 0.2);
-      if (photo > 0.001) { bg.uniforms.k.value = photo * g * 1.15; bg.uniforms.soft.value = band(t); bg.uniforms.lift.value = t > 90 ? 4 : 0; bg.uniforms.grain.value = t > 90 ? 0.75 : 0.4; engine.pass(bg, ctx.target); }
+      if (photo > 0.001) { bg.uniforms.k.value = photo * g * 1.15; bg.uniforms.soft.value = band(t); bg.uniforms.lift.value = t > 90 ? 1.2 : 0; bg.uniforms.grain.value = t > 90 ? 0.75 : 0.4; engine.pass(bg, ctx.target); }
       if (pts <= 0.001) return;
       const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), u = starMat.uniforms;
       u.sun.value.set(...ctx.rel('sun')).multiplyScalar(1 / LY); u.sunPrev.value.set(...rel(prev, 'sun')).multiplyScalar(1 / LY);

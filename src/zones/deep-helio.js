@@ -34,11 +34,11 @@ export function column(o, d, wide = 1, calm = 1, feather = 1) {
 
 export function heliopause(engine) {
   const buf = new THREE.WebGLRenderTarget(engine.width >> 1, engine.height >> 1, { type: THREE.HalfFloatType, depthBuffer: false });
-  const u = { cam: { value: new THREE.Matrix3() }, sun: { value: new THREE.Vector3() }, tanH: { value: 1 }, res: { value: new THREE.Vector2(buf.width, buf.height) }, jit: { value: new THREE.Vector2() }, k: { value: 1 }, seed: { value: 0 }, wide: { value: 1 }, calm: { value: 1 }, feather: { value: 1 }, nose: { value: new THREE.Vector3(...NOSE) } };
+  const u = { cam: { value: new THREE.Matrix3() }, sun: { value: new THREE.Vector3() }, tanH: { value: 1 }, res: { value: new THREE.Vector2(buf.width, buf.height) }, jit: { value: new THREE.Vector2() }, k: { value: 1 }, seed: { value: 0 }, wide: { value: 1 }, calm: { value: 1 }, feather: { value: 1 }, reach: { value: 1 }, nose: { value: new THREE.Vector3(...NOSE) } };
   const n = v => v.toFixed(3);
   const march = new THREE.ShaderMaterial({
     depthTest: false, depthWrite: false, uniforms: u, vertexShader: QUAD_VERT,
-    fragmentShader: `uniform mat3 cam; uniform vec3 sun, nose; uniform float tanH, k, seed, wide, calm, feather; uniform vec2 res, jit;
+    fragmentShader: `uniform mat3 cam; uniform vec3 sun, nose; uniform float tanH, k, seed, wide, calm, feather, reach; uniform vec2 res, jit;
 float h(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float noise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
@@ -65,7 +65,7 @@ void main(){
       float a = noise(g + f * 0.10), b = noise(g * 3.1 + 7.0 + f * 0.2), c = noise(p * 0.55 + 11.0), m = noise(p * 0.012 + 5.0);
       float y = f / wide + 3.0 * (noise(p * 0.009 + 21.0) - 0.5), l1 = noise(vec3(y * 0.75, g.xy * 0.16 + 4.0)), l2 = noise(vec3(y * 1.9 + 9.0, g.yz * 0.3));
       float tex = (0.6 + 0.8 * smoothstep(0.25, 0.8, m)) * (0.35 + 1.3 * a * (0.35 + 1.3 * b)) * (0.7 + 0.6 * c) * (0.3 + 1.5 * mix(0.3, l1 * l1, 0.4 + 0.6 * fine) + 0.9 * mix(0.3, l2 * l2, fine));
-      float add = pr * tex * stp * smoothstep(0.0, 5.0, s);
+      float add = pr * tex * stp * smoothstep(0.0, 5.0, s) * mix(1.0 - smoothstep(170.0, 290.0, s), 1.0, reach);
       sum += add; warm += add * smoothstep(-0.2, -1.6, f / w);
     }
     s += stp * (i == 0 ? j + 0.02 : 1.0);
@@ -87,10 +87,10 @@ void main(){ vec2 v = gl_FragCoord.xy / full;
     dispose() { buf.dispose(); march.dispose(); comp.dispose(); },
     /** calm: 1 the wall with its slow swells, less smooths them out. feather: from 1 to 2 and up, the outer edge
      * widens and its light dies away slowly instead of stopping. */
-    draw(ctx, cam, sun, k, calm = 1, feather = 1) {
+    draw(ctx, cam, sun, k, calm = 1, feather = 1, reach = 1) {
       if (k <= 0.001) return;
       u.cam.value.copy(cam.view); u.sun.value.set(...sun).multiplyScalar(1 / AU); u.tanH.value = cam.tanH; u.jit.value.set(...ctx.jitter); u.seed.value = ctx.sub * 0.618; u.k.value = 0.068 * k;
-      u.calm.value = calm; u.feather.value = feather; u.wide.value = widen(len(sun) / AU);
+      u.calm.value = calm; u.feather.value = feather; u.reach.value = reach; u.wide.value = widen(len(sun) / AU);
       engine.pass(march, buf); engine.pass(comp, ctx.target);
     },
   };

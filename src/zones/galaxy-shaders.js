@@ -51,20 +51,20 @@ const float CA = 0.6157, SA = -0.7880;                                  // the b
 float roll(vec2 p){ return (textureLod(noiseTex, vec3(p / 9000.0, 0.31), 3.0).r - 0.5) * 420.0; }
 /** Light per light year of the smooth parts at a place. */
 vec3 smoothLight(vec3 p, float front){
-  float r = length(p.xy); vec3 e = vec3(0.0);
+  float r = length(p.xy); vec3 e = vec3(0.0); vec2 q = vec2(p.x * CA + p.y * SA, -p.x * SA + p.y * CA);          // q: along and across the bar
   if (r < 62000.0) {
     vec4 b = broad(p.xy, 0.0);
     float warm = 1.0 - smoothstep(4500.0, 14500.0, r);
     vec3 oldC = mix(mix(vec3(0.40, 0.49, 0.76), vec3(0.66, 0.57, 0.50), smoothstep(33000.0, 14000.0, r)), vec3(1.0, 0.60, 0.27), warm);
     float o = pow(b.r * (1.0 - smoothstep(33000.0, 51000.0, r)), 1.5) * 0.95 * mix(oldK, 1.0, warm) * (1.0 - 0.32 * smoothstep(8000.0, 11000.0, r) * smoothstep(23000.0, 17000.0, r));
     o += 0.013 * exp(-max(r - 26000.0, 0.0) / 10000.0) * (1.0 - smoothstep(42000.0, 62000.0, r));
+    o *= 1.0 - 0.32 * smoothstep(1800.0, 4200.0, abs(q.y)) * smoothstep(11500.0, 8500.0, r);          // the disk beside the bar is dimmer, so the bar stands out
     e += oldC * o * mix(front, 1.0, warm) * (1.0 - 0.75 * b.b) * (0.86 * sech2(p.z, 600.0) / 1200.0 + 0.14 * sech2(p.z, 1900.0) / 3800.0);
   }
   if (r < 16000.0) {
-    vec2 q = vec2(p.x * CA + p.y * SA, -p.x * SA + p.y * CA);
     float e2 = length(vec3(q.x / 6900.0, q.y / 2350.0, p.z / 1250.0)), ck = length(vec3(p.xy / 1500.0, p.z / 1050.0));
     float vein = layers(p.xy, 0.5).g;
-    e += (vec3(1.0, 0.51, 0.15) * exp(-pow(e2, 1.55) * 1.55) / 2900.0 * 0.70 + vec3(1.0, 0.74, 0.44) * exp(-pow(ck, 0.8) * 2.3) / 1500.0 * 4.4 + vec3(1.0, 0.86, 0.66) * exp(-ck * ck * 22.0) / 500.0 * 3.0) * exp(-vein * 3.4);
+    e += (vec3(1.0, 0.67, 0.33) * exp(-pow(e2, 1.8) * 1.3) / 2900.0 * 1.55 + vec3(1.0, 0.74, 0.44) * exp(-pow(ck, 0.8) * 2.3) / 1500.0 * 4.4 + vec3(1.0, 0.86, 0.66) * exp(-ck * ck * 22.0) / 500.0 * 3.0) * exp(-vein * 2.3);
   }
   return e;
 }

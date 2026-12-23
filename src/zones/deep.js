@@ -47,7 +47,7 @@ export function onArc(t) {
 }
 
 // Keeps the light of the whole picture level while we back out through the Oort cloud, so that it does not pulse.
-const level = curve([[39.6, 0.8], [40.4, 0.74], [41, 0.9], [41.5, 1.35], [42.1, 1.7], [42.6, 1.35], [43.2, 1], [44, 1]]);
+const level = curve([[39.6, 0.8], [40.4, 0.74], [41, 0.9], [41.5, 1.35], [42.1, 1.95], [42.6, 1.35], [43.2, 1], [44, 1]]);
 
 export async function create(engine) {
   const star = glare(engine), belt = kuiper(engine), wall = heliopause(engine), cloud = oort(engine);
@@ -79,8 +79,8 @@ export async function create(engine) {
       const beltK = smooth(23.7, 26.6, t) * (1 - smooth(40.0, 42.5, t)) * (1 - 0.55 * smooth(29.8, 32.2, t));
       belt.draw(ctx, cam, sun, sunPrev, beltK, smooth(24.6, 27, t) * (1 - smooth(37.5, 40, t)));
       // The wall: comes up out of the dark as we near it, and is gone before it is small enough to look like a bubble.
-      const veilK = smooth(28.5, 30.2, t) * swellK(t) * (1 - smooth(520, 1150, au)) * (1 + 1.1 * (1 - smooth(31, 33.4, t)) + 0.2 * smooth(34.4, 35.2, t) * (1 - smooth(37, 38.2, t)));
-      wall.draw(ctx, cam, sun, veilK, calm(t), feather(t));
+      const veilK = smooth(28.5, 30.2, t) * swellK(t) * (1 - smooth(520, 1150, au)) * (1 + 1.1 * (1 - smooth(31, 33.4, t)) + 0.6 * smooth(29.9, 30.4, t) * (1 - smooth(31, 31.8, t)) + 0.2 * smooth(34.4, 35.2, t) * (1 - smooth(37, 38.2, t)));
+      wall.draw(ctx, cam, sun, veilK, calm(t), feather(t), smooth(30.9, 32.6, t));      // its near side comes first, so it reads as one arc
       // The Oort cloud gathers with depth: first the flatter inner part round the Sun, then the great round haze as we leave it.
       const gone = 1 - smooth(47.7, 48.3, t);
       cloud.draw(ctx, cam, sun, sunPrev, level(t) * smooth(38.9, 40.8, t) * (0.6 + 0.4 * smooth(4500, 11000, au)) * gone, 0.8 * smooth(38.8, 40.2, t) * (1 - smooth(20000, 60000, au)), smooth(40.8, 43.4, t) * (0.45 + 0.55 * smooth(15000, 45000, au)) * gone * (1 - 0.8 * smooth(46.1, 46.6, t)), smooth(26000, 76000, au));
@@ -90,7 +90,7 @@ export async function create(engine) {
       // Alpha Centauri.
       if (t > 46) {
         // While they come and go the view turns fast: then each is drawn at its place in the middle of the frame, a point and not a smear.
-        const quick = t < 48.75 || t > 50.3, mid = quick ? state(ctx.frame / 60) : ctx.state, c = quick ? { ...cam, view: viewMatrix(mid.q) } : cam;
+        const quick = t < 48.75 || t > 49.6, mid = quick ? state(ctx.frame / 60) : ctx.state, c = quick ? { ...cam, view: viewMatrix(mid.q) } : cam;
         const A = rel(mid, 'alphacen', PAIR.A), B = rel(mid, 'alphacen', PAIR.B), P = rel(mid, 'proxima');
         const near = v => { const d = len(v) / AU; return d < 300 ? 1 : Math.pow(300 / d, 0.55); };
         const size = v => Math.pow(Math.min(1, 60 / (len(v) / AU)), 0.28);          // the glare shrinks as they fall behind
@@ -117,9 +117,9 @@ export async function create(engine) {
       if (t > 42 && t < 47.4) {                                             // in the glow on the lower left, clear of the words
         const c = ctx.project(sun, 20000 * AU); if (c) ctx.labelPx('oort', c[0] - 0.62 * c[2], c[1] + 0.42 * c[2]);
       }
-      if (t > 47.9) {                                                       // between the two; just below them while they look like one
-        const m = ctx.project(ctx.rel('alphacen', mul(add(PAIR.A, PAIR.B), 0.5))), p = ctx.project(ctx.rel('alphacen', PAIR.A)), q = ctx.project(ctx.rel('alphacen', PAIR.B));
-        if (m && p && q && m[1] < 1080) ctx.labelPx('alphacen', m[0], m[1], 26 + 0.5 * Math.hypot(p[0] - q[0], p[1] - q[1]));     // the line stops outside both
+      if (t > 47.9) { // to the edge of the brighter star's glow
+        const p = ctx.project(ctx.rel('alphacen', PAIR.A)), q = ctx.project(ctx.rel('alphacen', PAIR.B));
+        if (p && q && p[1] < 1080) ctx.labelPx('alphacen', p[0], p[1], 26 + Math.min(34, 0.2 * Math.hypot(p[0] - q[0], p[1] - q[1])));
       }
     },
     dispose() { star.dispose(); belt.dispose(); wall.dispose(); cloud.dispose(); },

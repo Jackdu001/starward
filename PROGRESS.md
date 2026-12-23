@@ -1,7 +1,7 @@
 # Progress
 
 ## Where things stand
-**Checkpoints 1 (plan) and 2 (look test) are approved. All five parts and the joins between them have passed their check (8 out of 10 each). The leap to Alpha Centauri was fixed twice more and is now at 8 too. Now at checkpoint 3: Jack has the rough preview (the second one, with the new leap); waiting for his yes or his changes.**
+**Checkpoints 1 (plan), 2 (look test) and 3 (rough preview) are approved. All parts and all 17 joins scored 8 out of 10. The leap to Alpha Centauri got four small fixes after its 8; one fresh checker still has to score that version (after the usage limit resets at 4:00 a.m. on 2026-12-23). Now at checkpoint 4: Jack picks one of the 7 tracks in `docs/music.md`. No music goes in and no full render starts before that.**
 
 ## Done
 - 2026-12-22: read the brief, looked at the reference frames (video area only).
@@ -80,10 +80,11 @@
 - 2026-12-23, about 1:35 a.m.: **Jack said "Start the fixes"**: the four small points from the second check of the leap (docs/check-notes.md). Plan: (1) twitch of Alpha Centauri and (3) the Sun's sudden speed-up, both in `src/stops/deep.js`, with a test each; (2) thick specks and (4) the star behind the counter, both in `src/zones/sky.js`. Save after the tests pass, draw `out/starward-preview-3.mp4`, and start ONE fresh Opus checker for the leap only after the usage limit resets at 4:00 a.m. Then send Jack the score and the new preview. He has not yet said yes to the rough preview (checkpoint 3).
 - 2026-12-23, about 1:37 a.m.: **the four small fixes on the leap are done** (Jack: "Start the fixes"). (1) Alpha Centauri only slows down on its way in, the twitch is gone; (3) the Sun speeds up by 13% a frame at most as it leaves (28% before): new route in `src/stops/deep.js`, two new tests in `tools/check-path.mjs`, both seen to fail on the previous leap. (2) No speck comes nearer than 0.28 light years to the route and trails fade out at both ends, so there are no thick bars; (4) the real stars fade behind the counter too during the leap: `src/zones/sky.js`. All four checks pass, 190 frames in a row show no jump, the approved Oort cloud picture is pixel-identical. **NOT yet scored: ONE fresh Opus checker for the leap after the limit resets at 4:00 a.m.** (Jack agreed; reuse the brief of `starward-leap-check-2`, pictures in `out/check-leap-3`). New preview: `out/starward-preview-3.mp4`. Meanwhile, at Jack's request (by voice): look for the soundtrack, the 7-track shortlist for checkpoint 4, list in `docs/music.md`.
 - 2026-12-23, 1:40 a.m.: third preview drawn and checked, `out/starward-preview-3.mp4` (97.000 s, 2,910 pictures, plays to the end without errors), with the four small fixes; phone copy sent to Jack. The music shortlist of 7 is ready (`docs/music.md`) and sent. **Still open: ONE fresh Opus checker for the leap after 4:00 a.m.; Jack's yes to the preview (checkpoint 3); his music pick (checkpoint 4).**
+- 2026-12-23, 1:45 a.m.: **CHECKPOINT 3 APPROVED. Jack: "Approve the preview"** (the third one, `out/starward-preview-3.mp4`). Next: one fresh Opus checker for the leap after 4:00 a.m. (its four small fixes are in the approved preview but not yet scored), and Jack's music pick from `docs/music.md` (checkpoint 4). The full render starts only after his music pick (checkpoint 5).
 
 ## Next
 1. (Done 2026-12-23: the joins passed.)
-2. Then the rough preview (checkpoint 3): the whole 97 seconds, small and at a lower frame rate, without music. (Sent 2026-12-23, 1:33 a.m.; waiting for his yes.)
+2. Then the rough preview (checkpoint 3): the whole 97 seconds, small and at a lower frame rate, without music. (Approved 2026-12-23.)
 3. After his fixes: remind him it is a clean moment to go from extra to high effort. Then the 7-track music shortlist (checkpoint 4), the full render (checkpoint 5; draw the rise and the dive with 16 moments per frame, and look at the graphics memory first), the final review (checkpoint 6), the README steps and ready-to-paste credit text.
 
 On a fresh copy of the project, first run `npm run assets`, then every `tools/prepare-*.mjs`.

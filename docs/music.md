@@ -1,23 +1,21 @@
 # Music shortlist (checkpoint 4)
 
-Seven free tracks for Jack to pick from. **No music goes into the video until he picks one.** The video needs 97 seconds of one track, faded in and out.
+Second list, 2026-12-23. Jack turned down the first one (calm space music and synthwave) and asked for **trailer music**: it starts as we leave Earth, grows through space, is grandest at the Pillars of Creation and the Milky Way (57 to 90 s) and really ends as we land in Tokyo (97 s). **No music goes into the video until he picks a track.**
 
-All seven are under Creative Commons Attribution 4.0 (CC BY 4.0): free to use, also in a video that earns money, as long as the artist is credited. Licence and length were read from the artists' own pages and files on 2026-12-23. Nobody has listened to them for this project yet: the descriptions are the artists' own words, shortened.
+How they were chosen: the loudness of 69 free epic tracks was measured over time (28 from the sound itself, 41 from the waveform picture on the track's page) and compared with that story. The video uses the quiet opening of a track and its real ending, joined once in the middle; the join gets matched to the beat and checked after Jack's pick. Nobody has listened to them yet: whether a track sounds good is Jack's call.
 
-| # | Track | Artist | Length | What the artist or page says | Listen |
-|---|---|---|---|---|---|
-| 1 | Machina | Scott Buckley | 4:50 | glitchy electronic ambient, like the scores of 1980s science fiction | https://www.scottbuckley.com.au/library/machina/ |
-| 2 | Aphelion | Scott Buckley | 7:02 | starts slow, builds to an epic finish, synth and full orchestra | https://www.scottbuckley.com.au/library/aphelion/ |
-| 3 | Neon | Scott Buckley | 4:19 | moody 80s synthwave, synth solo at the end | https://www.scottbuckley.com.au/library/neon/ |
-| 4 | Twilight Echo | Scott Buckley | 4:46 | warm, nostalgic synthwave | https://www.scottbuckley.com.au/library/twilight-echo/ |
-| 5 | Space 1990 | Kevin MacLeod | 4:26 | calm, grooving 1990s space music | https://incompetech.com/music/royalty-free/mp3-royaltyfree/Space%201990.mp3 |
-| 6 | Outer Space | Amarent | 4:14 | ambient electronic, instrumental | https://freemusicarchive.org/music/amarent/free-atmospheric-music/outer-space |
-| 7 | Hero (Syntwave) | Aftertune | 3:24 | electronic synth pop, instrumental | https://freemusicarchive.org/music/aftertune/single/aftertune-hero-syntwave |
+| # | Track | Artist | Licence | Length | Parts for the video | Loudest at (video) | What the page says | Listen |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Vanguard | Scott Buckley | CC BY 4.0 | 3:54 | 0:00 to 0:50, then 3:06 to the end | 77 s | driving, epic, film trailer style, builds slowly | https://www.scottbuckley.com.au/library/vanguard/ |
+| 2 | Catalyst | Scott Buckley | CC BY 4.0 | 4:37 | 0:00 to 0:50, then 3:50 to the end | 67 s | dark, driving synths and orchestra, builds into an adventurous epic theme | https://www.scottbuckley.com.au/library/catalyst/ |
+| 3 | Age of Wonder | Scott Buckley | CC BY 4.0 | 5:50 | 0:00 to 0:50, then 5:00 to the end | 79 s | epic, majestic orchestra: courage, endurance, discovery | https://www.scottbuckley.com.au/library/age-of-wonder/ |
+| 4 | The Great Battle | Alexander Nakarada | CC BY 4.0 | 3:17 | 0:00 to 0:44, then 2:24 to the end | 70 s | cinematic, epic | https://www.free-stock-music.com/alexander-nakarada-the-great-battle.html |
+| 5 | Revolution | Alex-Productions | CC BY 3.0 | 3:49 | 0:00 to 0:42, then 2:54 to the end | 73 s | cinematic, motivational | https://www.free-stock-music.com/alex-productions-revolution.html |
+| 6 | 100 Seconds | Punch Deck | CC BY 3.0 | 1:41 | 0:00 to 0:38, then 0:42 to the end | 86 s | cinematic, dramatic | https://www.free-stock-music.com/punch-deck-100-seconds.html |
+| 7 | Mega Heavy Suspense | Alexander Nakarada | CC BY 4.0 | 1:56 | 0:00 to 0:16, then 0:35 to the end | 87 s | cinematic, dramatic | https://www.free-stock-music.com/alexander-nakarada-mega-heavy-suspense.html |
 
-In reserve, same licence: Convergence (Scott Buckley, 3:39, strings and synth with a soft beat at the end), Odyssey (Kevin MacLeod, 5:06), Shadows and Dust (Scott Buckley, 6:48, dark and quiet).
+All are Creative Commons Attribution: free to use and to shorten, also in a video that earns money, as long as the artist is credited and the change is mentioned.
 
-Notes:
-- Neon and Twilight Echo also come in a version without the lead melody.
-- Pixabay (named in the brief as an example) blocks automatic visits, so its tracks could not be checked; nothing from there is on the list.
-- Left out: "Space - Dreamwave Synthwave" by Lowtone Music (its licence forbids changes and paid use).
-- Credit format: 'Track' by Artist, released under CC BY 4.0, plus the artist's site. It goes into CREDITS.md once Jack has picked.
+In reserve: Uprising, Hyperion, The Encounter and Ride the Wind (Scott Buckley), Five Armies (Kevin MacLeod).
+
+Turned down by Jack: Machina, Aphelion, Neon, Twilight Echo (Scott Buckley), Space 1990 (Kevin MacLeod), Outer Space (Amarent), Hero (Aftertune).

@@ -1,7 +1,7 @@
 # Progress
 
 ## Where things stand
-**Checkpoints 1 (plan) and 2 (look test) are approved. All five parts have passed their check (8 out of 10 each). The joins between them scored 7 at their second check: one major problem is left (the Sun hooks back at 46.9 to 47.35 s), waiting for Jack's word. After that: checkpoint 3, the rough preview of the whole video.**
+**Checkpoints 1 (plan) and 2 (look test) are approved. All five parts have passed their check (8 out of 10 each). The joins between them scored 7 at their second check: one major problem is left (the Sun hooks back at 46.9 to 47.35 s), the lead is fixing it now (Jack, by voice, 2026-12-23: keep working overnight). After that: checkpoint 3, the rough preview of the whole video.**
 
 ## Done
 - 2026-12-22: read the brief, looked at the reference frames (video area only).
@@ -63,8 +63,15 @@
 - 2026-12-23: **the joins are repaired by the lead** after check 1 (Jack: "fix joins"); a second check by a fresh Opus checker comes next. What changed: (1) the dive home now rushes past the Oort cloud, the heliopause, the ice belt, all eight planet orbits and the Moon's path, the Sun and the Earth grow all the way, and the roll of the view is over sooner; (2) the heliopause shrinks away to a spark and melts into the Oort glow; (3) the leap to Alpha Centauri takes most of a second and the Oort cloud is seen falling behind; (4) at Mars and Vesta the view turns one way only (new `hold` in `looks`, path.js); (5) planet names start earlier, one after another; (6) longer overlap of the two skies on the rise; (7) Charon arrives with Pluto; (8) credits come up once the landing has settled. Left as it is on purpose: the counter slips back 1.2% (5,698 to 5,629 light years) as we swing out of the Eagle Nebula, because it is true to the path, and hiding it would need a turn about twice as fast. Tested: every frame of the changed stretches scanned, no jumps, no dark pause; four of the five approved stills are identical to the last pixel and the fifth (88 s) differs by nothing an eye can see; all four checks pass (`check-path`, `check-text`, `check-pointer`, `planets-check`).
 - 2026-12-23: **the joins had their second check: 7 out of 10, not passed.** 15 of 17 joins are at 8 or more (10 the first time). Both earlier major problems are gone. One new major problem, made by the lead's own repair of the leap to Alpha Centauri: at 46.9 to 47.35 s the Sun and its Oort cloud glide up, stop, drop back about 200 px of 1080, then shoot off. The lead measured the same. Eleven minor ones, in docs/check-notes.md. Waiting for Jack's word before another fix round.
 
+## Restart notes (if the usage limit, an error or a restart of the PC cut the work off)
+- Jack asked by voice on 2026-12-23: keep working while he sleeps; after a limit reset, start again by yourself; commit and push everything. The lead took "you can keep working on it" as the go-ahead for the third fix round on the joins.
+- The session checks itself every hour (a job inside the session; it dies if the Claude app is closed). If the app was closed: open it, open this session and type "continue". A new session in this folder works too: read this file first.
+- Everything up to the last commit on GitHub is safe. Work in between is in this folder: run `git status` and `git diff` first and finish or test what is there; do not throw it away.
+- Drawings (`out/`) are only on this PC. `tools/render.mjs --resume` skips pictures that are already saved.
+- Jack still has to say yes himself to: the rough preview (checkpoint 3), the music (4), the full drawing (5) and the finished video (6). Do not start the full drawing without those.
+
 ## Next
-1. When Jack says so: fix the hook at 46.9 to 47.35 s and the easy minor points, then a fresh Opus checker scores the joins again. Tell Jack the score. A pass is 8 or more with no major problem; if it does not pass, wait for his decision.
+1. (Under way since 2026-12-23, 12:30 a.m.) Fix the hook at 46.9 to 47.35 s and the easy minor points, then a fresh Opus checker scores the joins again. Tell Jack the score. A pass is 8 or more with no major problem; if it does not pass, report it and wait for his decision.
 2. Then the rough preview (checkpoint 3): the whole 97 seconds, small and at a lower frame rate, without music. Send it to Jack and stop.
 3. After his fixes: remind him it is a clean moment to go from extra to high effort. Then the 7-track music shortlist (checkpoint 4), the full render (checkpoint 5; draw the rise and the dive with 16 moments per frame, and look at the graphics memory first), the final review (checkpoint 6), the README steps and ready-to-paste credit text.
 

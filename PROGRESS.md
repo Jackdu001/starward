@@ -96,6 +96,7 @@
 - 2026-12-23, 4:24 a.m.: **final file ready: `out/starward.mp4`** (97.000 s, 1920x1080, 60 pictures a second, 94 MB, colour labels written), packed again with more data in the busy moments: the dive over Tokyo is 3.7 dB and the stars at 82 s are 2.5 dB closer to the originals, the rest 0 to 1 dB lower at a very good level. The grain pulse in still scenes is rarer (every 5 s instead of 2), not gone. Phone copy `out/starward-phone.mp4` (30 MB, 1280x720, 30 pictures a second). Both play to the end. **WAITING FOR JACK: checkpoint 6, his final review.** The restart check is switched off.
 - 2026-12-23, 4:29 am: **CHECKPOINT 6 APPROVED. Jack: "Approve the film". Project Starward is finished.** Final file `out/starward.mp4` (on Jack's PC only), phone copy `out/starward-phone.mp4`, credit text to paste at the end of CREDITS.md.
 - 2026-12-23, 4:34 am: Jack said "Clean up": all pictures in `out` deleted (about 35,800, 25 GB). Both videos, the music, the previews and everything in `assets` are kept; the two finished videos are unchanged and play to the end.
+- 2026-12-23, 4:35 am: on Jack's request the six older preview videos in `out` were deleted too. Kept: `out/starward.mp4`, `out/starward-phone.mp4` and the music.
 
 ## Next
 1. (Done 2026-12-23: the joins passed.)

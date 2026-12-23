@@ -264,7 +264,7 @@ export async function create(engine) {
       // not when it is behind the Earth: the globe fades out near the ground and the Moon would show through
       const hidden = len(m) > dist && Math.acos(clamp(dot(norm(mq ? mAt : m), norm(c)), -1, 1)) < Math.asin(Math.min(R_EARTH / dist, 1));
       if (mpx > 0.6 && !hidden) { aim(moon, ctx, null, mq, moving);
-        moon.uniforms.uSmear.value.set(...smear(ctx, s => moonAt(s).at, mq)); moon.uniforms.uFade.value = t > 50 ? smooth(0.6, 2.2, mpx * 1080 / ctx.height) : smooth(1.2, 2.6, mpx * 1080 / ctx.height);      // too small to show a shape: it goes quietly
+        moon.uniforms.uSmear.value.set(...smear(ctx, s => moonAt(s).at, mq)); moon.uniforms.uFade.value = t > 50 ? 0 : smooth(1.2, 2.6, mpx * 1080 / ctx.height);      // not on the way home: it is placed by eye for the shot at 8.65 s and would fly out beside its path, which is drawn true (deep.js)      // too small to show a shape: it goes quietly
          moon.uniforms.uGain.value = 1 + 1.6 * (1 - smooth(9, 30, mpx)); moon.uniforms.uC.value.set(m[0] / 1e3, m[1] / 1e3, m[2] / 1e3); engine.pass(moon, ctx.target); }
       const e = earth.uniforms, o = enuOf(c);
       aim(earth, ctx, [EAST, NORTH, UP], st?.q, moving); e.uSteady.value = moving ? 1 : 0; e.uO.value.set(-o[0] / 1e3, -o[1] / 1e3, -o[2] / 1e3); e.uAlt.value = alt; e.uLampBlur.value = 1 + 1.4 * smooth(92.6, 93.0, t) * (1 - smooth(93.68, 93.9, t));

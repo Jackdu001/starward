@@ -1,6 +1,6 @@
 # Starward: the plan (checkpoint 1)
 
-Status: approved by Jack on 2026-12-22, with one title changed to SHAPED BY STARLIGHT 星光塑造.
+Status: **carried out; the film was finished and approved on 2026-12-23.** The plan was approved by Jack on 2026-12-22, with one title changed to SHAPED BY STARLIGHT 星光塑造. What turned out differently is at the end.
 
 ## Goal
 A 97-second, 1920x1080, 60 fps MP4 that feels like one unbroken camera move from the Shibuya Crossing to the whole Milky Way and home again. Documentary-real, light retro-futuristic display on top, very little text. For Jack's friends and family to watch on a phone.
@@ -109,4 +109,10 @@ Details and licenses: [assets.md](assets.md). Facts and wording: [facts.md](fact
 - **Render time is a guess until measured.** A heavy test frame took about 0.08 s to draw and about 0.1 s to turn into an image. Real frames blend many samples, so plan for hours, not minutes.
 
 ## Checkpoints
-1. This plan. 2. Look test: stills of Shibuya, Earth, Oort cloud, Pillars and Milky Way with the display on. 3. Rough 97 s preview, no music. 4. Seven music tracks, Jack picks one. 5. Full render, after he approves 3 and 4. 6. Final review.
+All six are done: 1. This plan. 2. Look test: stills of Shibuya, Earth, Oort cloud, Pillars and Milky Way with the display on. 3. Rough 97 s preview, no music. 4. Seven music tracks, Jack picks one. 5. Full render, after he approves 3 and 4. 6. Final review.
+
+## What turned out differently
+- **Music:** Jack turned down the first list and asked for trailer music that follows the journey. The film uses Age of Wonder by Scott Buckley, cut so that its big moments fall on the Pillars and the Milky Way and it ends in Tokyo ([music.md](music.md)).
+- **Credits:** five lines from 95.7 s on, with the music named, instead of the draft above.
+- **Pillars:** their depth is worked out by code from the Hubble and Webb photos. NASA's 3D shape was downloaded but not used.
+- **Drawing time:** about 45 minutes for all 5,820 pictures, not hours.

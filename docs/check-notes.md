@@ -1,8 +1,19 @@
 # Check notes
 
-Newest checker verdict and builder report for each part, saved so work can be picked up in a new session. Pass mark: 8 out of 10 with no blocking or major problems. Snapshot: 2026-12-22, about 2:35 a.m.
+**Final state, 2026-12-23: every part has passed, and Jack approved the film.** Pass mark: 8 out of 10 with no blocking or major problems.
 
-Working when saved: fix:planets:1, fix:shibuya:1, fix:pillars:2, check:edge:3. Not started: galaxy.
+| Part | Last score | Checks |
+|---|---|---|
+| Shibuya and the climb | 8, passed | 6 |
+| Earth to Pluto | 8, passed | 5 |
+| Kuiper belt to Alpha Centauri | 8, passed | 6 |
+| Pillars of Creation | 8, passed | 5 |
+| Orion Arm and Milky Way | 8, passed | 4 |
+| The joins | 8, passed | 3 |
+| The new leap to Alpha Centauri | 8, passed | 3 |
+| The whole finished film | 8, passed | 1 |
+
+Below is the last verdict for each part. The problems listed under a passed check are all minor. Some were repaired later together with the joins; the rest were left as they are.
 
 ## Shibuya and the climb
 
@@ -274,7 +285,7 @@ Each join: Street to climb (4.0-5.4 s) 8; Clouds to space (5.4-7.6 s) 8; Earth a
 
 Not checked: **Real-time feel.** I judged from consecutive frames, full-size stills and measured motion. I cannot watch the film play, so pace, flicker and how strongly the sway at Mars or the pause in the dive is felt are inferred, not seen. **Final quality.** Contact sheets were 960x540 with 4 blended moments, stills 1080p with 8, and thirteen stills with 16. I did not render any join as a full 60 fps run at final settings. **Stretches between the joins.** I only looked at these small and at every twelfth frame from out/whole: the Vesta hold, Pluto close up, the Pillars tour at 62-79 s and the galaxy hold at 85-90 s. out/whole was drawn before the last small Shibuya change. My own street and landing frames use the current version. **Not judged.** Music and sound (none yet), the finished MP4 after compression, and how readable the text is on a real phone.
 
-**Repairs after check 1 (2026-12-23, by the lead; not yet checked by anyone else):** 1 to 6, 8 and 9 above are repaired, each by its fix idea or close to it. Of 7, the dip at Alpha Centauri is gone, and the slip of 1.2% on the way out of the Eagle Nebula stays on purpose: it is true to the path, and hiding it would need the camera to swing about twice as fast there. SATURN cannot start earlier than 17.68 s, because the planet is not fully in the frame before that. The two Magellanic Clouds are masked in the dive only. The orbit of the Moon in the dive is laid through the Moon as placed for the shot, so its tilt is not the real one.
+**Repairs after check 1 (2026-12-23, by the lead; judged in check 2 below):** 1 to 6, 8 and 9 above are repaired, each by its fix idea or close to it. Of 7, the dip at Alpha Centauri is gone, and the slip of 1.2% on the way out of the Eagle Nebula stays on purpose: it is true to the path, and hiding it would need the camera to swing about twice as fast there. SATURN cannot start earlier than 17.68 s, because the planet is not fully in the frame before that. The two Magellanic Clouds are masked in the dive only. The orbit of the Moon in the dive is laid through the Moon as placed for the shot, so its tilt is not the real one.
 
 **Check 2, 2026-12-23, a fresh Opus checker: 7 out of 10, not passed** (one major defect, new).
 
@@ -307,7 +318,7 @@ Each join: Street to climb (4-5.4 s) 9; Clouds to space (5.4-7.6 s) 9; Earth and
 
 Not checked: I could not watch the film in real time. Motion was judged from consecutive or every-second frames and from positions and turning speeds measured with the film's own state(t), so how strongly the hook at 46.9-47.35 s is felt at normal speed is a judgement, though its size is measured. I did not render the whole film at final settings: most stretches were seen at 540p with 4 blended moments, key frames at 1080p with 8. The brightness scan for flicker used the small existing whole-film frames plus all consecutive frames of the dive. I did not check sound or music, the finished MP4 and its compression, or how it looks on a phone. The long Pillars tour (62-79 s) and the galaxy hold (84-90 s) were not looked at closely because they are not joins. As asked, I did not re-judge the subjects themselves. No project file was changed; I only added pictures under out/check-joins-2.
 
-**Repairs after check 2 (2026-12-23, by the lead; not yet checked by anyone else):** the major one (the hook at 46.9 to 47.35 s) by flying the leap anew: the Sun now goes out one way, tested frame by frame in tools/check-path.mjs. Of the minor ones: longer streaks in the leap, the heliopause earlier, the Moon's path with its real tilt, the grey disc on the Earth gone, the Earth's spark earlier, credits later (from 95.7 s, full at 96 s), Charon with Pluto. Not changed, on purpose: the sky cross-fade at 81.5 to 82.1 s, the 1.2% counter slip at 79 to 81.8 s, SATURN's tag (it cannot start before the planet is in the frame and cannot stay longer without running off the frame), and the beaded streak at 92.18 s (cured by 16 moments per frame in the full drawing).
+**Repairs after check 2 (2026-12-23, by the lead; judged in check 3 below):** the major one (the hook at 46.9 to 47.35 s) by flying the leap anew: the Sun now goes out one way, tested frame by frame in tools/check-path.mjs. Of the minor ones: longer streaks in the leap, the heliopause earlier, the Moon's path with its real tilt, the grey disc on the Earth gone, the Earth's spark earlier, credits later (from 95.7 s, full at 96 s), Charon with Pluto. Not changed, on purpose: the sky cross-fade at 81.5 to 82.1 s, the 1.2% counter slip at 79 to 81.8 s, SATURN's tag (it cannot start before the planet is in the frame and cannot stay longer without running off the frame), and the beaded streak at 92.18 s (cured by 16 moments per frame in the full drawing).
 
 **Check 3, 2026-12-23, a fresh Opus checker: 8 out of 10, PASSED** (no blocking or major defects).
 
@@ -342,7 +353,7 @@ Each join: Street to climb (4.0-5.4 s) 9; Clouds to space (5.4-7.6 s) 9; Earth a
 14. **minor**, 10.35-12.2 s: The title VENUS AND MARS has one line, to Mars only. EARTH AND MOON just before it marks both bodies, so Venus is left unnamed although it is in clear view.
    Fix idea: Give the venusmars callout a second short line or a small ring for Venus with the existing 'also' option in src/core/strings.js.
 
-Point 11 (the Moon beside its path in the dive) was fixed right after this check by hiding the Moon there. The others are open; Jack decides after the rough preview.
+Point 11 (the Moon beside its path in the dive) was fixed right after this check by hiding the Moon there. The leap was flown anew afterwards (see below). The others were left as they are; Jack approved the film.
 
 Not checked: **Real-time feel.** I could not watch the film play. Motion was judged from consecutive or every second to sixth frame, from the film's own camera data and from a brightness scan, so how strongly the leap to Alpha Centauri or the dark dip in the dive is felt at normal speed is a judgement.
 
@@ -383,5 +394,5 @@ One fresh Opus checker, the whole of `out/starward.mp4` against the brief. All 5
 1. 81.7-82.5 s and 94.2-95.3 s: the busiest moments were packed too tightly. Joined again with more data there (`tools/join.sh`).
 2. Still scenes: the film grain refreshed about every two seconds. Key pictures are now 5 seconds apart, so it happens less than half as often; each one is as faint as before, not gone.
 3. Two colour labels in the file were empty. Now written.
-4. 95.7-97 s: five credit lines at full strength for only about 0.85 s. Open; the full text to paste is in CREDITS.md.
-5. 0-7.7 s and 93.9-97 s: the light-year line shows 0.000000000. Right by rounding; open, only worth it if those pictures are drawn again.
+4. 95.7-97 s: five credit lines at full strength for only about 0.85 s. Left as it is; the full text to paste is in CREDITS.md.
+5. 0-7.7 s and 93.9-97 s: the light-year line shows 0.000000000. Right by rounding. Left as it is.

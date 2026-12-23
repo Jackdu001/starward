@@ -13,9 +13,9 @@ The build-up is held 3 to 4.5 dB lower until the crash. Overall loudness -14 LUF
 
 ## The shortlist (checkpoint 4)
 
-Second list, 2026-12-23. Jack turned down the first one (calm space music and synthwave) and asked for **trailer music**: it starts as we leave Earth, grows through space, is grandest at the Pillars of Creation and the Milky Way (57 to 90 s) and really ends as we land in Tokyo (97 s). **No music goes into the video until he picks a track.**
+Second list, 2026-12-23. Jack turned down the first one (calm space music and synthwave) and asked for **trailer music**: it starts as we leave Earth, grows through space, is grandest at the Pillars of Creation and the Milky Way (57 to 90 s) and really ends as we land in Tokyo (97 s). He picked number 3.
 
-How they were chosen: the loudness of 69 free epic tracks was measured over time (28 from the sound itself, 41 from the waveform picture on the track's page) and compared with that story. The video uses the quiet opening of a track and its real ending, joined once in the middle; the join gets matched to the beat and checked after Jack's pick. Nobody has listened to them yet: whether a track sounds good is Jack's call.
+How they were chosen: the loudness of 69 free epic tracks was measured over time (28 from the sound itself, 41 from the waveform picture on the track's page) and compared with that story. The video uses the quiet opening of a track and its real ending, joined once in the middle; the parts in this table were a first idea; the final cut of Age of Wonder is at the top of this page. The list was made by measuring only; how a track sounds was Jack's call. He listened to the finished film and said: "the music's good".
 
 | # | Track | Artist | Licence | Length | Parts for the video | Loudest at (video) | What the page says | Listen |
 |---|---|---|---|---|---|---|---|---|

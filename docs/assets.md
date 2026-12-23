@@ -1,4 +1,6 @@
-# Free assets planned
+# Free assets
+
+The list made for the plan. What the film really uses is in [CREDITS.md](../CREDITS.md). Downloaded but not used in the end: Webb MIRI, the 3D pillars model, Eros and Arrokoth. Never needed: the larger Pluto map and the Quaternius crowd (the people are made by code).
 
 None need an account, a key or payment. Jack approved the downloads with the plan on 2026-12-22. Anything actually used is copied to [CREDITS.md](../CREDITS.md) with its exact credit wording.
 
@@ -25,8 +27,8 @@ About 0.6 GB in total, or 0.9 GB with the larger Pluto map. Big files stay on th
 
 Made by code because nothing free and suitable was found: Japanese cars and taxis, signs and screens, city night lighting, the Sun, Charon (unless a NASA map is found), heliopause, Oort cloud, belts.
 
-## Still to settle while building
-- Look at the Shibuya photo textures for real adverts and cover them.
-- Look for a NASA or USGS map of Charon.
-- Confirm the license page of the USGS Pluto mosaic before using it.
-- Near stars: check whether the Hipparcos catalogue (ESA) can replace HYG, so no share-alike terms touch the video.
+## Settled while building
+- Real adverts in the Shibuya photo textures: the photos are shrunk, blurred and used for brightness only, so none can be read (`tools/prepare-city.mjs`).
+- Charon: made by code.
+- Pluto: the smaller JPL map was enough; the USGS mosaic is not used.
+- Near stars: HYG stayed, credited in the film and in CREDITS.md under CC BY-SA 4.0.

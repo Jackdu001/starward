@@ -355,3 +355,11 @@ Not checked: **Real-time feel.** I could not watch the film play. Motion was jud
 **Not judged.** Music and sound, the finished video file after compression, how readable the text is on a real phone, and the subjects themselves, as asked.
 
 No project file was changed; I only added pictures under out/check-joins-3.
+
+### Check of the new leap, 2026-12-23: 7 out of 10, not passed
+One fresh Opus checker, only 44 to 54 s, pictures in `out/check-leap` (on this PC only). The three old faults (slow pan, Alpha Centauri lighting up inside the picture, the Sun hooking back) are gone; Alpha Centauri to Orion Arm is unharmed (8). Left:
+1. **Major, 46.83-46.93 and 47.07-47.17 s:** single bright specks shoot past the Sun like meteors, down and to the left, before anything else streaks. Fix: start the specks later (`icyK` in `src/zones/sky.js`, from about 47.15 to 47.4 s) or allow long trails only from 47.25 s on.
+2. Minor, 47.13-47.4 s: the stream of specks turns round (down-left, stall, up-right), so the direction of flight is unclear until about 47.35 s. Starting later hides most of it; better: tune `swing` and `far` in `src/stops/deep.js` and add a test for it.
+3. Minor, 47.55-47.8 s: over a hundred parallel lines look a little like slanting rain. Fix: about half as many specks, a wider spread of brightness, less extra light on the real stars' trails.
+4. Minor, 47.85-48.35 s: Alpha Centauri arrives almost full size and grows little while the counter covers the last 0.7 light years; red Proxima slides on and draws the eye. Fix: start its glare at half size and let it swell steadily; dim Proxima by a third until 48.3 s.
+5. Minor, 47.5-47.8 s: trails run through the distance counter. Fix: fade the specks in a soft box round it.

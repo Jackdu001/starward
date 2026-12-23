@@ -1,4 +1,17 @@
-# Music shortlist (checkpoint 4)
+# Music
+
+**Jack's pick, 2026-12-23: Age of Wonder by Scott Buckley** (CC BY 4.0). `tools/cut-music.mjs` shortens it to 97 seconds with three joins on the beat:
+
+| In the film | In the track | What it does |
+|---|---|---|
+| 0.8 to 21.5 s | 0:00 to 0:21 | the quiet opening: Shibuya, Earth, the planets |
+| 21.5 to 43.4 s | 3:45 to 4:07 | the track's own build-up begins: Pluto to the Oort cloud |
+| 43.4 to 82.0 s | 4:31 to 5:09 | the build-up reaches its first big crash at 58.5 s: the Pillars |
+| 82.0 to 97 s | 5:33 to the end | crashes at 82 s (rise out of the galaxy) and 88 s, last chord stops at 95.9 s over Tokyo |
+
+The build-up is held 3 to 4.5 dB lower until the crash. Overall loudness -14 LUFS, peak -1.5 dB.
+
+## The shortlist (checkpoint 4)
 
 Second list, 2026-12-23. Jack turned down the first one (calm space music and synthwave) and asked for **trailer music**: it starts as we leave Earth, grows through space, is grandest at the Pillars of Creation and the Milky Way (57 to 90 s) and really ends as we land in Tokyo (97 s). **No music goes into the video until he picks a track.**
 

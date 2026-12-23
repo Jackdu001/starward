@@ -377,3 +377,11 @@ One fresh Opus checker, 44 to 54 s, on the final full-quality pictures. All four
 2. 47.52-47.62 s: for a tenth of a second many near-parallel lines look a little like slanting rain. `PER_LY3` 75 to about 55 in `src/zones/sky.js`.
 3. 48.0-48.1 s: the taper of a slowing speck switches off at once (seen only when enlarged). Blend it with `smoothstep(0.3, 1.2, len)`.
 4. 51.57-51.7 s, next join: one orange star crosses the picture as a blunt dash in nine frames. Lower `fast` for real stars there, or taper long trails.
+
+## Last check of the finished film, 2026-12-23: 8 out of 10, PASSED
+One fresh Opus checker, the whole of `out/starward.mp4` against the brief. All 5,820 pictures match their originals; every stop, title and callout is there and on time; the music's big entrances fall on the Pillars and the Milky Way, and it ends with the landing. No blocking or major problem in picture or sound. The README was still missing its steps (blocking, done the same day). Minor:
+1. 81.7-82.5 s and 94.2-95.3 s: the busiest moments were packed too tightly. Joined again with more data there (`tools/join.sh`).
+2. Still scenes: the film grain refreshed about every two seconds. Key pictures are now 5 seconds apart, with x264's grain setting.
+3. Two colour labels in the file were empty. Now written.
+4. 95.7-97 s: five credit lines at full strength for only about 0.85 s. Open; the full text to paste is in CREDITS.md.
+5. 0-7.7 s and 93.9-97 s: the light-year line shows 0.000000000. Right by rounding; open, only worth it if those pictures are drawn again.

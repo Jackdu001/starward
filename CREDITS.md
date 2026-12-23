@@ -26,3 +26,7 @@ NASA, ESA, JPL and the others named here did not make or endorse this video.
 | [Age of Wonder](https://www.scottbuckley.com.au/library/age-of-wonder/) | The music, shortened to 97 seconds | 'Age of Wonder' by Scott Buckley, released under CC-BY 4.0. www.scottbuckley.com.au | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) |
 
 The large files are not in this repository. `npm run assets` downloads them again from the pages above. The end of the video shows a short form of these credits.
+
+## Text to paste under a post of the film
+
+> Pillars of Creation: NASA, ESA, CSA, STScI; J. DePasquale, A. Koekemoer, A. Pagan (STScI) (Webb view, CC BY 4.0) and NASA, ESA/Hubble and the Hubble Heritage Team (Hubble view, CC BY 4.0), both changed. Milky Way: NASA/JPL-Caltech/R. Hurt (SSC/Caltech). Sky: NASA/Goddard SVS; Gaia DR2: ESA/Gaia/DPAC. Stars: HYG Database, astronexus (CC BY-SA 4.0). Planets: Solar System Scope (CC BY 4.0), changed. Pluto: NASA/JHUAPL/SwRI. Moon and asteroid: NASA. Tokyo: © OpenStreetMap contributors; MLIT Project PLATEAU, processed; night lights NASA Johnson Space Center and NASA Earth Observatory. Music: 'Age of Wonder' by Scott Buckley, released under CC-BY 4.0, www.scottbuckley.com.au (shortened). All sources: https://github.com/Jackdu001/starward/blob/main/CREDITS.md

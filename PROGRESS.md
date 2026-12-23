@@ -1,7 +1,7 @@
 # Progress
 
 ## Where things stand
-**FINISHED. Jack approved the film on 2026-12-23 (all 6 checkpoints done). The film is `out/starward.mp4`, music: Age of Wonder by Scott Buckley. Nothing is running and nothing is waiting.** Small points left as they are: docs/check-notes.md. To change something later: delete those pictures from `out/final`, then `bash tools/final.sh first last` and `bash tools/join.sh`.
+**FINISHED. Jack approved the film on 2026-12-23 (all 6 checkpoints done). The film is `out/starward.mp4`, music: Age of Wonder by Scott Buckley. Nothing is running and nothing is waiting.** Small points left as they are: docs/check-notes.md. The drawn pictures were deleted on Jack's request, so any later change means drawing all of them again: `bash tools/final.sh` (about 50 minutes), then `bash tools/join.sh`.
 
 ## Done
 - 2026-12-22: read the brief, looked at the reference frames (video area only).
@@ -95,11 +95,12 @@
 - 2026-12-23, 4:18 a.m.: **the finished film PASSED its last check: 8 out of 10, no blocking or major problem in picture or sound** (workflow `starward-final-check`; notes in docs/check-notes.md). README finished (what it is, how to re-render), credit text to paste added to CREDITS.md, music cut recorded in docs/music.md. The film is being packed once more with more data in its two busiest moments (`out/starward-2.mp4`); if it measures better it replaces `out/starward.mp4`. Then: **checkpoint 6, Jack's final review.**
 - 2026-12-23, 4:24 a.m.: **final file ready: `out/starward.mp4`** (97.000 s, 1920x1080, 60 pictures a second, 94 MB, colour labels written), packed again with more data in the busy moments: the dive over Tokyo is 3.7 dB and the stars at 82 s are 2.5 dB closer to the originals, the rest 0 to 1 dB lower at a very good level. The grain pulse in still scenes is rarer (every 5 s instead of 2), not gone. Phone copy `out/starward-phone.mp4` (30 MB, 1280x720, 30 pictures a second). Both play to the end. **WAITING FOR JACK: checkpoint 6, his final review.** The restart check is switched off.
 - 2026-12-23, 4:29 am: **CHECKPOINT 6 APPROVED. Jack: "Approve the film". Project Starward is finished.** Final file `out/starward.mp4` (on Jack's PC only), phone copy `out/starward-phone.mp4`, credit text to paste at the end of CREDITS.md.
+- 2026-12-23, 4:34 am: Jack said "Clean up": all pictures in `out` deleted (about 35,800, 25 GB). Both videos, the music, the previews and everything in `assets` are kept; the two finished videos are unchanged and play to the end.
 
 ## Next
 1. (Done 2026-12-23: the joins passed.)
 2. Then the rough preview (checkpoint 3): the whole 97 seconds, small and at a lower frame rate, without music. (Approved 2026-12-23.)
-3. (Done 2026-12-23: music pick, full render, README, credit text.) Next: Jack's final review (checkpoint 6), then his changes if any: `bash tools/final.sh first last` after deleting those pictures from `out/final`, then `bash tools/join.sh`.
+3. (Done 2026-12-23: music pick, full render, README, credit text.) Next: Jack's final review (checkpoint 6), approved 2026-12-23.
 
 On a fresh copy of the project, first run `npm run assets`, then every `tools/prepare-*.mjs`.
 

@@ -1,7 +1,7 @@
 # Progress
 
 ## Where things stand
-**The film is finished: `out/starward.mp4`, with music (Age of Wonder by Scott Buckley). Checkpoints 1 to 5 are done; the last check scored it 8 out of 10. Now at checkpoint 6: Jack's final review.** Small open points he may want fixed are in docs/check-notes.md (last two sections).
+**FINISHED. Jack approved the film on 2026-12-23 (all 6 checkpoints done). The film is `out/starward.mp4`, music: Age of Wonder by Scott Buckley. Nothing is running and nothing is waiting.** Small points left as they are: docs/check-notes.md. To change something later: delete those pictures from `out/final`, then `bash tools/final.sh first last` and `bash tools/join.sh`.
 
 ## Done
 - 2026-12-22: read the brief, looked at the reference frames (video area only).
@@ -94,6 +94,7 @@
 - 2026-12-23, 4:10 a.m.: **the finished film is there: `out/starward.mp4`** (1920x1080, 60 pictures a second, 97.000 s, 94 MB, H.264 and AAC, with the music). My own checks: plays to the end without errors, 5,820 pictures, nothing black or frozen, no sudden jump, pictures match the originals. Phone copy `out/starward-phone.mp4`. A fresh Opus checker is comparing the whole film with the brief (workflow `starward-final-check`). Then checkpoint 6: Jack's final review.
 - 2026-12-23, 4:18 a.m.: **the finished film PASSED its last check: 8 out of 10, no blocking or major problem in picture or sound** (workflow `starward-final-check`; notes in docs/check-notes.md). README finished (what it is, how to re-render), credit text to paste added to CREDITS.md, music cut recorded in docs/music.md. The film is being packed once more with more data in its two busiest moments (`out/starward-2.mp4`); if it measures better it replaces `out/starward.mp4`. Then: **checkpoint 6, Jack's final review.**
 - 2026-12-23, 4:24 a.m.: **final file ready: `out/starward.mp4`** (97.000 s, 1920x1080, 60 pictures a second, 94 MB, colour labels written), packed again with more data in the busy moments: the dive over Tokyo is 3.7 dB and the stars at 82 s are 2.5 dB closer to the originals, the rest 0 to 1 dB lower at a very good level. The grain pulse in still scenes is rarer (every 5 s instead of 2), not gone. Phone copy `out/starward-phone.mp4` (30 MB, 1280x720, 30 pictures a second). Both play to the end. **WAITING FOR JACK: checkpoint 6, his final review.** The restart check is switched off.
+- 2026-12-23, 4:29 am: **CHECKPOINT 6 APPROVED. Jack: "Approve the film". Project Starward is finished.** Final file `out/starward.mp4` (on Jack's PC only), phone copy `out/starward-phone.mp4`, credit text to paste at the end of CREDITS.md.
 
 ## Next
 1. (Done 2026-12-23: the joins passed.)

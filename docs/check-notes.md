@@ -363,3 +363,10 @@ One fresh Opus checker, only 44 to 54 s, pictures in `out/check-leap` (on this P
 3. Minor, 47.55-47.8 s: over a hundred parallel lines look a little like slanting rain. Fix: about half as many specks, a wider spread of brightness, less extra light on the real stars' trails.
 4. Minor, 47.85-48.35 s: Alpha Centauri arrives almost full size and grows little while the counter covers the last 0.7 light years; red Proxima slides on and draws the eye. Fix: start its glare at half size and let it swell steadily; dim Proxima by a third until 48.3 s.
 5. Minor, 47.5-47.8 s: trails run through the distance counter. Fix: fade the specks in a soft box round it.
+
+### Second check of the new leap, 2026-12-23: 8 out of 10, PASSED
+One fresh Opus checker, 44 to 54 s, pictures in `out/check-leap-2` (on this PC only). Alpha Centauri to Orion Arm: 8. Only minor points are left:
+1. **48.05-48.2 s, fix first if any:** Alpha Centauri slows down, speeds up for about a tenth of a second and stops (made by the last repair). Tried by the checker in numbers only: in `src/stops/deep.js` `seen` [48, -21.6, -2.6], [48.1, -19.5, -1.9], [48.2, -18.55, -1.45] with `P` [48, 17500], [48.1, 10000]; add a test that its speed on the frame never rises by more than 5% per frame from 47.8 to 48.4 s.
+2. 47.65-47.97 s: two near specks show as thick bars with blunt ends (a weaker one at 47.38-47.45 s). Leave out specks closer than about 0.3 light years to the route, taper both ends of a trail.
+3. 47.25-47.32 s: the Sun doubles its speed within four frames as it leaves. Round off the top of `swing`.
+4. 47.37-47.4 s: one real bright star passes behind the counter as a white dash; the clear box works only for the made-up specks.

@@ -18,8 +18,9 @@ export class Hud {
       .map(async ([n, u, w]) => document.fonts.add(await new FontFace(n, `url(${f}${u})`, { weight: w }).load())));
   }
   /** Text that may mix Latin and Chinese; returns its width. */
-  text(str, x, y, px, { weight = 600, color = WHITE, alpha = 1, font = EN, space = 0, align = 'left', bold = 0 } = {}) {
+  text(str, x, y, px, { weight = 600, color = WHITE, alpha = 1, font = EN, space = 0, align = 'left', bold = 0, edge = 0 } = {}) {
     const g = this.g; g.font = `${weight} ${px}px ${font}, ${ZH}`; g.letterSpacing = `${space}px`; g.textAlign = align; g.fillStyle = color; g.globalAlpha = alpha;
+    if (edge) { g.strokeStyle = 'rgb(4,7,14)'; g.lineWidth = edge; g.lineJoin = 'round'; g.globalAlpha = 0.6 * alpha; g.shadowColor = 'rgba(4,7,14,0.9)'; g.shadowBlur = px * 0.5 * this.s; g.strokeText(str, x, y); g.globalAlpha = alpha; }   // a dark rim, for words over something bright
     g.shadowColor = 'rgba(0,0,0,0.75)'; g.shadowBlur = px * 0.35 * this.s; g.fillText(str, x, y); g.shadowBlur = 0; if (bold) { g.strokeStyle = color; g.lineWidth = bold; g.lineJoin = 'round'; g.strokeText(str, x, y); } return g.measureText(str).width;
   }
   line(pts, color, alpha, width = 1.6) { const g = this.g; g.strokeStyle = color; g.globalAlpha = alpha; g.lineWidth = width; g.lineCap = g.lineJoin = 'round'; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); }
@@ -59,7 +60,7 @@ export class Hud {
       if (!p) return; const right = p[0] < 1500, dx = right ? 1 : -1, B = c.big ? 1.3 : 1, r = (p[2] ?? 0) + (c.big ? 31 : 16), x0 = p[0] + dx * r * 0.71, y0 = p[1] - r * 0.71, x1 = x0 + dx * 34 * B, y1 = y0 - 34 * B, al = right ? 'left' : 'right';
       if (c.big) this.ring(p[0], p[1], a, grow); else if (!p[2]) this.reticle(p[0], p[1], 0.9 * a, grow);
       this.line([[x0, y0], [x1, y1], [x1 + dx * 26, y1]], ORANGE, (c.big ? 1 : 0.8) * a, c.big ? 3 : 1.6);
-      const w = this.text(c.en, x1 + dx * 36, y1 + 11 * B, 34 * B, { alpha: a, weight: 700, space: 1.5, align: al, bold: 1.2 * B }); this.text(c.zh, x1 + dx * (36 + w + 12), y1 + 11 * B, 30 * B, { alpha: a, weight: 700, font: ZH, color: BLUE, align: al }); return;
+      const w = this.text(c.en, x1 + dx * 36, y1 + 11 * B, 34 * B, { alpha: a, weight: 700, space: 1.5, align: al, bold: 1.2 * B, edge: c.big ? 11 : 0 }); this.text(c.zh, x1 + dx * (36 + w + 12), y1 + 11 * B, 30 * B, { alpha: a, weight: 700, font: ZH, color: BLUE, align: al, edge: c.big ? 11 : 0 }); return;
     }
     const [x, y] = c.at, W = Math.max(this.measure(c.en, 700, 66, EN, 3), 300), left = c.side ? c.side === 'left' : p && p[0] < x + W / 2;   // side: keeps the line on one end when its target passes the middle of the title
     if (p) {

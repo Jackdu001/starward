@@ -47,29 +47,30 @@ const REST = 50, centre = toWorld(ray(505, 575));
 const at = (x, y, depth) => { const d = toWorld(ray(x, y)); return sub(mul(d, (REST + depth) / dot(d, centre)), mul(centre, REST)); };
 const sep = sub(at(640, 700, 9), at(385, 465, -9)), k = 23 / len(sep);      // true separation 23 AU
 export const PAIR = { A: mul(sep, -0.45 * k * AU), B: mul(sep, 0.55 * k * AU) };
-// The last stretch, from JOIN on, is flown from here alone, in two parts that melt into each other (47.39 to 47.84 s).
+// The last stretch, from JOIN on, is flown from here alone, in two parts that melt into each other (47.408 to 47.828 s).
 // First the leap away from the Sun, then the rush at the pair: the camera is P AU from it, with the pair in the direction `aside`.
 export const JOIN = 46.4;
 const WHOLE = len(sub(ANCHORS.alphacen, ANCHORS.sun)) / AU;
 // Where the pair is as the camera sees it, in degrees (left and down are minus), for the view as it is before it starts turning on
-// to the Eagle Nebula (path.js, 49.3 s). It comes in over the left edge at 47.75 s, nearly a light year off, and
+// to the Eagle Nebula (path.js, 49.3 s). It comes in over the left edge at 47.77 s, over half a light year off, and
 // grows out of a faint point as we rush at it. The later marks are places on the frame: at rest at x 505, then a slow drift
 // through the middle as the pair shrinks to a point, as far right as it takes for the distance from Earth not to fall.
-const seen = [[47.5, -66.18, -14.67], [47.6, -49.18, -10.87], [47.7, -36.18, -7.668], [47.8, -29.63, -5.376], [47.9, -24.87, -3.5], [48, -21.89, -2.6], [48.1, -20.28, -1.9], [48.2, -18.28, -1.5], [48.35, -18.21, -1.1],
+const seen = [[47.5, -66.44, -16], [47.6, -49.44, -12.2], [47.7, -36.44, -8.997], [47.8, -31.06, -5.974], [47.9, -27.3, -3.5], [48, -23.9, -2.6], [48.1, -21.32, -1.9], [48.2, -19.41, -1.5], [48.35, -18.08, -1.1],
   ...[[49, 500, 574], [49.3, 506, 572], [49.5, 516, 569], [49.7, 557, 559], [49.9, 635, 536], [50.1, 701, 498], [50.3, 729, 446], [50.5, 714, 378], [50.7, 680, 292], [50.9, 641, 185], [51.1, 594, 56]].map(([t, x, y]) => { const v = ray(x, y); return [t, Math.atan2(v[0], -v[2]) / DEG, Math.asin(v[1]) / DEG]; })];
 const yaw = curve(seen.map(m => [m[0], m[1]])), pitch = curve(seen.map(m => [m[0], m[2]]));
 const aside = t => { const y = yaw(t) * DEG, p = pitch(t) * DEG; return quatApply(turning(t), [Math.sin(y) * Math.cos(p), Math.sin(p), -Math.cos(y) * Math.cos(p)]); };
-// These numbers were found by trying about two thousand routes and keeping the one whose speed and direction change most gently and
-// on which near things stream across the frame one way (tools/check-path.mjs holds it to both). Change one and find the others anew.
+// These numbers were found by trying about three thousand routes and keeping the one whose speed and direction change most gently, on
+// which near things stream across the frame one way, the Sun leaves without a jerk and the pair only ever slows down on its way in
+// (tools/check-path.mjs holds it to all of these). Change one and find the others anew.
 // The leap: how far from the Sun, and how many degrees round it the camera swings out to the side. The view is turning away
 // from the Sun meanwhile; the swing holds the Sun back just enough that it slides out of the picture one way, ever faster, while
 // it and its cloud shrink. Where the Sun is on the frame depends on the turn and on this swing alone, so change them together.
-const far = logCurve([[JOIN, r(JOIN) / AU], [46.7, 102000], [46.9, 113000], [47.1, 136000], [47.3, 163508.061], [47.5, 208370.38], [47.7, 269533], [47.8, 270913]], 0.036);
-const swing = curve([[JOIN, 0], [46.5, 0.26], [46.6, 1.14], [46.7, 2.73], [46.8, 5.06], [46.9, 8.06], [47, 11.58], [47.1, 15.41], [47.2, 19.19], [47.3, 21.77], [47.4, 21.63], [47.467, 20.7], [47.7, 14.91], [47.8, 10.1]], 0);
+const far = logCurve([[JOIN, r(JOIN) / AU], [46.7, 102000], [46.9, 113000], [47.1, 136000], [47.3, 168676.643], [47.5, 208429.768], [47.7, 268642], [47.8, 270479]], 0.036);
+const swing = curve([[JOIN, 0], [46.5, 0.26], [46.6, 1.14], [46.7, 2.74], [46.8, 5.08], [46.9, 8.11], [47, 11.65], [47.1, 15.23], [47.2, 17.92], [47.3, 19.15], [47.4, 18.42], [47.5, 16.31], [47.7, 9.5], [47.8, 6.43]], 0);
 const side = norm(sub(mul(toAC, dot(aside(47.7), toAC)), aside(47.7)));
 const leap = t => { const a = swing(t) * DEG, d = far(t); return add(mul(toAC, d * Math.cos(a) - WHOLE), mul(side, d * Math.sin(a))); };
-const P = logCurve([[47.3, 263341], [47.5, 133276], [47.7, 70823], [47.8, 48160], [47.9, 29746], [48, 16997], [48.1, 9065], [48.2, 5900], [48.3, 2900], [48.42, 1400], [48.65, 330], [48.88, 100], [49.1, 54], [49.35, REST], [49.6, 53], [49.85, 80], [50.1, 260], [50.35, 1200], [50.6, 7000], [50.85, 32000], [51.1, 110000]], undefined, 0);
-const flown = t => { const w = smoother(47.39, 47.84, t); return add(w < 1 ? mul(leap(t), (1 - w) * AU) : [0, 0, 0], w > 0 ? mul(aside(t), -P(t) * w * AU) : [0, 0, 0]); };
+const P = logCurve([[47.3, 208260], [47.5, 94875], [47.7, 45383], [47.8, 30860], [47.9, 19061], [48, 11846], [48.1, 8106], [48.2, 5072], [48.3, 2900], [48.42, 1400], [48.65, 330], [48.88, 100], [49.1, 54], [49.35, REST], [49.6, 53], [49.85, 80], [50.1, 260], [50.35, 1200], [50.6, 7000], [50.85, 32000], [51.1, 110000]], undefined, 0);
+const flown = t => { const w = smoother(47.408, 47.828, t); return add(w < 1 ? mul(leap(t), (1 - w) * AU) : [0, 0, 0], w > 0 ? mul(aside(t), -P(t) * w * AU) : [0, 0, 0]); };
 /** From 52.4 s on this must stay as it is: the race to the Eagle Nebula starts from here. */
 const settled = mul(quatApply(framed, ray(430, 590)), -2000 * AU);
 const acOffset = t => t >= 52.4 ? settled : add(mul(flown(t), 1 - smoother(51.1, 52.4, t)), mul(settled, smoother(51.1, 52.4, t)));

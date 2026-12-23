@@ -10,7 +10,7 @@ const E2G = [[-0.0548755604, 0.4941094279, -0.8676661490], [-0.8734370902, -0.44
 const gain = curve([[5, 1], [9, 1], [11, 0.75], [21, 0.75], [26, 1.0], [38, 1.05], [44, 0.9], [49, 1.1], [56, 1.1], [90, 1.1], [92.2, 1.9], [97, 1.9]]);
 const band = curve([[5, 1.5], [11, 1.5], [21, 1.5], [26, 1.0], [35.5, 1.0], [37, 0.6], [39, 0.75], [43, 0.6], [46.3, 0.7], [47.2, 1.9], [47.9, 1.8], [49, 1.0], [90, 1.0], [92.2, 2.4], [97, 2.4]]);   // strength of the soft Milky Way light
 
-const REACH = 2.2, PER_LY3 = 65;      // the icy specks of the leap: how far from the route they reach (light years) and how many there are in a cubic light year
+const REACH = 2.2, CLEAR = 0.28, PER_LY3 = 75;      // the icy specks of the leap: how far from the route they reach and how near they may come (light years), and how many there are in a cubic light year
 async function bin(url) { const r = await fetch(url); if (!r.ok) throw Error('missing ' + url + ' (run node tools/prepare-sky.mjs)'); return r.arrayBuffer(); }
 /** World-to-camera matrix for an orientation. */
 export const viewMatrix = (q, m = new THREE.Matrix3()) => { const i = quatInv(q), a = quatApply(i, [1, 0, 0]), b = quatApply(i, [0, 1, 0]), c = quatApply(i, [0, 0, 1]); return m.set(a[0], b[0], c[0], a[1], b[1], c[1], a[2], b[2], c[2]); };
@@ -58,7 +58,7 @@ void main(){
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); geo.setIndex([0, 1, 2, 0, 2, 3]);
   geo.setAttribute('p', new THREE.InterleavedBufferAttribute(ib, 3, 0)); geo.setAttribute('mc', new THREE.InterleavedBufferAttribute(ib, 2, 3)); geo.instanceCount = n;
   const starMat = new THREE.ShaderMaterial({
-    ...add, uniforms: { part: { value: new THREE.Vector2(0, 1) }, most: { value: 1e5 }, hold: { value: 0.82 }, dim: { value: new THREE.Vector2(6, 8.6) }, fast: { value: new THREE.Vector2(50, 130) }, speck: { value: 0 }, sunMid: { value: new THREE.Vector3() }, viewMid: { value: new THREE.Matrix3() }, soften: { value: 0 }, sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: bg.uniforms.res, jit: bg.uniforms.jit, k: { value: 1 }, S: { value: engine.height / 1080 } },
+    ...add, uniforms: { part: { value: new THREE.Vector2(0, 1) }, most: { value: 1e5 }, hold: { value: 0.82 }, dim: { value: new THREE.Vector2(6, 8.6) }, fast: { value: new THREE.Vector2(50, 130) }, speck: { value: 0 }, quiet: { value: 0 }, sunMid: { value: new THREE.Vector3() }, viewMid: { value: new THREE.Matrix3() }, soften: { value: 0 }, sun: { value: new THREE.Vector3() }, sunPrev: { value: new THREE.Vector3() }, view: { value: new THREE.Matrix3() }, viewPrev: { value: new THREE.Matrix3() }, f: { value: 1 }, res: bg.uniforms.res, jit: bg.uniforms.jit, k: { value: 1 }, S: { value: engine.height / 1080 } },
     vertexShader: `attribute vec3 p; attribute vec2 mc; uniform vec3 sun, sunPrev, sunMid; uniform mat3 view, viewPrev, viewMid; uniform float f, k, S, soften, most, hold; uniform vec2 res, jit, part, dim, fast; uniform float speck;
 varying vec3 col; varying vec2 q; varying float len, sig;
 vec3 colour(float bv){
@@ -90,7 +90,7 @@ void main(){
   dir = len > 1e-3 ? dir / len : vec2(1.0, 0.0);
   float bright = pow(10.0, -0.31 * (m - 5.6));                 // magnitude 6 = a faint but readable point
   float big = smoothstep(4.0, -1.0, m);
-  sig = max(0.55, (0.62 + 0.45 * big) * S) * (1.0 + 0.25 * soften + speck * 0.45 * smoothstep(0.7, 0.2, d));      // the nearest icy specks are broader and softer
+  sig = max(0.55, (0.62 + 0.45 * big) * S) * (1.0 + 0.25 * soften);
   float peak = min(0.15 * bright, 24.0) * k * (1.0 - smoothstep(dim.x, dim.y, m)) / (1.0 + 0.5 * soften);
   peak *= mix(1.0, pow(clamp(d / 0.8, 0.0, 1.0), 1.7), speck);      // and dimmer, or one that comes close is a white dash
   peak *= rush * sig * 2.5 / (sig * 2.5 + len * 0.35);
@@ -100,12 +100,13 @@ void main(){
   vec2 s = s1 - dir * len + dir * q.x + vec2(-dir.y, dir.x) * q.y;
   gl_Position = vec4(s / res * 2.0 - 1.0, 0.0, 1.0);
 }`,
-    fragmentShader: `varying vec3 col; varying vec2 q; varying float len, sig; uniform vec2 part, res; uniform float speck;
+    fragmentShader: `varying vec3 col; varying vec2 q; varying float len, sig; uniform vec2 part, res; uniform float speck, quiet;
 ${TRAIL}void main(){
   float x = q.x - clamp(q.x, 0.0, len), r2 = (x * x + q.y * q.y) / (sig * sig);
   float v = along(q.x, len, sig) * exp(-0.5 * q.y * q.y / (sig * sig)) + 0.012 / (1.0 + r2 * 0.25) * smoothstep(20.0, 6.0, r2);
   float tail = len > 0.5 ? mix(0.35, 1.0, (part.x + clamp(q.x / len, 0.0, 1.0)) / part.y) : 1.0;      // one taper over the whole frame's trail
-  if (speck > 0.5) { vec2 at = gl_FragCoord.xy / res * vec2(1920.0, 1080.0), off = max(vec2(0.0), max(vec2(40.0, 60.0) - at, at - vec2(350.0, 195.0))); tail *= mix(0.12, 1.0, smoothstep(0.0, 90.0, length(off))); }      // no trails through the distance counter
+  if (speck > 0.5 && len > 0.5) { float along01 = (part.x + clamp(q.x / len, 0.0, 1.0)) / part.y; tail = 1.35 * smoothstep(0.0, 0.4, along01) * smoothstep(1.0, 0.6, along01); }      // an icy trail fades out at both ends
+  if (quiet > 0.0) { vec2 at = gl_FragCoord.xy / res * vec2(1920.0, 1080.0), off = max(vec2(0.0), max(vec2(40.0, 60.0) - at, at - vec2(350.0, 195.0))); tail *= 1.0 - quiet * (1.0 - smoothstep(0.0, 90.0, length(off))); }      // no trails through the distance counter
   gl_FragColor = vec4(col * v * tail, 1.0);
 }`,
   });
@@ -115,10 +116,10 @@ ${TRAIL}void main(){
   // loose icy bodies at the rims of both stars' outer clouds. A thin scatter of them (made up, far too small to see in truth) keeps
   // fixed places along the route, in light years from the Sun, and streams past as we fly.
   const icy = []; let seed = 20261223; const rnd = () => { seed = (seed + 0x6d2b79f5) | 0; let v = Math.imul(seed ^ (seed >>> 15), 1 | seed); v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v; return ((v ^ (v >>> 14)) >>> 0) / 4294967296; };
-  const route = []; for (let s = 46.6; s <= 48.3; s += 0.05) route.push(rel(state(s), 'sun').map(v => -v / LY));
+  const route = []; for (let s = 47.2; s <= 48.4; s += 1 / 60) route.push(rel(state(s), 'sun').map(v => -v / LY));
   const low = [0, 1, 2].map(i => Math.min(...route.map(p => p[i])) - REACH), high = [0, 1, 2].map(i => Math.max(...route.map(p => p[i])) + REACH);
   const count = Math.round(PER_LY3 * (high[0] - low[0]) * (high[1] - low[1]) * (high[2] - low[2]));
-  for (let i = 0; i < count; i++) { const p = [0, 1, 2].map(j => low[j] + rnd() * (high[j] - low[j])), mag = 11 + 3.4 * rnd() * rnd(), tint = -0.1 + 0.6 * rnd(); if (route.some(r => Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]) < REACH)) icy.push(...p, mag, tint); }
+  for (let i = 0; i < count; i++) { const p = [0, 1, 2].map(j => low[j] + rnd() * (high[j] - low[j])), mag = 11 + 3.4 * rnd() * rnd(), tint = -0.1 + 0.6 * rnd(); const off = Math.min(...route.map(r => Math.hypot(p[0] - r[0], p[1] - r[1], p[2] - r[2]))); if (off < REACH && off > CLEAR) icy.push(...p, mag, tint); }
   const icyGeo = new THREE.InstancedBufferGeometry(), icyBuf = new THREE.InstancedInterleavedBuffer(new Float32Array(icy), 5);
   icyGeo.setAttribute('position', geo.getAttribute('position')); icyGeo.setIndex([0, 1, 2, 0, 2, 3]);
   icyGeo.setAttribute('p', new THREE.InterleavedBufferAttribute(icyBuf, 3, 0)); icyGeo.setAttribute('mc', new THREE.InterleavedBufferAttribute(icyBuf, 2, 3)); icyGeo.instanceCount = icy.length / 5;
@@ -136,7 +137,7 @@ ${TRAIL}void main(){
       if (pts <= 0.001) return;
       const dt = SHUTTER / 60 / ctx.count, prev = state(Math.max(0, t - dt)), u = starMat.uniforms;
       u.sun.value.set(...ctx.rel('sun')).multiplyScalar(1 / LY); u.sunPrev.value.set(...rel(prev, 'sun')).multiplyScalar(1 / LY);
-      u.part.value.set(ctx.sub, ctx.count); u.sunMid.value.set(...rel(state(ctx.frame / 60), 'sun')).multiplyScalar(1 / LY); u.soften.value = t > 90 ? 1 : 0; u.dim.value.set(...(t > 90 ? [3.6, 5.8] : [6, 8.6])); const leap = smooth(47.1, 47.5, t) * (1 - smooth(47.7, 48.1, t)); u.most.value = t < 45 ? 1e5 : 10 * Math.pow(1e4, smooth(50, 50.6, t)) * (1 + 4 * leap); u.hold.value = 0.82 - 0.5 * leap;      // the leap to Alpha Centauri may streak more than a mere turn
+      u.part.value.set(ctx.sub, ctx.count); u.sunMid.value.set(...rel(state(ctx.frame / 60), 'sun')).multiplyScalar(1 / LY); u.soften.value = t > 90 ? 1 : 0; u.dim.value.set(...(t > 90 ? [3.6, 5.8] : [6, 8.6])); const leap = smooth(47.1, 47.5, t) * (1 - smooth(47.7, 48.1, t)); u.most.value = t < 45 ? 1e5 : 10 * Math.pow(1e4, smooth(50, 50.6, t)) * (1 + 4 * leap); u.hold.value = 0.82 - 0.5 * leap; u.quiet.value = 0.96 * smooth(46.9, 47.2, t) * (1 - smooth(47.9, 48.3, t));      // the leap to Alpha Centauri may streak more than a mere turn
       u.view.value.copy(bg.uniforms.cam.value); viewMatrix(state(ctx.frame / 60).q, u.viewMid.value); viewMatrix(prev.q, u.viewPrev.value);
       u.f.value = ctx.height / 2 / tanH; u.k.value = pts * g * (1 + 1.6 * smooth(50.3, 51.3, t) * (1 - smooth(54.5, 56.5, t)) + 0.6 * leap);     // a touch more light while they race past
       ctx.draw(scene, 0.1, 10);
@@ -144,7 +145,7 @@ ${TRAIL}void main(){
       if (icyK > 0.001) {
         const w = icyMat.uniforms;
         for (const name of ['sun', 'sunPrev', 'sunMid', 'view', 'viewPrev', 'viewMid', 'part', 'jit', 'res']) if (w[name].value.copy) w[name].value.copy(u[name].value);
-        w.f.value = u.f.value; w.S.value = u.S.value; w.soften.value = 0; w.speck.value = 1; w.most.value = 1e5; w.hold.value = 0; w.dim.value.set(4.6, 6.6); w.fast.value.set(190, 420); w.k.value = icyK * 9;
+        w.f.value = u.f.value; w.S.value = u.S.value; w.soften.value = 0; w.speck.value = 1; w.quiet.value = 0.88; w.most.value = 1e5; w.hold.value = 0; w.dim.value.set(4.6, 6.6); w.fast.value.set(190, 420); w.k.value = icyK * 9;
         ctx.draw(icyScene, 0.1, 10);
       }
     },

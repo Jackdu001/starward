@@ -55,6 +55,11 @@ for (const [anchor, from, to, name] of [['sun', 46.2, 48, 'the Sun on the leap t
       let g = Math.atan2(dy, dx) / DEG; if (was !== null) while (Math.abs(g - was) > 180) g += g < was ? 360 : -360; was = g; low = Math.min(low, g); high = Math.max(high, g); }
     if (high - low > worst[0]) worst = [high - low, X + ', ' + Y]; }
   ok(worst[0] < 90, 'the stream of the leap turns round on the frame'); console.log('the stream of the leap swings by at most', worst[0].toFixed(0), 'degrees, at', worst[1]); }
+// Nothing may dart or twitch on the leap: from one frame to the next, the Sun may speed up by 15% at most as it leaves, and
+// Alpha Centauri by 5% at most on its way in (it should only slow down).
+for (const [anchor, from, to, least, most, name] of [['sun', 46.55, 47.45, 8, 1.15, 'the Sun'], ['alphacen', 47.78, 48.45, 1, 1.05, 'Alpha Centauri']]) {
+  let was = null, pace = null, worst = [1, 0]; for (let n = Math.round(from * 60); n <= to * 60; n++) { const p = onFrame(n, anchor); if (!p) { was = pace = null; continue; } if (was) { const v = Math.hypot(p[0] - was[0], p[1] - was[1]); if (pace > least && v / pace > worst[0]) worst = [v / pace, n / 60]; pace = v; } was = p; }
+  ok(worst[0] <= most, `${name} darts on the frame at ${worst[1].toFixed(2)} s`); console.log(`${name} on the leap speeds up by at most ${((worst[0] - 1) * 100).toFixed(0)}% from one frame to the next`); }
 const a = state(0), b = state(96.99); ok(len(sub(a.off, b.off)) < 0.01 && Math.abs(a.fov - b.fov) < 1e-3 && Math.abs(Math.abs(a.q.reduce((s, v, i) => s + v * b.q[i], 0)) - 1) < 1e-6, 'the ending does not match the opening view');
 const same = JSON.stringify(state(33.3)) === JSON.stringify(state(33.3)); ok(same, 'not repeatable');
 console.log(fail.length ? 'FAILED:\n' + fail.join('\n') : 'path checks passed'); process.exitCode = fail.length ? 1 : 0;

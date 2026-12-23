@@ -46,6 +46,15 @@ for (const [anchor, from, to, name] of [['sun', 46.2, 48, 'the Sun on the leap t
   for (let n = 47.4 * 60; n < 49 * 60; n++) { const p = onFrame(Math.round(n), 'alphacen'); if (!p) continue; if (p[0] >= 0) { if (!come) { come = n / 60; ok(p[0] < 100, 'Alpha Centauri does not come in over the left edge'); } back = Math.max(back, far - p[0]); } far = Math.max(far, p[0]); }
   ok(kick[0] < 0.2, `the leap has a kink at ${kick[1].toFixed(2)} s`); ok(come > 0 && back < 2, 'Alpha Centauri turns back on its way in');
   console.log('the leap: sharpest change of speed or direction', (kick[0] * 100).toFixed(0) + '% of its top speed at', kick[1].toFixed(2), 's; Alpha Centauri comes in at', come.toFixed(2), 's'); }
+// The icy specks of the leap (zones/sky.js) are to be seen from 47.36 to 47.95 s: until then they would stream the wrong way. While they
+// are, those half a light year off must not swing round on the frame by more than 90 degrees, at five places on it.
+{ let worst = [0, '']; for (const [X, Y] of [[960, 540], [300, 540], [1620, 540], [960, 900], [960, 180]]) { let was = null, low = 1e9, high = -1e9;
+    for (let n = Math.round(47.36 * 60); n <= 47.95 * 60; n++) {
+      const s = state(n / 60), e = state((n + 1) / 60), F = 540 / Math.tan(s.fov / 2 * DEG), d = quatApply(s.q, [(X - 960) / F, (540 - Y) / F, -1]), k = 0.5 * LY / len(d), o = rel(s, 'sun'), q = rel(e, 'sun');
+      const v = quatApply([-e.q[0], -e.q[1], -e.q[2], e.q[3]], d.map((c, i) => c * k - o[i] + q[i])), dx = 960 + v[0] / -v[2] * F - X, dy = Y - (540 - v[1] / -v[2] * F); if (v[2] >= 0 || Math.hypot(dx, dy) < 25) continue;
+      let g = Math.atan2(dy, dx) / DEG; if (was !== null) while (Math.abs(g - was) > 180) g += g < was ? 360 : -360; was = g; low = Math.min(low, g); high = Math.max(high, g); }
+    if (high - low > worst[0]) worst = [high - low, X + ', ' + Y]; }
+  ok(worst[0] < 90, 'the stream of the leap turns round on the frame'); console.log('the stream of the leap swings by at most', worst[0].toFixed(0), 'degrees, at', worst[1]); }
 const a = state(0), b = state(96.99); ok(len(sub(a.off, b.off)) < 0.01 && Math.abs(a.fov - b.fov) < 1e-3 && Math.abs(Math.abs(a.q.reduce((s, v, i) => s + v * b.q[i], 0)) - 1) < 1e-6, 'the ending does not match the opening view');
 const same = JSON.stringify(state(33.3)) === JSON.stringify(state(33.3)); ok(same, 'not repeatable');
 console.log(fail.length ? 'FAILED:\n' + fail.join('\n') : 'path checks passed'); process.exitCode = fail.length ? 1 : 0;

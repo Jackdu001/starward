@@ -21,6 +21,8 @@ Checked 2026-12-22 against the sources listed, then re-checked by a second revie
 | Hubble and Webb views | Hubble 1995 and 2014 in visible light, Webb 2022 in infrared | Same pillars, infrared view | same |
 | Milky Way | about 100,000 ly across, 100 to 400 billion stars, Sun about 26,000 ly from the centre | Hundreds of billions of stars | NASA, as above; figures from secondary sources |
 
+**Made up on purpose:** the icy specks that stream past on the leap to Alpha Centauri (46.6 to 48.3 s). No star lies between the Sun and Alpha Centauri, and the loose icy bodies that may drift there are far too small and dark to see. They are drawn so that the leap reads as flight.
+
 Not used on screen: the Local Interstellar Cloud (the Sun may already be at or past its edge).
 
 ## Every word on screen

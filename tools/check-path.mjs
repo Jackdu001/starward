@@ -39,6 +39,13 @@ for (const [anchor, from, to, name] of [['sun', 46.2, 48, 'the Sun on the leap t
   ok(slowest[0] > 0.8, `${name} nearly stops at ${slowest[1].toFixed(2)} s`); ok(n < to * 60, `${name} never leaves the frame`);
   console.log(name, 'goes out one way, gone at', (n / 60).toFixed(2), 's; biggest slowdown from one frame to the next', ((1 - slowest[0]) * 100).toFixed(0) + '%');
 }
+// The leap itself: speed and direction must change gently (it is the fastest flight between two stars, a kink there is a visible kick),
+// and Alpha Centauri has to come in over the left edge and go straight to its place.
+{ const step = n => { const p = rel(state(n / 60), 'sun'), q = rel(state((n + 1) / 60), 'sun'); return sub(p, q); }, all = []; for (let n = 46.4 * 60; n < 49 * 60; n++) all.push(step(Math.round(n)));
+  const top = Math.max(...all.map(v => len(v))); let kick = [0, 0], come = 0, far = -1e9, back = 0; all.forEach((v, i) => { if (i) { const k = len(sub(v, all[i - 1])) / top; if (k > kick[0]) kick = [k, 46.4 + i / 60]; } });
+  for (let n = 47.4 * 60; n < 49 * 60; n++) { const p = onFrame(Math.round(n), 'alphacen'); if (!p) continue; if (p[0] >= 0) { if (!come) { come = n / 60; ok(p[0] < 100, 'Alpha Centauri does not come in over the left edge'); } back = Math.max(back, far - p[0]); } far = Math.max(far, p[0]); }
+  ok(kick[0] < 0.2, `the leap has a kink at ${kick[1].toFixed(2)} s`); ok(come > 0 && back < 2, 'Alpha Centauri turns back on its way in');
+  console.log('the leap: sharpest change of speed or direction', (kick[0] * 100).toFixed(0) + '% of its top speed at', kick[1].toFixed(2), 's; Alpha Centauri comes in at', come.toFixed(2), 's'); }
 const a = state(0), b = state(96.99); ok(len(sub(a.off, b.off)) < 0.01 && Math.abs(a.fov - b.fov) < 1e-3 && Math.abs(Math.abs(a.q.reduce((s, v, i) => s + v * b.q[i], 0)) - 1) < 1e-6, 'the ending does not match the opening view');
 const same = JSON.stringify(state(33.3)) === JSON.stringify(state(33.3)); ok(same, 'not repeatable');
 console.log(fail.length ? 'FAILED:\n' + fail.join('\n') : 'path checks passed'); process.exitCode = fail.length ? 1 : 0;

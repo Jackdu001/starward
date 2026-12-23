@@ -113,7 +113,8 @@ export async function create(engine) {
         const near = v => { const d = len(v) / AU; return d < 300 ? 1 : Math.pow(300 / d, 0.55); };
         const size = v => Math.pow(Math.min(1, 60 / (len(v) / AU)), 0.28);          // the glare shrinks as they fall behind
         const [Ap, Bp, Pp] = quick ? [] : [rel(prev, 'alphacen', PAIR.A), rel(prev, 'alphacen', PAIR.B), rel(prev, 'proxima')];
-        const show = smooth(47.72, 47.92, t) * (1 - smooth(50.65, 51.1, t)), showP = smooth(47.75, 48.3, t) * (1 - smooth(50.4, 50.8, t));
+        // All three are lit before they come in over the left edge (47.7 s) and grow as we near them; none may light up inside the picture.
+        const show = smooth(47.5, 47.66, t) * (1 - smooth(50.65, 51.1, t)), showP = smooth(47.5, 47.64, t) * (1 - smooth(50.4, 50.8, t)) * Math.min(1, Math.pow(14000 / (len(P) / AU), 0.8));
         const a = near(A) * show, b = near(B) * show;
         star.draw(ctx, c, B, { rc: 1.0 + 3.4 * size(B), I: 140 * b, halo: 0.45 * Math.min(1, b * 2) * show, r0: 22 * size(B), spike: 0.6, col: [1, 0.74, 0.45], seed: 11 }, Bp);
         star.draw(ctx, c, A, { rc: 1.1 + 4.5 * size(A), I: 260 * a, halo: 0.75 * Math.min(1, a * 2) * show, r0: 32 * size(A), spike: 0.6, col: [1, 0.92, 0.74], seed: 7 }, Ap);
